@@ -25,9 +25,9 @@
 //      removed. No new entry is ever added without `--allow-growth`.
 //   4. Tool-name literals. String literals whose whole value is a
 //      `facebook_[a-z_]+` name, in non-test `src/core` and `src/api` files, are
-//      counted per file (comments do not count). The counts only go
-//      down (C10 moves them into `src/core/tool-names.ts`, which is exempt), and
-//      every literal must name a tool in `manifest.json`.
+//      counted per file (comments do not count). The counts only go down: the
+//      names live in `src/core/tool-names.ts` (C10), which is exempt and has its
+//      own test. Every literal must name a tool in `manifest.json`.
 //
 // Baselines
 //   docs/analysis/v3/lane-graph.json   lanes (pattern -> lane) and edges
@@ -71,7 +71,7 @@ export const LANE_GRAPH_PATH = join(
 export const BUDGET_PATH = join(REPO_ROOT, 'scripts', 'fitness-budget.json');
 
 const TOOL_NAME_RE = /^facebook_[a-z_]+$/;
-/** The module C10 adds; the one place tool-name literals are meant to live. */
+/** The one place tool-name literals are meant to live (C10). */
 const TOOL_NAMES_MODULE = 'src/core/tool-names.ts';
 const LITERAL_SCOPES = ['src/core/', 'src/api/'];
 

@@ -75,6 +75,7 @@
     "src/core/redact.ts": [0, 1, 0],
     "src/core/saved-replies.ts": [9, 10, 0],
     "src/core/settings.ts": [14, 13, 0],
+    "src/core/tool-names.ts": [0, 0, 0],
     "src/core/types.ts": [0, 0, 0],
     "src/core/types/graph.ts": [0, 0, 0],
     "src/core/types/index.ts": [0, 0, 0],

@@ -38,8 +38,6 @@
     "src/api/posts-write.ts": 1,
     "src/api/stories.ts": 1,
     "src/core/auth.ts": 3,
-    "src/core/error-matrix.ts": 25,
-    "src/core/errors.ts": 2,
-    "src/core/http.ts": 1
+    "src/core/errors.ts": 2
   }
 }

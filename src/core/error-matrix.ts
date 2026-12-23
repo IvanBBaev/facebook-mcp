@@ -20,6 +20,7 @@
 // sleep instruction (see ErrorAction docs in types.ts).
 
 import type { ErrorCategory } from './index.js';
+import { TOOL_NAMES, type ToolName } from './tool-names.js';
 
 /**
  * One row of the error -> action matrix. Kept declarative so the whole table can
@@ -39,7 +40,7 @@ export interface ErrorMatrixRow {
   /** Whether this error CLASS is retryable at all (F07/F08 decide when). */
   readonly retryable: boolean;
   /** Suggested next tool for the model (e.g. `facebook_whoami`). */
-  readonly nextTool?: string;
+  readonly nextTool?: ToolName;
   /** Human-actionable operator guidance surfaced on the ErrorAction. */
   readonly operatorText: string;
   /**
@@ -78,11 +79,11 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 460,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'Access token is no longer valid — the password was changed or the session was ' +
       'invalidated (code 190/460). Re-authorize, update FB_ACCESS_TOKEN (or the Page ' +
-      'token), then run facebook_whoami to confirm.',
+      `token), then run ${TOOL_NAMES.whoami} to confirm.`,
   },
   {
     id: 'auth-190-463',
@@ -90,10 +91,10 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 463,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'Access token has expired (code 190/463). Obtain a fresh long-lived token, update ' +
-      'FB_ACCESS_TOKEN, then run facebook_whoami to confirm.',
+      `FB_ACCESS_TOKEN, then run ${TOOL_NAMES.whoami} to confirm.`,
   },
   {
     id: 'auth-190-467',
@@ -101,10 +102,10 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 467,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'Access token is invalid — the user logged out or the token was revoked (code ' +
-      '190/467). Re-authorize and run facebook_whoami to confirm.',
+      `190/467). Re-authorize and run ${TOOL_NAMES.whoami} to confirm.`,
   },
   {
     // Facebook returns this when the *user* behind the token has no role on the
@@ -119,12 +120,12 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 492,
     category: 'permission',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'The token is valid but its user has no role on this Page (code 190/492). Refreshing the ' +
       'token will not help — the same user will be refused again. Grant that user a Page role ' +
       '(admin or the task the call needs) in Meta Business Suite, then mint a Page token for it. ' +
-      'Run facebook_whoami to see which identity the current token belongs to and its Page tasks.',
+      `Run ${TOOL_NAMES.whoami} to see which identity the current token belongs to and its Page tasks.`,
   },
   {
     // A checkpoint is a lock on the *account*, not on the token: Meta is holding a
@@ -137,12 +138,12 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 459,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'The account behind this token is checkpointed (code 190/459) — Meta is holding a security ' +
       'interstitial that only a person can clear. Do not mint a new token yet; it will be refused ' +
       'the same way. Log in to facebook.com as that user, complete the checkpoint, then re-authorize ' +
-      'and run facebook_whoami to confirm the token is live.',
+      `and run ${TOOL_NAMES.whoami} to confirm the token is live.`,
   },
   {
     // The same trap as the checkpoint, for a different reason: an account whose
@@ -153,12 +154,12 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 464,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'The account behind this token is unconfirmed (code 190/464) — the user has not yet ' +
       'confirmed their Facebook account, and Meta refuses every token issued for it until they do. ' +
       'Do not mint a new token yet; it will be refused the same way. Log in to facebook.com as that ' +
-      'user, complete the account confirmation, then re-authorize and run facebook_whoami to confirm ' +
+      `user, complete the account confirmation, then re-authorize and run ${TOOL_NAMES.whoami} to confirm ` +
       'the token is live.',
   },
   {
@@ -169,12 +170,12 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 458,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'The app is no longer installed for this user (code 190/458) — the Page admin removed the ' +
       'app, so every token it issued is dead. Re-run onboarding: that user has to authorize the ' +
       'app again and grant it the Page. Update FB_ACCESS_TOKEN (or the Page token), then run ' +
-      'facebook_whoami to confirm.',
+      `${TOOL_NAMES.whoami} to confirm.`,
   },
   {
     id: 'auth-190-452',
@@ -182,58 +183,56 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 452,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'The session behind this access token is no longer valid (code 190/452). Re-authorize, ' +
-      'update FB_ACCESS_TOKEN (or the Page token), then run facebook_whoami to confirm.',
+      `update FB_ACCESS_TOKEN (or the Page token), then run ${TOOL_NAMES.whoami} to confirm.`,
   },
   {
     id: 'auth-190',
     code: 190,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'Invalid or expired OAuth access token (code 190). Refresh the credential ' +
-      '(FB_ACCESS_TOKEN / Page token) and run facebook_whoami to confirm which token is live.',
+      `(FB_ACCESS_TOKEN / Page token) and run ${TOOL_NAMES.whoami} to confirm which token is live.`,
   },
   {
     id: 'auth-102',
     code: 102,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'Session/auth error (code 102) — the access token is missing or no longer valid. ' +
-      'Refresh the credential and run facebook_whoami.',
+      `Refresh the credential and run ${TOOL_NAMES.whoami}.`,
   },
   {
     id: 'auth-460',
     code: 460,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'Access token is no longer valid (code 460, password changed / session invalidated). ' +
-      'Re-authorize and run facebook_whoami.',
+      `Re-authorize and run ${TOOL_NAMES.whoami}.`,
   },
   {
     id: 'auth-463',
     code: 463,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
-    operatorText:
-      'Access token has expired (code 463). Obtain a fresh token and run facebook_whoami.',
+    nextTool: TOOL_NAMES.whoami,
+    operatorText: `Access token has expired (code 463). Obtain a fresh token and run ${TOOL_NAMES.whoami}.`,
   },
   {
     id: 'auth-467',
     code: 467,
     category: 'auth',
     retryable: false,
-    nextTool: 'facebook_whoami',
-    operatorText:
-      'Access token is invalid (code 467). Re-authorize and run facebook_whoami.',
+    nextTool: TOOL_NAMES.whoami,
+    operatorText: `Access token is invalid (code 467). Re-authorize and run ${TOOL_NAMES.whoami}.`,
   },
 
   // --- Temporary policy block ----------------------------------------------
@@ -258,22 +257,22 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     code: 200,
     category: 'permission',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'Permission denied (code 200) — the token lacks the required scope or Page role. Do not ' +
       'retry. Check your role on the Page and grant the exact permission named in the error ' +
-      'message, then re-authorize. Run facebook_whoami to inspect granted scopes and Page tasks.',
+      `message, then re-authorize. Run ${TOOL_NAMES.whoami} to inspect granted scopes and Page tasks.`,
   },
   {
     id: 'permission-10',
     code: 10,
     category: 'permission',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'Permission denied (code 10) — this action is not permitted for the current token. Do not ' +
       'retry. Check your role on the Page and the missing permission named in the error message. ' +
-      'Run facebook_whoami to check scopes and Page role.',
+      `Run ${TOOL_NAMES.whoami} to check scopes and Page role.`,
   },
   // Meta documents 200-299 as ONE family ("API Permission"), the code varying
   // with WHICH permission is missing: (#294) ads_management, (#240)
@@ -287,12 +286,12 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     codeMax: 299,
     category: 'permission',
     retryable: false,
-    nextTool: 'facebook_whoami',
+    nextTool: TOOL_NAMES.whoami,
     operatorText:
       'Permission denied (code in the 200-299 family) — the token lacks a scope, a Page role ' +
       'or a Business asset assignment. Do not retry: the same call is refused identically ' +
       'until access changes. Grant the exact permission named in the error message and ' +
-      're-authorize. Run facebook_whoami to inspect granted scopes and Page tasks.',
+      `re-authorize. Run ${TOOL_NAMES.whoami} to inspect granted scopes and Page tasks.`,
   },
 
   // --- Throttle families (rate limit) --------------------------------------
@@ -301,10 +300,10 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     code: 4,
     category: 'rate_limit',
     retryable: true,
-    nextTool: 'facebook_usage',
+    nextTool: TOOL_NAMES.usage,
     operatorText:
       'Application-level rate limit reached (code 4). Slow down and retry idempotent reads ' +
-      'after the cool-down; check facebook_usage for the current budget.',
+      `after the cool-down; check ${TOOL_NAMES.usage} for the current budget.`,
     retryAfterMs: DEFAULT_THROTTLE_RETRY_AFTER_MS,
     honorEta: true,
   },
@@ -313,10 +312,10 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     code: 17,
     category: 'rate_limit',
     retryable: true,
-    nextTool: 'facebook_usage',
+    nextTool: TOOL_NAMES.usage,
     operatorText:
       'User-level rate limit reached (code 17). Slow down and retry after the cool-down; ' +
-      'check facebook_usage.',
+      `check ${TOOL_NAMES.usage}.`,
     retryAfterMs: DEFAULT_THROTTLE_RETRY_AFTER_MS,
     honorEta: true,
   },
@@ -325,10 +324,10 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     code: 32,
     category: 'rate_limit',
     retryable: true,
-    nextTool: 'facebook_usage',
+    nextTool: TOOL_NAMES.usage,
     operatorText:
       'Page-level rate limit reached (code 32). Slow down and retry after the cool-down; ' +
-      'check facebook_usage.',
+      `check ${TOOL_NAMES.usage}.`,
     retryAfterMs: DEFAULT_THROTTLE_RETRY_AFTER_MS,
     honorEta: true,
   },
@@ -337,10 +336,10 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     code: 613,
     category: 'rate_limit',
     retryable: true,
-    nextTool: 'facebook_usage',
+    nextTool: TOOL_NAMES.usage,
     operatorText:
       'Custom rate limit exceeded (code 613). Back off and retry after the cool-down; check ' +
-      'facebook_usage.',
+      `${TOOL_NAMES.usage}.`,
     retryAfterMs: DEFAULT_THROTTLE_RETRY_AFTER_MS,
     honorEta: true,
   },
@@ -349,11 +348,11 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     code: 341,
     category: 'rate_limit',
     retryable: true,
-    nextTool: 'facebook_usage',
+    nextTool: TOOL_NAMES.usage,
     operatorText:
       'Application limit reached (code 341) — a temporary, self-clearing cap on how much this ' +
       'app may do right now, not a permission problem. Back off and retry after the cool-down; ' +
-      'check facebook_usage for the current budget.',
+      `check ${TOOL_NAMES.usage} for the current budget.`,
     retryAfterMs: DEFAULT_THROTTLE_RETRY_AFTER_MS,
     honorEta: true,
   },
@@ -363,10 +362,10 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     codeMax: 80099,
     category: 'rate_limit',
     retryable: true,
-    nextTool: 'facebook_usage',
+    nextTool: TOOL_NAMES.usage,
     operatorText:
       'Business-use-case rate limit reached (codes 80000-80099). Retry after the estimated ' +
-      'cool-down; check facebook_usage for the throttled bucket.',
+      `cool-down; check ${TOOL_NAMES.usage} for the throttled bucket.`,
     retryAfterMs: DEFAULT_THROTTLE_RETRY_AFTER_MS,
     honorEta: true,
   },
@@ -443,10 +442,10 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 2446079,
     category: 'rate_limit',
     retryable: false,
-    nextTool: 'facebook_usage',
+    nextTool: TOOL_NAMES.usage,
     operatorText:
       'The ad account business-use-case limit was reached (code 17/2446079). Ad writes are not ' +
-      'retried; wait for the estimated cool-down and check facebook_usage for the ads bucket.',
+      `retried; wait for the estimated cool-down and check ${TOOL_NAMES.usage} for the ads bucket.`,
     retryAfterMs: DEFAULT_THROTTLE_RETRY_AFTER_MS,
     honorEta: true,
   },
@@ -456,10 +455,10 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     subcode: 1487742,
     category: 'rate_limit',
     retryable: false,
-    nextTool: 'facebook_usage',
+    nextTool: TOOL_NAMES.usage,
     operatorText:
       'The ad account business-use-case limit was reached (code 613/1487742, legacy form). Ad ' +
-      'writes are not retried; wait for the estimated cool-down and check facebook_usage.',
+      `writes are not retried; wait for the estimated cool-down and check ${TOOL_NAMES.usage}.`,
     retryAfterMs: DEFAULT_THROTTLE_RETRY_AFTER_MS,
     honorEta: true,
   },
@@ -515,11 +514,11 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     code: 506,
     category: 'duplicate',
     retryable: false,
-    nextTool: 'facebook_list_posts',
+    nextTool: TOOL_NAMES.listPosts,
     operatorText:
       'Duplicate post rejected (code 506) — Facebook considers this identical to a recent ' +
       'post, so it was NOT published again and is NOT retried. The original is likely already ' +
-      'live; verify with facebook_list_posts before changing the text and re-posting.',
+      `live; verify with ${TOOL_NAMES.listPosts} before changing the text and re-posting.`,
   },
 
   // --- Not found / already gone --------------------------------------------

@@ -36,10 +36,13 @@ import {
 import { elicitVia } from './elicitation.js';
 import {
   buildErrorRecord,
+  followableToolResult,
   invalidatesPageToken,
   malformedCallRecord,
   trackResolvedPages,
   unknownToolRecord,
+  withFollowableAdvice,
+  type ToolAvailability,
 } from './errors.js';
 import { progressReporterFor } from './progress.js';
 import { TolerantCallToolRequestSchema, toCallToolResult, toMcpTool } from './schema.js';
@@ -164,6 +167,17 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
     );
   };
 
+  // Error guidance is written in layers that do not know the package settings, so
+  // advice to run a tool this deployment leaves out is corrected on the way out.
+  const availability: ToolAvailability = {
+    isAdvertised: (name) => registry.has(name),
+    disabled: new Set(
+      deps.packages
+        .flatMap((pkg) => pkg.tools.map((tool) => tool.name))
+        .filter((name) => !registry.has(name)),
+    ),
+  };
+
   // tools/list — advertise every resolved spec (schemas converted lazily here).
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: registry.tools.map(toMcpTool),
@@ -233,7 +247,12 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
     try {
       const result = await spec.handler(args, ctx);
       taintLatch.observe(result);
-      return toCallToolResult(result);
+      return toCallToolResult(
+        followableToolResult(result, availability, {
+          maxResultChars: settings.maxResultChars,
+          redactor,
+        }),
+      );
     } catch (err) {
       // The C1 invalidate-on-190 hook, driven from the one place every thrown
       // Graph refusal passes: a Page token Graph just called dead is dropped so
@@ -241,11 +260,10 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
       if (invalidatesPageToken(err)) {
         for (const pageId of tracked.resolved) deps.pages.invalidate(pageId);
       }
-      const failure = shapeResult(buildErrorRecord(err, spec), {
-        maxResultChars: settings.maxResultChars,
-        redactor,
-        isError: true,
-      });
+      const failure = shapeResult(
+        withFollowableAdvice(buildErrorRecord(err, spec), availability),
+        { maxResultChars: settings.maxResultChars, redactor, isError: true },
+      );
       // A refusal can echo Page content back (a Graph error quoting a field),
       // so it is observed like a result.
       taintLatch.observe(failure);

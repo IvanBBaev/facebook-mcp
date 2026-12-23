@@ -358,7 +358,7 @@ test('tool-name literals: counted in core/api production code only, comments ign
   assert.deepEqual(measured.literals, { 'src/api/a-read.ts': 2 });
 });
 
-test('tool-name literals: counts only go down, and the module C10 adds is exempt', () => {
+test('tool-name literals: counts only go down, and tool-names.ts is exempt', () => {
   const budget = { ...BUDGET, toolNameLiterals: { 'src/api/a-read.ts': 1 } };
   const two = {
     ...BASE,

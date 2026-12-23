@@ -23,7 +23,14 @@ import {
   WriteGateError,
   type ErrorResult,
 } from '../mcp/index.js';
-import { buildErrorRecord, malformedCallRecord, unknownToolRecord } from './errors.js';
+import {
+  buildErrorRecord,
+  followableToolResult,
+  malformedCallRecord,
+  unknownToolRecord,
+  withFollowableAdvice,
+  type ToolAvailability,
+} from './errors.js';
 
 /** This file compiles to `build/server/`, so the root is two levels up. */
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -254,4 +261,89 @@ test('docs/error-catalog.md lists exactly the codes the server can send', () => 
     ]),
     'docs/error-catalog.md drifted from ERROR_CODES — run `npm run metadata`',
   );
+});
+
+// ---------------------------------------------------------------------------
+// Advice this deployment can follow (C10, ARC-04)
+// ---------------------------------------------------------------------------
+
+/** facebook_usage is on, facebook_list_posts and facebook_list_stories are off. */
+const AVAILABILITY: ToolAvailability = {
+  isAdvertised: (name) => name === 'facebook_usage',
+  disabled: new Set(['facebook_list_posts', 'facebook_list_stories']),
+};
+
+test('advice that names only enabled tools is returned untouched', () => {
+  for (const record of [
+    { error: 'x', nextTool: 'facebook_usage', action: 'Check facebook_usage.' },
+    { error: 'x' },
+    // Not a tool of this server, so nothing is known to be missing.
+    { error: 'x', action: 'Set facebook_page_id.' },
+    // `error` may quote Facebook or a Page visitor: it is not our advice.
+    { error: 'they wrote facebook_list_posts' },
+  ]) {
+    assert.equal(withFollowableAdvice(record, AVAILABILITY), record);
+  }
+});
+
+test('a nextTool that is not advertised is dropped and the safety advice survives', () => {
+  const action =
+    'Do NOT retry blindly; verify via facebook_list_posts first, then decide.';
+  const record = {
+    error: 'x',
+    retryable: false,
+    nextTool: 'facebook_list_posts',
+    action,
+  };
+  const out = withFollowableAdvice(record, AVAILABILITY);
+  assert.ok(!('nextTool' in out));
+  assert.equal(out['retryable'], false);
+  const advice = String(out['action']);
+  assert.ok(advice.startsWith(`${action} `), 'the original advice is kept verbatim');
+  assert.match(
+    advice,
+    /Not available in this deployment: facebook_list_posts\. .*do not skip the check/,
+  );
+  assert.equal(record.nextTool, 'facebook_list_posts', 'the input is not mutated');
+});
+
+test('a disabled tool named only in prose is flagged and an enabled nextTool stays', () => {
+  const hint = 'Check facebook_list_stories before doing anything else.';
+  const out = withFollowableAdvice(
+    { error: 'x', nextTool: 'facebook_usage', hint },
+    AVAILABILITY,
+  );
+  assert.equal(out['nextTool'], 'facebook_usage');
+  assert.equal(out['hint'], hint);
+  assert.match(String(out['action']), /^Not available .*: facebook_list_stories\./);
+});
+
+test('a shaped error result is corrected within its size budget; others pass through', () => {
+  const options = { maxResultChars: 1_000, redactor: createRedactor() };
+  const bad = { error: 'x'.repeat(850), nextTool: 'facebook_list_posts' };
+  const text = (value: string) => ({ type: 'text' as const, text: value });
+
+  const out = followableToolResult(
+    { content: [text(JSON.stringify(bad))], isError: true },
+    AVAILABILITY,
+    options,
+  );
+  const block = out.content[0];
+  assert.ok(block?.type === 'text');
+  assert.ok(block.text.length <= options.maxResultChars, String(block.text.length));
+  assert.equal(out.isError, true);
+  assert.ok(!('nextTool' in (JSON.parse(block.text) as object)));
+
+  for (const result of [
+    { content: [text(JSON.stringify(bad))] }, // not an error
+    { content: [text(JSON.stringify(bad))], structuredContent: bad, isError: true },
+    { content: [text('plain text')], isError: true },
+    { content: [text('null')], isError: true },
+    { content: [text('[1]')], isError: true },
+    { content: [text('{"error":"x"}')], isError: true },
+    { content: [], isError: true },
+    { content: [text('{}'), text('{}')], isError: true },
+  ]) {
+    assert.equal(followableToolResult(result, AVAILABILITY, options), result);
+  }
 });
