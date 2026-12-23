@@ -2209,7 +2209,7 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
           </div>
 
           <details id="env">
-            <summary>All <!-- BEGIN GENERATED: env-count -->34<!-- END GENERATED --> environment variables</summary>
+            <summary>All <!-- BEGIN GENERATED: env-count -->35<!-- END GENERATED --> environment variables</summary>
             <div class="details-body" style="max-width: none; padding: 0">
               <div
                 class="tw"
@@ -2331,6 +2331,16 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                         <strong>Secret.</strong> Out-of-band confirmation token authorizing gated
                         write / spend actions, for clients that cannot prompt. At least 16
                         characters.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>FB_CONFIRM_TOKEN_MODE</code></td>
+                      <td>—</td>
+                      <td>
+                        <code>code</code>: each gated write needs its own one-time code from
+                        <code>facebook-mcp confirm &lt;plan_id&gt;</code>. <code>static</code> (used
+                        when unset, deprecated): <code>FB_CONFIRM_TOKEN</code> itself is the
+                        approval.
                       </td>
                     </tr>
                     <tr>

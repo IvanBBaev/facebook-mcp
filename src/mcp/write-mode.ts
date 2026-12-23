@@ -31,12 +31,11 @@
 //
 // All time is read through the injected `Clock` (no `Date.now()`).
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { errorMessageOf, GraphApiError } from '../core/index.js';
 import type {
   ApplyResult,
   Clock,
-  Confirmer,
   DivergenceDiff,
   Journal,
   JournalEntryInput,
@@ -49,6 +48,7 @@ import type {
   WriteMode,
   WriteTier,
 } from '../core/index.js';
+import type { PlanBinding, PlanConfirmer } from './confirm.js';
 
 /** Default plan lifetime: short-lived so a stale preview cannot be applied later (C4). */
 export const PLAN_TTL_MS = 5 * 60 * 1000;
@@ -500,7 +500,7 @@ export interface WriteGateDeps {
    * is not a control, and `createWriteGate` is exported from the package barrel
    * where a JS consumer meets no type checker at all.
    */
-  readonly confirmer: Confirmer;
+  readonly confirmer: PlanConfirmer;
   /**
    * The session taint latch (SEC-01, C08): true once any tool result in this
    * session carried untrusted content (`TaintLatch.tainted` in `./taint.js`).
@@ -810,6 +810,9 @@ export function createWriteGate(deps: WriteGateDeps): WriteGate {
               : 'outbound write after untrusted content entered this session requires out-of-band confirmation',
           },
           action.confirmToken,
+          // Taken from the stored plan, not from this call: a one-time code is
+          // issued for what was previewed (SEC-02).
+          plan !== undefined ? bindingOf(plan, () => deps.clock.now()) : undefined,
         );
         // Nothing but an explicit `true` is a yes. `Confirmer` is an injected
         // seam and `createWriteGate` is exported from the package barrel, so the
@@ -1066,6 +1069,59 @@ function pinValue<T>(value: T): T {
     return copy as T;
   }
   return value;
+}
+
+/** What a per-plan confirmation code is bound to: the stored plan (SEC-02). */
+function bindingOf(plan: StoredPlan, now: () => number): PlanBinding {
+  const payloadDigest = digestPayload(plan.params);
+  return {
+    planId: plan.planId,
+    tool: plan.tool,
+    tier: plan.tier,
+    ...(plan.pageId !== undefined ? { pageId: plan.pageId } : {}),
+    summary: plan.summary,
+    ...(payloadDigest !== undefined ? { payloadDigest } : {}),
+    createdAt: plan.createdAt,
+    expiresAt: plan.expiresAt,
+    now,
+  };
+}
+
+/**
+ * SHA-256 of the planned params, independent of key order. `undefined` when a
+ * value is opaque to {@link deepEqual} (a Date, a Buffer, an instance): two of
+ * those cannot be told apart by content here, so no code may vouch for them.
+ */
+export function digestPayload(params: unknown): string | undefined {
+  const encoded = encodePayload(params);
+  return encoded === undefined
+    ? undefined
+    : createHash('sha256').update(encoded, 'utf8').digest('hex');
+}
+
+/** Type-tagged canonical text, so `1`, `'1'`, `null` and an absent value differ. */
+function encodePayload(value: unknown): string | undefined {
+  if (value === null) return 'null';
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'bigint') return `${String(value)}n`;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value === undefined) return 'undefined';
+  const parts: string[] = [];
+  if (Array.isArray(value)) {
+    for (const item of value as readonly unknown[]) {
+      const part = encodePayload(item);
+      if (part === undefined) return undefined;
+      parts.push(part);
+    }
+    return `[${parts.join(',')}]`;
+  }
+  if (!isPlainObject(value)) return undefined;
+  for (const key of Object.keys(value).sort()) {
+    const part = encodePayload(value[key]);
+    if (part === undefined) return undefined;
+    parts.push(`${JSON.stringify(key)}:${part}`);
+  }
+  return `{${parts.join(',')}}`;
 }
 
 /** Structural equality over JSON-shaped values (objects, arrays, primitives). */

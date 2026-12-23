@@ -1105,3 +1105,43 @@ test('FB_JOURNAL_RETENTION_DAYS defaults to 90, accepts 0 and refuses anything b
     assert.equal(problem?.code, 'invalid-number', value);
   }
 });
+
+// --- Confirm token mode (SEC-02, C09) ---
+
+test('SEC-02: FB_CONFIRM_TOKEN without a mode stays static and is reported as deprecated', () => {
+  const token = 'operator-confirm-token-4d3c2b1a';
+  const load = (env: Record<string, string>) =>
+    loadSettings({ ...POSIX, env: { FB_ACCESS_TOKEN: 'fake', ...env } });
+  const deprecations = (report: ReturnType<typeof load>['report']) =>
+    report.warnings.filter((p) => p.field === 'FB_CONFIRM_TOKEN_MODE');
+
+  const staticModes: Record<string, string>[] = [{}, { FB_CONFIRM_TOKEN_MODE: 'static' }];
+  for (const mode of staticModes) {
+    const { settings, report } = load({ FB_CONFIRM_TOKEN: token, ...mode });
+    assert.equal(settings.confirmTokenMode, 'static');
+    assert.equal(settings.confirmToken, token);
+    assert.equal(report.ok, true);
+    const [warning, ...rest] = deprecations(report);
+    assert.equal(warning?.code, 'deprecated-setting');
+    assert.deepEqual(rest, []);
+    assert.ok(!(warning?.message ?? '').includes(token));
+  }
+
+  const code = load({ FB_CONFIRM_TOKEN: token, FB_CONFIRM_TOKEN_MODE: 'Code' });
+  assert.equal(code.settings.confirmTokenMode, 'code');
+  assert.deepEqual(deprecations(code.report), []);
+  assert.ok(!codes(code.report.problems).includes('unknown-setting'));
+  assert.match(code.settings.confirmDir ?? '', /facebook-mcp\/confirm$/);
+
+  assert.deepEqual(deprecations(load({}).report), [], 'no token, nothing to deprecate');
+});
+
+test('SEC-02: an invalid FB_CONFIRM_TOKEN_MODE is an error and lands on the strict mode', () => {
+  const { settings, report } = loadSettings({
+    ...POSIX,
+    env: { FB_ACCESS_TOKEN: 'fake', FB_CONFIRM_TOKEN_MODE: 'statik' },
+  });
+  assert.equal(settings.confirmTokenMode, 'code');
+  assert.equal(report.ok, false);
+  assert.ok(report.errors.some((p) => p.field === 'FB_CONFIRM_TOKEN_MODE'));
+});

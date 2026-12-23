@@ -124,4 +124,15 @@ export interface Settings {
   // Out-of-band confirmation fallback (B1)
   /** Operator confirmation token for the OOB gate when elicitation is unavailable (CC-MCP-6). */
   readonly confirmToken?: string;
+  /**
+   * `FB_CONFIRM_TOKEN_MODE`: how `confirmToken` is used. `code` keys a one-time
+   * code per plan (`facebook-mcp confirm`); `static` (deprecated) accepts the
+   * token itself. Absent ⇒ `static`.
+   */
+  readonly confirmTokenMode?: ConfirmTokenMode;
+  /** Directory of the pending per-plan confirmations; absent ⇒ `defaultConfirmDir()`. */
+  readonly confirmDir?: string;
 }
+
+/** How `FB_CONFIRM_TOKEN` authorizes a write when no prompt can be shown (SEC-02). */
+export type ConfirmTokenMode = 'code' | 'static';
