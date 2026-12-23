@@ -225,7 +225,8 @@ export const ERROR_CODES: Readonly<Record<ErrorCode, ErrorCodeInfo>> = {
     meaning: 'The out-of-band confirmation was refused or failed. Nothing was written.',
     category: 'permission',
     retryable: false,
-    action: 'Do not repeat the write unless the operator asks for it.',
+    action:
+      'Follow `error`. Repeat the write only once the human operator has approved it.',
   },
   confirmation_unavailable: {
     meaning: 'The write needs confirmation and the server has no way to ask for it.',
