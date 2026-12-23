@@ -16,6 +16,8 @@ permissions:
 jobs:
   # `npm run check` includes the coverage gate (R11): c8 thresholds plus the
   # per-file ratchet (scripts/coverage-ratchet.mjs), on every Node of the matrix.
+  # Failed tests (scripts/ci-test-reporter.mjs) and ratchet violations also become
+  # check-run annotations, which are readable without a GitHub login.
   check:
     name: check (Node ${{ matrix.node }})
     runs-on: ubuntu-latest

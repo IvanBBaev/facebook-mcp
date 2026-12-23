@@ -30,9 +30,8 @@
 //      write-preview excerpts. The Security co-sign that OD-5 asks for is
 //      still open; lanes adopt this only after it is recorded.
 //
-// Truncation-safe paging (AUX-02) also needs the result shaper to withdraw
-// `nextCursor` when it drops list items; that file is not C02's, so the change
-// is requested in `changes/requests/c02-to-c01.md`.
+// Truncation-safe paging (AUX-02) is completed by the result shaper: when it drops
+// list items to fit the budget, it also removes `nextCursor` (`src/mcp/result.ts`).
 
 import { z } from 'zod';
 

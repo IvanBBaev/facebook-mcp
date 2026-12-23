@@ -304,7 +304,6 @@ test('the write envelope declares every field a preview or an apply emits', asyn
 });
 
 test('evidence in a preview fits the envelope in both of its forms', async () => {
-  // Read off the gate: `previewPayload` does not pass the field on yet.
   const { writeGate } = contextAt(500) as unknown as {
     writeGate: ReturnType<typeof createWriteGate>;
   };
