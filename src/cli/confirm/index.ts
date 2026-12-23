@@ -14,6 +14,7 @@ import {
   removePending,
   type PendingReadFailure,
 } from '../../mcp/confirm-code.js';
+import { evidenceLines } from '../../mcp/evidence.js';
 import { subcommandHint } from '../../mcp/launch-command.js';
 
 /** Injected inputs for {@link runConfirm}. */
@@ -46,6 +47,10 @@ const READ_FAILURES: Readonly<Record<PendingReadFailure, string>> = {
     'The pending confirmation does not verify with this FB_CONFIRM_TOKEN. Either the server ' +
     'uses a different value, or the file was changed after the server wrote it. ' +
     'Do not approve this write until you know which.',
+  'other-version':
+    'The pending confirmation was written by another version of facebook-mcp, so it cannot be ' +
+    'shown in full here. Run this command with the version the server runs, or restart the ' +
+    'server and preview the write again.',
 };
 
 /** Describe one pending write and derive its code. Never throws, never logs. */
@@ -79,6 +84,7 @@ export async function runConfirm(
     return refuse('This plan has expired. Ask the agent to preview the write again.');
   }
 
+  const evidence = evidenceLines(record.evidence);
   const secondsLeft = Math.ceil((record.expiresAt - now) / 1000);
   return {
     exitCode: 0,
@@ -90,6 +96,7 @@ export async function runConfirm(
       `  Page:     ${record.pageId === null ? 'not tied to one Page' : printable(record.pageId)}`,
       `  Plan:     ${record.planId}`,
       `  Expires:  in ${String(secondsLeft)} s`,
+      ...(evidence.length > 0 ? ['', ...evidence] : []),
       '',
       'If this is what you want, give the agent this code. It works once, for this write only:',
       '',

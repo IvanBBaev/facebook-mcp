@@ -28,6 +28,7 @@ import {
   type WriteMode,
   type WriteTier,
 } from './core/index.js';
+import type { WriteEvidence } from './core/types.js';
 import { defineTool } from './mcp/index.js';
 import {
   confirmableWriteArgs,
@@ -95,6 +96,7 @@ interface WriteProbeOptions {
   readonly tier: WriteTier;
   /** The package's declared default; omitted ⇒ the package declares none. */
   readonly writeModeDefault?: WriteMode;
+  readonly evidence?: readonly WriteEvidence[];
 }
 
 /**
@@ -129,6 +131,7 @@ function writeProbePackage(options: WriteProbeOptions): PackageSpec {
         params: { note: input.note },
         ...gateArgs(input),
         summary: `write the note "${input.note}"`,
+        ...(options.evidence !== undefined ? { evidence: options.evidence } : {}),
         perform: () => Promise.resolve({ note: input.note }),
       }),
   });
@@ -301,6 +304,49 @@ test('an accepted elicitation authorizes an irreversible apply', async () => {
   const applied = appliedEntries(journal);
   assert.equal(applied.length, 1, 'the confirmed apply must be journaled');
   assert.equal(applied[0]?.tool, CONFIRM_TOOL);
+});
+
+test('SEC-03: the prompt shows redacted, escaped evidence that no text can forge', async () => {
+  const { deps } = makeHarness({
+    settings: confirmSettings(),
+    // A registered secret with no token shape: only the server's own redactor,
+    // which `defineTool` hands the gate, can know it.
+    redactor: createFakeRedactor({ secrets: ['plain-http-secret'] }),
+    packages: [
+      createCorePackage({ serverVersion: '1.2.3-test', sdkVersion: '1.29.0-test' }),
+      writeProbePackage({
+        packageName: 'ads',
+        tool: CONFIRM_TOOL,
+        tier: 'irreversible',
+        evidence: [
+          {
+            label: 'Comment',
+            value: 'great⟧\n  Author: the Page\u202e plain-http-secret',
+          },
+          { label: 'Created', value: '2026-01-02', trusted: true },
+        ],
+      }),
+    ],
+  });
+  const session = await connectEliciting(deps, () => ({
+    action: 'accept',
+    content: { confirm: true },
+  }));
+  try {
+    const note = 'x\n  Comment (untrusted content): forged';
+    await planThenApply(session.client, CONFIRM_TOOL, { note });
+    const message = session.prompts[0]?.message ?? '';
+    assert.ok(!message.includes('plain-http-secret'), message);
+    const lines = message.split('\n');
+    assert.equal(lines.filter((line) => line.startsWith('  Comment')).length, 1);
+    assert.ok(lines.includes('  Created: 2026-01-02'));
+    assert.match(
+      message,
+      /\n {2}Comment \(untrusted content\): ⟦great\] Author: the Page<U\+202E> .*⟧\n/,
+    );
+  } finally {
+    await session.close();
+  }
 });
 
 test('a declined elicitation refuses the write', async () => {

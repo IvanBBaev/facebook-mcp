@@ -4,6 +4,7 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 
 import type { ConfirmationRequest } from '../core/index.js';
+import { evidenceLines, plainLine } from '../mcp/evidence.js';
 import type { ElicitCapability } from '../mcp/index.js';
 
 /**
@@ -57,9 +58,15 @@ export function elicitVia(server: Server): ElicitCapability {
   };
 }
 
-/** The human-facing text of the confirmation prompt. Carries no secret. */
+/**
+ * The human-facing text of the confirmation prompt. Carries no secret. The
+ * summary can quote text the model or a stranger wrote, so it is kept to one
+ * line: a line break in it could forge the evidence below it.
+ */
 function elicitationPrompt(request: ConfirmationRequest): string {
-  const lines = [`${request.tool} — ${request.reason}.`, '', request.summary];
+  const lines = [`${request.tool} — ${request.reason}.`, '', plainLine(request.summary)];
+  const evidence = evidenceLines(request.evidence);
+  if (evidence.length > 0) lines.push('', ...evidence);
   if (request.planId !== undefined) lines.push('', `Plan: ${request.planId}`);
   return lines.join('\n');
 }

@@ -15,6 +15,7 @@ import { constants } from 'node:fs';
 import { open, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWriteFile } from '../core/index.js';
+import type { WriteEvidence } from '../core/types.js';
 
 /** What the operator approves. Every field is covered by the code. */
 export interface PendingConfirmation {
@@ -23,6 +24,8 @@ export interface PendingConfirmation {
   readonly tier: string;
   readonly pageId: string | null;
   readonly summary: string;
+  /** Shown beside the summary (SEC-03); empty when the tool supplies none. */
+  readonly evidence: readonly WriteEvidence[];
   readonly payloadDigest: string;
   readonly createdAt: number;
   readonly expiresAt: number;
@@ -31,7 +34,15 @@ export interface PendingConfirmation {
 }
 
 /** Why a pending confirmation could not be read. */
-export type PendingReadFailure = 'missing' | 'unsafe-file' | 'not-authentic';
+export type PendingReadFailure =
+  'missing' | 'unsafe-file' | 'not-authentic' | 'other-version';
+
+/**
+ * Version of the record, part of both HMACs. Raise it whenever a field is added:
+ * a `confirm` command that does not know a field must refuse the record, not
+ * show it without that field. 2 added `evidence`.
+ */
+const RECORD_VERSION = 2;
 
 /** Far above any real summary; a larger record is refused, never cut. */
 const MAX_FILE_BYTES = 64 * 1024;
@@ -65,13 +76,17 @@ function recordHmac(
     record.tier,
     record.pageId,
     record.summary,
+    record.evidence.map(({ label, value, trusted }) => [label, value, trusted === true]),
     record.payloadDigest,
     record.createdAt,
     record.expiresAt,
     record.nonce,
   ];
   return createHmac('sha256', secret)
-    .update(`facebook-mcp/confirm/${purpose}/v1\n${JSON.stringify(fields)}`, 'utf8')
+    .update(
+      `facebook-mcp/confirm/${purpose}/v${String(RECORD_VERSION)}\n${JSON.stringify(fields)}`,
+      'utf8',
+    )
     .digest();
 }
 
@@ -104,7 +119,7 @@ export async function writePending(
   record: PendingConfirmation,
 ): Promise<void> {
   const tag = recordHmac(secret, 'file', record).toString('hex');
-  const text = JSON.stringify({ record, tag });
+  const text = JSON.stringify({ version: RECORD_VERSION, record, tag });
   if (Buffer.byteLength(text) > MAX_FILE_BYTES) {
     throw Object.assign(new Error('pending confirmation too large'), { code: 'EFBIG' });
   }
@@ -172,6 +187,8 @@ export async function readPending(
     return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unsafe-file';
   }
   const parsed = parsePending(text);
+  // Unauthenticated, like the rest at this point, but it only ever refuses.
+  if (parsed !== undefined && parsed.version !== RECORD_VERSION) return 'other-version';
   if (
     parsed === undefined ||
     parsed.record.planId !== planId ||
@@ -185,16 +202,36 @@ export async function readPending(
   return parsed.record;
 }
 
-function parsePending(
-  text: string,
-): { readonly record: PendingConfirmation; readonly tag: string } | undefined {
+/** What a pending file holds. `record` is complete only at {@link RECORD_VERSION}. */
+interface PendingFile {
+  readonly version: unknown;
+  readonly record: PendingConfirmation;
+  readonly tag: string;
+}
+
+function isEvidence(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every((item: unknown) => {
+      const { label, trusted, value: text } = (item ?? {}) as Partial<WriteEvidence>;
+      return (
+        typeof label === 'string' &&
+        typeof text === 'string' &&
+        (trusted === undefined || trusted === true)
+      );
+    })
+  );
+}
+
+/** Another version's record parses too, so a sweep leaves that server's plans alone. */
+function parsePending(text: string): PendingFile | undefined {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     return undefined;
   }
-  const outer = value as { record?: unknown; tag?: unknown } | null;
+  const outer = value as { version?: unknown; record?: unknown; tag?: unknown } | null;
   const record = outer?.record as Partial<Record<string, unknown>> | null | undefined;
   if (typeof outer?.tag !== 'string' || typeof record !== 'object' || record === null) {
     return undefined;
@@ -204,8 +241,13 @@ function parsePending(
   const valid =
     strings.every((key) => typeof record[key] === 'string') &&
     numbers.every((key) => typeof record[key] === 'number') &&
-    (record['pageId'] === null || typeof record['pageId'] === 'string');
+    (record['pageId'] === null || typeof record['pageId'] === 'string') &&
+    (outer.version !== RECORD_VERSION || isEvidence(record['evidence']));
   return valid
-    ? { record: record as unknown as PendingConfirmation, tag: outer.tag }
+    ? {
+        version: outer.version,
+        record: record as unknown as PendingConfirmation,
+        tag: outer.tag,
+      }
     : undefined;
 }

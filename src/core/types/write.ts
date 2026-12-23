@@ -40,6 +40,23 @@ export interface Plan {
   readonly expiresAt: number;
 }
 
+/**
+ * One fact shown to the human who approves a write (SEC-03): an excerpt of the
+ * post about to be deleted, its author, the current and the new budget. It must
+ * come from the server's own reads, never from an argument the model wrote.
+ */
+export interface WriteEvidence {
+  /** Server-authored name of the fact, e.g. `Post text`, `New daily budget`. */
+  readonly label: string;
+  /** Any length; the gate masks secrets, escapes hidden characters and cuts it. */
+  readonly value: string;
+  /**
+   * Set only when no part of `value` was written by another person (a budget, a
+   * timestamp). Absent, the value is shown and returned as untrusted content.
+   */
+  readonly trusted?: true;
+}
+
 /** Model-facing preview returned by a plan-mode (dry-run) write call. */
 export interface PlanPreview {
   readonly planId: PlanId;
@@ -52,6 +69,12 @@ export interface PlanPreview {
   readonly notPerformedNotice: string;
   readonly resolvedPage?: ResolvedPage;
   readonly beforeState?: unknown;
+  /**
+   * The evidence the approver will be shown, already normalized. In one taint
+   * envelope unless every item is `trusted`, so returning it as it is keeps the
+   * warning and sets the session taint latch.
+   */
+  readonly evidence?: readonly WriteEvidence[] | TaintedContent<readonly WriteEvidence[]>;
   readonly expiresAt: number;
 }
 
@@ -162,6 +185,8 @@ export interface ConfirmationRequest {
   readonly tier: WriteTier;
   readonly planId?: PlanId;
   readonly summary: string;
+  /** What the write acts on (SEC-03): redacted, escaped and bounded by the gate. */
+  readonly evidence?: readonly WriteEvidence[];
   /** Why confirmation is required (e.g. "irreversible delete"). */
   readonly reason: string;
 }
