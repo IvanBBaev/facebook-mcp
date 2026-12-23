@@ -16,6 +16,15 @@ The options below are ordered from **strongest** (nothing can reach Graph at all
 to **operational** (the server stays up but cannot write). Use the strongest one
 the situation warrants.
 
+<!-- version-note: remove when the next release is cut -->
+
+> **STOP: on release 0.8.0, use the old names.** 0.8.0 reads `FB_PACKAGES_DENY`
+> (since renamed to `FB_TOOL_PACKAGES_DENY`) and `FB_PACKAGES_READONLY` (since renamed
+> to `FB_TOOL_PACKAGES_READONLY`). **It ignores the new names used below with only a
+> startup warning, and the write tools stay enabled.** The new names need a release
+> after 0.8.0. The values and rules below are the same for both spellings. Not sure
+> which version is running? Use the old names: they are read by every release before 2.0.
+
 ---
 
 ## Understand what does and does not stop writes
@@ -91,6 +100,10 @@ use the deny override to remove specific write packages:
 manifest.
 
 ### `FB_TOOL_PACKAGES_DENY=all` — the fastest in-process stop
+
+<!-- version-note: remove when the next release is cut -->
+
+> **On release 0.8.0, set `FB_PACKAGES_DENY=all`** (since renamed to `FB_TOOL_PACKAGES_DENY`) and restart; the new name does nothing there.
 
 Under pressure, enumerating the write packages correctly is exactly the kind of
 thing that goes wrong. `FB_TOOL_PACKAGES_DENY=all` collapses the surface to the

@@ -47,6 +47,15 @@ when the fix ships.
 
 These are properties the design commits to; grounded in the corpus:
 
+<!-- version-note: remove when the next release is cut -->
+
+> **On release 0.8.0, use the old names:** `FB_PACKAGES_READONLY` (since renamed to
+> `FB_TOOL_PACKAGES_READONLY`) and `FB_HTTP_TOKEN` (since renamed to
+> `FB_HTTP_BEARER`). 0.8.0 ignores `FB_TOOL_PACKAGES_READONLY` and leaves the write
+> tools enabled. `FB_CONFIRM_TOKEN_MODE` and the `confirm` command are not in 0.8.0,
+> which has only the static token. The new names and the code route need a
+> release after 0.8.0.
+
 - **Local-first, no telemetry.** The server phones home to nobody. The only hosts
   it will ever reach are three Meta endpoints — `graph.facebook.com`,
   `graph-video.facebook.com`, and `rupload.facebook.com` — enforced by a fixed

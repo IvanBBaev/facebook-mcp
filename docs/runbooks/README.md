@@ -11,6 +11,13 @@ numbered steps and **verify by…** checks. They are grounded in the design in
 > `FB_TOOL_PACKAGES_DENY`. Each runbook still describes the mechanism alongside the
 > name, so the procedure reads correctly on its own.
 
+<!-- version-note: remove when the next release is cut -->
+
+> **On release 0.8.0, use the old names:** `FB_PACKAGES_READONLY` (since renamed to
+> `FB_TOOL_PACKAGES_READONLY`) and `FB_PACKAGES_DENY` (since renamed to
+> `FB_TOOL_PACKAGES_DENY`). 0.8.0 ignores the new names and leaves the write tools
+> enabled; they need a release after 0.8.0.
+
 ## Runbooks
 
 | Runbook                                          | Use it when                                                                                                     |
