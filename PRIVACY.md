@@ -119,6 +119,13 @@ This software cannot meet these for you. As a starting checklist:
 - **Minimise inbox reads.** Disable the `messages` package (`FB_TOOL_PACKAGES_DENY=messages`)
   if you do not need it, and avoid reading whole inboxes into a session when one
   thread will do.
+
+  <!-- version-note: remove when the next release is cut -->
+
+  **On release 0.8.0, set `FB_PACKAGES_DENY=messages` instead** (since renamed to
+  `FB_TOOL_PACKAGES_DENY`). 0.8.0 ignores the new name and keeps the package enabled;
+  the new name needs a release after 0.8.0.
+
 - **Do not record sensitive traits.** Never use labels or notes to record a
   person's health, religion, ethnicity, political opinion or sexuality.
 - **Disclose automation where the law requires it.** Meta's Messenger policy and,
