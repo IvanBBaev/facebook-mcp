@@ -173,7 +173,8 @@ test('a Page token Graph refuses with 190 is evicted, so the next call re-derive
   // Without the eviction the second call is served the SAME dead token from the
   // registry cache (15-minute TTL) and fails identically without asking Graph.
   assert.equal(derivations, 2, 'the second call must re-derive the Page token');
-  assert.equal(second['code'], 190);
+  assert.equal(second['code'], 'graph_error');
+  assert.equal(second['graphCode'], 190);
 });
 
 test('a Page token refused as an expired session (102) is evicted too', async () => {
@@ -292,7 +293,8 @@ test('regression: an ads-style 100/33 on a call that resolved no Page keeps the 
       arguments: {},
     })) as CallToolResult;
     assert.equal(miss.isError, true);
-    assert.equal(parseResult(miss)['code'], 100);
+    assert.equal(parseResult(miss)['code'], 'graph_error');
+    assert.equal(parseResult(miss)['graphCode'], 100);
     const second = (await client.callTool({
       name: 'facebook_probe_page_read',
       arguments: {},

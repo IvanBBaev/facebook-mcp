@@ -227,11 +227,13 @@ registerSmoke({
       /VIDEO id/.test(message) && message.includes('digits only'),
       `the refusal does not describe the id shape it wants: ${message}`,
     );
-    // A schema rejection carries `error` and nothing else. A `code` or an
+    // A schema rejection is typed `invalid_arguments`. A `graphCode` or an
     // `httpStatus` would mean the composite reached Graph.
     ctx.assert(
-      rejected.payload?.code === undefined && rejected.payload?.httpStatus === undefined,
-      `the composite reached Graph: ${JSON.stringify(rejected.payload)}`,
+      rejected.payload?.code === 'invalid_arguments' &&
+        rejected.payload?.graphCode === undefined &&
+        rejected.payload?.httpStatus === undefined,
+      `the refusal is not a local argument refusal: ${JSON.stringify(rejected.payload)}`,
     );
     ctx.log.step('the video-id guard held inside the packaged server');
   },

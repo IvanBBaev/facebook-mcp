@@ -162,6 +162,32 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
       'the token is live.',
   },
   {
+    // Distinct from expiry (463) and a password change (460): the token was fine
+    // until a Page admin removed the app, so onboarding has to run again (META-16).
+    id: 'auth-190-458',
+    code: 190,
+    subcode: 458,
+    category: 'auth',
+    retryable: false,
+    nextTool: 'facebook_whoami',
+    operatorText:
+      'The app is no longer installed for this user (code 190/458) — the Page admin removed the ' +
+      'app, so every token it issued is dead. Re-run onboarding: that user has to authorize the ' +
+      'app again and grant it the Page. Update FB_ACCESS_TOKEN (or the Page token), then run ' +
+      'facebook_whoami to confirm.',
+  },
+  {
+    id: 'auth-190-452',
+    code: 190,
+    subcode: 452,
+    category: 'auth',
+    retryable: false,
+    nextTool: 'facebook_whoami',
+    operatorText:
+      'The session behind this access token is no longer valid (code 190/452). Re-authorize, ' +
+      'update FB_ACCESS_TOKEN (or the Page token), then run facebook_whoami to confirm.',
+  },
+  {
     id: 'auth-190',
     code: 190,
     category: 'auth',
@@ -438,8 +464,9 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     honorEta: true,
   },
   {
-    // The top-level code of the two DSA refusals is not documented; 100 is the
-    // assumption until a live call shows otherwise.
+    // UNVERIFIED (META-13): the top-level code of the two DSA refusals is not
+    // documented. 100 is an assumption until live check D4 records the real one;
+    // under any other code neither row matches.
     id: 'ads-dsa-payor-missing',
     code: 100,
     subcode: 3858079,

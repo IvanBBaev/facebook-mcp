@@ -58,6 +58,7 @@ import {
   executeWrite,
   gateArgs,
   graphErrorFields,
+  graphErrorResult,
   graphNodeIdArg,
   limitArg,
   listArgs,
@@ -975,5 +976,74 @@ test('graphErrorFields never cuts Meta’s text between the two halves of a surr
     assert.equal(loneSurrogate.test(bounded), false, `${key} ends in a lone surrogate`);
     assert.ok(bounded.length <= META_ERROR_TEXT_MAX);
     assert.ok(bounded.endsWith('…'));
+  }
+});
+
+test('graphErrorResult is the unified envelope: a string code, the number as graphCode', () => {
+  const record = graphErrorResult(
+    new GraphApiError('(#4) Application request limit reached', {
+      code: 4,
+      subcode: 7,
+      type: 'OAuthException',
+      httpStatus: 400,
+      fbtraceId: 'AbCtrace',
+      userTitle: 'Slow down',
+      userMessage: 'Try again later.',
+      action: {
+        category: 'rate_limit',
+        retryable: true,
+        operatorText: 'Back off.',
+        nextTool: 'facebook_usage',
+        retryAfterMs: 60_000,
+      },
+    }),
+  );
+  assert.deepEqual(record, {
+    error: '(#4) Application request limit reached',
+    code: 'graph_error',
+    graphCode: 4,
+    subcode: 7,
+    type: 'OAuthException',
+    httpStatus: 400,
+    fbtraceId: 'AbCtrace',
+    userTitle: 'Slow down',
+    userMessage: 'Try again later.',
+    category: 'rate_limit',
+    retryable: true,
+    action: 'Back off.',
+    nextTool: 'facebook_usage',
+    retryAfterMs: 60_000,
+  });
+  assert.equal(graphErrorResult(new TypeError('x')), undefined);
+  assert.equal(graphErrorResult('a string'), undefined);
+});
+
+test('graphErrorResult never reports a local sentinel as a Graph code', () => {
+  for (const code of [0, -1]) {
+    assert.deepEqual(
+      graphErrorResult(new GraphApiError('refused here', { code, httpStatus: 0 })),
+      { error: 'refused here', code: 'request_failed', httpStatus: 0 },
+    );
+  }
+});
+
+test('graphErrorResult types an ambiguous write as such, whatever Graph code it had', () => {
+  for (const code of [0, 2]) {
+    const record = graphErrorResult(
+      new GraphApiError('lost', {
+        code,
+        httpStatus: 200,
+        action: {
+          category: 'ambiguous',
+          retryable: false,
+          operatorText: 'Do NOT retry blindly; verify first.',
+        },
+      }),
+    );
+    assert.equal(record?.code, 'ambiguous_write');
+    assert.equal(record?.category, 'ambiguous');
+    assert.equal(record?.retryable, false);
+    assert.match(String(record?.action), /Do NOT retry/);
+    assert.equal(record?.graphCode, code === 0 ? undefined : code);
   }
 });

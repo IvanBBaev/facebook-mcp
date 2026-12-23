@@ -1,21 +1,24 @@
 # Error catalog
 
-<!-- GENERATED FILE — do not edit by hand. Source: src/core/error-matrix.ts and
-src/core/errors.ts; regenerate with `npm run metadata`. CI fails if it drifts. -->
+<!-- GENERATED FILE — do not edit by hand. Source: src/core/error-matrix.ts,
+src/core/errors.ts and ERROR_CODES in src/mcp/result.ts; regenerate with
+`npm run metadata`. CI fails if it drifts. -->
 
-What `facebook-mcp` reports when a Graph call fails, whether it retries, and
-what to do about it. Every row below is rendered from the classifier the
-server ships, so the text is exactly what a failing tool call returns.
+What `facebook-mcp` reports when a tool call fails, whether it retries, and
+what to do about it. Every row below is rendered from the tables the server
+ships, so the text is exactly what a failing tool call returns.
 
 ## Reading a failed tool call
 
-A tool call that fails on a Graph error returns an error result with these
-fields:
+A failed tool call returns `isError: true` and one JSON object. `error` and
+`code` are always present; any other field is left out when it does not apply.
 
 | Field                       | Meaning                                                                                                                    |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `error`                     | The error message (redacted, prefixed with the HTTP status).                                                               |
-| `code` / `subcode`          | Graph's error code and `error_subcode`.                                                                                    |
+| `code`                      | What kind of failure this is: always one of the strings under **Error codes**.                                             |
+| `graphCode` / `subcode`     | Graph's numeric error code and `error_subcode`. `graphCode` is absent when Graph sent no code.                             |
+| `type`                      | Graph's error type, for example `OAuthException`.                                                                          |
 | `httpStatus`                | The HTTP status of the refusing response.                                                                                  |
 | `fbtraceId`                 | Graph's trace id — what Meta support asks for.                                                                             |
 | `userTitle` / `userMessage` | Meta's own human-readable reason, when it sent one. On a publishing or ads refusal this is often the only concrete reason. |
@@ -24,6 +27,42 @@ fields:
 | `nextTool`                  | The tool to run next to diagnose or verify, when one helps.                                                                |
 | `retryAfterMs`              | A surfaced cool-down estimate. Never a promise: wait at least this long before repeating.                                  |
 | `action`                    | The operator guidance (the **What to do** column below).                                                                   |
+| `issues`                    | For a refused argument: a list of `{path, problem, expected?, hint?}`, one per problem.                                    |
+| `didYouMean`                | Likely names for an unknown argument or tool, best first.                                                                  |
+| `usage`                     | The usage percentages Meta reported on the refusing response.                                                              |
+| `tool` / `tier`             | The write a plan or confirmation refusal concerns.                                                                         |
+
+Two places still use the older form, where `code` is the Graph number:
+`graphError` in the `facebook_whoami` result, and the Story and Reel failures
+of the `posts` package. The other failures that package reports itself carry a
+`reason` string and no `code`.
+
+## Error codes
+
+The values of `code`. A dash means the failure itself decides: a Graph error
+takes its category and guidance from the tables further down.
+
+| Code                       |   Category    | Retryable | Meaning                                                                                                          | What to do                                                                                                                             |
+| -------------------------- | :-----------: | :-------: | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_arguments`        | `validation`  |    no     | An argument is missing or has the wrong shape. Nothing was run.                                                  | Correct the arguments listed in `issues` and call the tool again.                                                                      |
+| `unknown_argument`         | `validation`  |    no     | The call names an argument this tool does not have. Nothing was run.                                             | Rename or remove the unknown argument (`didYouMean` lists likely names), correct any other entry in `issues`, and call the tool again. |
+| `unknown_tool`             | `validation`  |    no     | No tool of that name is available. Nothing was run.                                                              | Call one of the tools in `didYouMean`, or pick a name from tools/list.                                                                 |
+| `tool_disabled`            | `unsupported` |    no     | The tool exists but the operator configuration leaves it out.                                                    | Tell the operator which setting `error` names; no other call can enable it.                                                            |
+| `graph_error`              |       —       |     —     | Facebook answered with a Graph error; `graphCode` holds its number.                                              | —                                                                                                                                      |
+| `ambiguous_write`          |  `ambiguous`  |    no     | The write may have landed: the request was sent and its outcome is unknown.                                      | —                                                                                                                                      |
+| `request_failed`           |       —       |     —     | The request failed without a Graph error code: a network fault, an unusable answer, or a refusal by this server. | —                                                                                                                                      |
+| `tool_error`               |       —       |     —     | The tool failed for the reason in `error`; nothing more is known.                                                | —                                                                                                                                      |
+| `plan_not_found`           | `validation`  |    no     | The `plan_id` is unknown, already used, or being applied by another call.                                        | Check whether the plan was already applied; if it was not, preview again without `apply` and use the new `plan_id`.                    |
+| `plan_expired`             | `validation`  |    no     | The plan is older than its lifetime. Nothing was written.                                                        | Preview again without `apply`, then apply with the new `plan_id`.                                                                      |
+| `plan_mismatch`            | `validation`  |    no     | The apply call differs from the plan it names. Nothing was written.                                              | Repeat the previewed arguments exactly, or preview the new ones without `apply` first.                                                 |
+| `confirmation_denied`      | `permission`  |    no     | The out-of-band confirmation was refused or failed. Nothing was written.                                         | Follow `error`. Repeat the write only once the human operator has approved it.                                                         |
+| `confirmation_unavailable` | `unsupported` |    no     | The write needs confirmation and the server has no way to ask for it.                                            | Tell the operator: the server installation is at fault, not the call.                                                                  |
+| `tier_mismatch`            | `unsupported` |    no     | The tool asked for a write tier it does not declare. Nothing was written.                                        | Report it as a server bug; no argument changes it.                                                                                     |
+| `secret_in_payload`        | `validation`  |    no     | An argument carries a credential. Nothing was planned or sent.                                                   | Remove the credential from the field `error` names.                                                                                    |
+| `config_error`             | `validation`  |    no     | The local saved-replies store is not usable as configured.                                                       | Tell the operator what `error` says; the arguments are not at fault.                                                                   |
+| `conflict`                 | `validation`  |    no     | A saved reply conflicts with one that already exists.                                                            | —                                                                                                                                      |
+| `not_found`                |  `not_found`  |    no     | There is no saved reply with that id.                                                                            | —                                                                                                                                      |
+| `limit`                    | `validation`  |    no     | A saved-replies size or count limit was reached.                                                                 | —                                                                                                                                      |
 
 For an `auth` or `permission` failure, run the doctor (`<launch> doctor`)
 first: it shows which token is live, its granted scopes and a per-package
@@ -59,6 +98,8 @@ wins: code + subcode, then the code with any subcode, then a code range.
 | `190`         | `492`     | `permission`  |    no     |         no         |             —             |   `facebook_whoami`   | The token is valid but its user has no role on this Page (code 190/492). Refreshing the token will not help — the same user will be refused again. Grant that user a Page role (admin or the task the call needs) in Meta Business Suite, then mint a Page token for it. Run facebook_whoami to see which identity the current token belongs to and its Page tasks.                          |
 | `190`         | `459`     |    `auth`     |    no     |         no         |             —             |   `facebook_whoami`   | The account behind this token is checkpointed (code 190/459) — Meta is holding a security interstitial that only a person can clear. Do not mint a new token yet; it will be refused the same way. Log in to facebook.com as that user, complete the checkpoint, then re-authorize and run facebook_whoami to confirm the token is live.                                                     |
 | `190`         | `464`     |    `auth`     |    no     |         no         |             —             |   `facebook_whoami`   | The account behind this token is unconfirmed (code 190/464) — the user has not yet confirmed their Facebook account, and Meta refuses every token issued for it until they do. Do not mint a new token yet; it will be refused the same way. Log in to facebook.com as that user, complete the account confirmation, then re-authorize and run facebook_whoami to confirm the token is live. |
+| `190`         | `458`     |    `auth`     |    no     |         no         |             —             |   `facebook_whoami`   | The app is no longer installed for this user (code 190/458) — the Page admin removed the app, so every token it issued is dead. Re-run onboarding: that user has to authorize the app again and grant it the Page. Update FB_ACCESS_TOKEN (or the Page token), then run facebook_whoami to confirm.                                                                                          |
+| `190`         | `452`     |    `auth`     |    no     |         no         |             —             |   `facebook_whoami`   | The session behind this access token is no longer valid (code 190/452). Re-authorize, update FB_ACCESS_TOKEN (or the Page token), then run facebook_whoami to confirm.                                                                                                                                                                                                                       |
 | `190`         | any       |    `auth`     |    no     |         no         |             —             |   `facebook_whoami`   | Invalid or expired OAuth access token (code 190). Refresh the credential (FB_ACCESS_TOKEN / Page token) and run facebook_whoami to confirm which token is live.                                                                                                                                                                                                                              |
 | `102`         | any       |    `auth`     |    no     |         no         |             —             |   `facebook_whoami`   | Session/auth error (code 102) — the access token is missing or no longer valid. Refresh the credential and run facebook_whoami.                                                                                                                                                                                                                                                              |
 | `460`         | any       |    `auth`     |    no     |         no         |             —             |   `facebook_whoami`   | Access token is no longer valid (code 460, password changed / session invalidated). Re-authorize and run facebook_whoami.                                                                                                                                                                                                                                                                    |

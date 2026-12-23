@@ -667,12 +667,14 @@ registerSmoke({
       message.includes('facebook_create_reel'),
       `the refusal does not say where a VIDEO id comes from: ${message}`,
     );
-    // A schema rejection carries nothing but `error`; a Graph failure would have
-    // brought `code`/`httpStatus` along. This is the proof that no Graph call
+    // A schema rejection is typed `invalid_arguments`; a Graph failure would have
+    // brought `graphCode`/`httpStatus` along. This is the proof that no Graph call
     // was made — the guard is in the input schema, not in the error mapping.
     ctx.assert(
-      rejected.payload?.code === undefined && rejected.payload?.httpStatus === undefined,
-      `the composite reached Graph: ${JSON.stringify(rejected.payload)}`,
+      rejected.payload?.code === 'invalid_arguments' &&
+        rejected.payload?.graphCode === undefined &&
+        rejected.payload?.httpStatus === undefined,
+      `the refusal is not a local argument refusal: ${JSON.stringify(rejected.payload)}`,
     );
 
     // The post tool has its own path-containment guard. It deliberately does NOT

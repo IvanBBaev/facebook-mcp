@@ -23,7 +23,10 @@ import {
 } from '../core/index.js';
 import { DEFAULT_PAGE_LIMIT } from '../api/shared.js';
 import {
+  errorResult,
   shapeResult,
+  type ErrorCode,
+  type ErrorResult,
   type ShapeOptions,
   type WriteAction,
   type WriteGate,
@@ -613,6 +616,10 @@ function boundMetaText(text: string): string {
  * Returns `{}` for anything that is not a {@link GraphApiError}, so it can be
  * spread unconditionally. The Meta texts are length-bounded here and redacted
  * downstream by the shaper, like every other field.
+ *
+ * @deprecated Use {@link graphErrorResult}. `code` here is Graph's NUMBER, which
+ *   the unified envelope carries as `graphCode`. It stays while the lanes migrate,
+ *   because `facebook_whoami` advertises exactly these fields in its output schema.
  */
 export function graphErrorFields(err: unknown): Record<string, unknown> {
   if (!(err instanceof GraphApiError)) return {};
@@ -627,4 +634,45 @@ export function graphErrorFields(err: unknown): Record<string, unknown> {
       ? { userMessage: boundMetaText(err.userMessage) }
       : {}),
   };
+}
+
+/** The envelope code of a Graph failure. Non-positive Graph codes are local sentinels. */
+function graphFailureCode(err: GraphApiError): ErrorCode {
+  if (err.action?.category === 'ambiguous') return 'ambiguous_write';
+  return err.code > 0 ? 'graph_error' : 'request_failed';
+}
+
+/**
+ * The unified envelope ({@link ErrorResult}) of a Graph failure: a string `code`,
+ * Graph's number as `graphCode`, its identity and Meta's own explanation, and the
+ * classification (`category`, `retryable`, `action`, `nextTool`, `retryAfterMs`).
+ * `undefined` for anything that is not a {@link GraphApiError}.
+ *
+ * A package that shapes its own error record spreads this in place of
+ * {@link graphErrorFields} and adds its own fields after it:
+ *
+ * ```ts
+ * return { applied: false, ...graphErrorResult(err), reason: 'story_rejected' };
+ * ```
+ */
+export function graphErrorResult(err: unknown): ErrorResult | undefined {
+  if (!(err instanceof GraphApiError)) return undefined;
+  const { action } = err;
+  const identity = graphErrorFields(err);
+  delete identity['code']; // the number travels as `graphCode`
+  return errorResult(graphFailureCode(err), err.message, {
+    ...(err.code > 0 ? { graphCode: err.code } : {}),
+    ...identity,
+    ...(action !== undefined
+      ? {
+          category: action.category,
+          retryable: action.retryable,
+          action: action.operatorText,
+          ...(action.nextTool !== undefined ? { nextTool: action.nextTool } : {}),
+          ...(action.retryAfterMs !== undefined
+            ? { retryAfterMs: action.retryAfterMs }
+            : {}),
+        }
+      : {}),
+  });
 }

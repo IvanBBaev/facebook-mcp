@@ -720,9 +720,13 @@ registerSmoke({
       `the refusal does not point at Ads Manager links: ${urlMessage}`,
     );
     ctx.assert(
-      url.payload?.code === undefined && url.payload?.httpStatus === undefined,
-      `the refusal carries code=${String(url.payload?.code)} / httpStatus=` +
-        `${String(url.payload?.httpStatus)} — that is a Graph error, so the id reached the wire`,
+      url.payload?.code === 'invalid_arguments' &&
+        url.payload?.graphCode === undefined &&
+        url.payload?.httpStatus === undefined,
+      `the refusal carries code=${String(url.payload?.code)} / ` +
+        `graphCode=${String(url.payload?.graphCode)} / ` +
+        `httpStatus=${String(url.payload?.httpStatus)} — expected invalid_arguments with ` +
+        'neither of the others; those come from Graph, so the id may have reached the wire',
     );
 
     // 2. A report run id that is not a run id. `facebook_ads_report_status` only
@@ -737,9 +741,13 @@ registerSmoke({
       `the refusal does not name reportRunId: ${runMessage}`,
     );
     ctx.assert(
-      run.payload?.code === undefined && run.payload?.httpStatus === undefined,
-      `the refusal carries code=${String(run.payload?.code)} / httpStatus=` +
-        `${String(run.payload?.httpStatus)} — that is a Graph error, so the id reached the wire`,
+      run.payload?.code === 'invalid_arguments' &&
+        run.payload?.graphCode === undefined &&
+        run.payload?.httpStatus === undefined,
+      `the refusal carries code=${String(run.payload?.code)} / ` +
+        `graphCode=${String(run.payload?.graphCode)} / ` +
+        `httpStatus=${String(run.payload?.httpStatus)} — expected invalid_arguments with ` +
+        'neither of the others; those come from Graph, so the id may have reached the wire',
     );
 
     // 3. The spend-tier tool is present and annotated as what it is. Asserted

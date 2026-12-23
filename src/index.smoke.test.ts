@@ -207,7 +207,11 @@ test('a tool disabled by package configuration says so, not "unknown tool"', asy
     try {
       const result = (await client.callTool({ name, arguments: {} })) as CallToolResult;
       assert.equal(result.isError, true);
-      const error = String(parseResult(result)['error']);
+      const record = parseResult(result);
+      assert.equal(record['code'], 'tool_disabled');
+      assert.equal(record['retryable'], false);
+      assert.ok(!('didYouMean' in record), 'a disabled tool offers no substitute');
+      const error = String(record['error']);
       assert.match(error, new RegExp(`tool ${name} is disabled`));
       assert.match(error, expected);
     } finally {
@@ -228,6 +232,7 @@ test('an unadvertised tool name returns an error result, not a protocol error', 
 
     assert.equal(result.isError, true);
     assert.equal(parseResult(result)['error'], 'unknown tool: facebook_not_a_tool');
+    assert.equal(parseResult(result)['code'], 'unknown_tool');
   } finally {
     await close();
   }
@@ -258,6 +263,7 @@ test('a tools/call whose arguments are not an object is a tool error, not -32603
         CallToolResultSchema,
       );
       assert.equal(result.isError, true, `arguments ${shape} must be a tool error`);
+      assert.equal(parseResult(result)['code'], 'invalid_arguments');
       const error = String(parseResult(result)['error']);
       assert.match(error, /facebook_whoami/);
       assert.match(error, /`arguments` must be an object/);
@@ -312,7 +318,8 @@ test('a thrown GraphApiError surfaces its codes and the operator action', async 
 
   assert.equal(full.isError, true);
   const record = parseResult(full);
-  assert.equal(record['code'], 200);
+  assert.equal(record['code'], 'graph_error');
+  assert.equal(record['graphCode'], 200);
   assert.equal(record['subcode'], 1_349_003);
   assert.equal(record['type'], 'OAuthException');
   assert.equal(record['httpStatus'], 403);
@@ -330,7 +337,8 @@ test('a thrown GraphApiError surfaces its codes and the operator action', async 
   const bare = parseResult(
     await callProbeServer('facebook_probe_fail', { kind: 'graph-bare' }),
   );
-  assert.equal(bare['code'], 100);
+  assert.equal(bare['code'], 'graph_error');
+  assert.equal(bare['graphCode'], 100);
   assert.equal(bare['httpStatus'], 400);
   for (const absent of [
     'subcode',
@@ -374,7 +382,8 @@ test('a Graph error with user-facing text surfaces it beside the message, redact
     record['userMessage'],
     'The daily budget must be at least $1.00 (token [REDACTED]).',
   );
-  assert.equal(record['code'], 100);
+  assert.equal(record['code'], 'graph_error');
+  assert.equal(record['graphCode'], 100);
   assert.equal(record['subcode'], 1_487_390);
 
   // Absent on the error ⇒ absent on the record, never null.
@@ -389,7 +398,10 @@ test('a non-Error rejection still maps to a well-formed error result', async () 
   const result = await callProbeServer('facebook_probe_fail', { kind: 'non-error' });
 
   assert.equal(result.isError, true);
-  assert.deepEqual(parseResult(result), { error: 'probe rejected with a bare string' });
+  assert.deepEqual(parseResult(result), {
+    error: 'probe rejected with a bare string',
+    code: 'tool_error',
+  });
 });
 
 test('a non-Error object rejection keeps its message instead of "[object Object]"', async () => {
@@ -398,7 +410,10 @@ test('a non-Error object rejection keeps its message instead of "[object Object]
   });
 
   assert.equal(result.isError, true);
-  assert.deepEqual(parseResult(result), { error: 'probe rejected with an object' });
+  assert.deepEqual(parseResult(result), {
+    error: 'probe rejected with an object',
+    code: 'tool_error',
+  });
 });
 
 test('an error message carrying the token is redacted before it reaches the client', async () => {
