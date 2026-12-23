@@ -438,6 +438,24 @@ test('the child server is forced into plan mode over stdio, whatever the operato
   assert.equal(resolved.childEnv.FB_TRANSPORT, 'stdio');
 });
 
+test('the child server is pinned to the static confirm token the harness can answer with', () => {
+  // Unset is pinned too: the server's own env file may say `code`, and only a
+  // value in the child's environment wins over that file.
+  for (const mode of ['code', undefined]) {
+    const resolved = env.resolveSmokeEnv({
+      env: {
+        FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN,
+        FB_SMOKE_TEST_PAGE_ID: '555',
+        FB_CONFIRM_TOKEN: 'confirm',
+        ...(mode === undefined ? {} : { FB_CONFIRM_TOKEN_MODE: mode }),
+      },
+      smokes: [smokeStub('fake/write', 'test')],
+    });
+    assert.equal(resolved.childEnv.FB_CONFIRM_TOKEN_MODE, 'static');
+    assert.equal(resolved.childEnv.FB_CONFIRM_TOKEN, 'confirm');
+  }
+});
+
 test('an empty package declaration narrows to the core package instead of widening', () => {
   const resolved = env.resolveSmokeEnv({
     env: { FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN, FB_SMOKE_PAGE_ID: '444' },

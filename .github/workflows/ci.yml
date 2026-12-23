@@ -38,6 +38,8 @@ jobs:
   # projections of one SSOT. Regenerating them here and diffing proves the
   # committed copies were not hand-edited or left behind. `npm run check`
   # already builds, and the generator reads the compiled package factories.
+  # The last step refuses a malformed changes/unreleased/ fragment (OPS-13) on the
+  # PR that adds it, instead of when the release task folds them all.
   metadata:
     name: metadata drift
     runs-on: ubuntu-latest
@@ -51,6 +53,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run metadata:check
+      - run: node scripts/fold-changes.mjs --check
 
   # Supply-chain gate. A real gate: no `continue-on-error`, no `|| true`.
   #

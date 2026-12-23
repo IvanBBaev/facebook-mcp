@@ -8,7 +8,7 @@ import {
   loadSettings,
   SETTING_ALIASES,
   type StartupProblem,
-} from './settings.js';
+} from './index.js';
 
 const BASE_ENV = { FB_ACCESS_TOKEN: 'fake', FB_APP_SECRET: 's', FB_PAGE_ID: '1' };
 const HTTP_BEARER = 'http-bearer-0123456789abcdef';

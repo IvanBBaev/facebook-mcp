@@ -424,6 +424,10 @@ token route:
 FB_SMOKE=1 FB_CONFIRM_TOKEN=<the value the server is configured with> npm run smoke
 ```
 
+The harness pins `FB_CONFIRM_TOKEN_MODE=static` for the server it starts, whatever your
+shell or the server's env file says: in `code` mode each delete would wait for a person
+to run `facebook-mcp confirm`. Your own server's setting is not changed.
+
 `applyWrite` reads that value out of the child environment and attaches it as
 `confirm_token`, but **only** when the preview reports `tier: "irreversible"`. The
 harness never mints a token of its own — it forwards one a human deliberately set, so

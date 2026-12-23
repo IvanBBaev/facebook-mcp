@@ -313,6 +313,12 @@ export function resolveSmokeEnv({
  *    `FB_PACKAGES_DENY=posts` would otherwise silently remove a tool a selected
  *    smoke declared. `deny=all` is also how the minimal fallback surface is
  *    expressed, since `core` survives a deny (see `resolveSmokeEnv`);
+ *  - `FB_CONFIRM_TOKEN_MODE=static` — the harness answers a confirmation with the
+ *    token itself, and nobody is at a terminal to run `facebook-mcp confirm`. In
+ *    `code` mode every cleanup delete would be denied. Forced rather than refused,
+ *    because the server also reads the mode from its own env file, which the
+ *    harness never sees; a non-blank value here wins over that file. No model
+ *    takes part in a smoke run, so the token is shown to none;
  *  - `FB_PROFILE_SMOKETEST_*` / `FB_PROFILE_SMOKEREAD_*` — the two Pages, as
  *    named profiles. Raw Page IDs only resolve when they are already configured,
  *    and a named profile key is the only unambiguous way to address a Page.
@@ -338,6 +344,7 @@ export function buildChildEnv({
 
   child.FB_TRANSPORT = 'stdio';
   child.FB_WRITE_MODE = 'plan';
+  child.FB_CONFIRM_TOKEN_MODE = 'static';
   child.FB_TOOL_PACKAGES = packages.join(',');
   child.FB_PACKAGES_DENY = denyEverythingButCore ? 'all' : '';
   child.FB_PACKAGES_READONLY = '';

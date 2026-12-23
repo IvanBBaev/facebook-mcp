@@ -937,7 +937,7 @@
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Out-of-band operator token (FB_CONFIRM_TOKEN) authorizing this one irreversible or spend-tier apply. Needed only when the MCP client cannot show a confirmation prompt. Ask the human operator for it; it is not stored between calls and is never echoed back.",
+            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
             "minLength": 1,
             "type": "string"
           },
@@ -1055,7 +1055,7 @@
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Out-of-band operator token (FB_CONFIRM_TOKEN) authorizing this one irreversible or spend-tier apply. Needed only when the MCP client cannot show a confirmation prompt. Ask the human operator for it; it is not stored between calls and is never echoed back.",
+            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
             "minLength": 1,
             "type": "string"
           },
@@ -2043,7 +2043,7 @@
             "type": "array"
           },
           "confirm_token": {
-            "description": "Out-of-band operator token (FB_CONFIRM_TOKEN) authorizing this one irreversible or spend-tier apply. Needed only when the MCP client cannot show a confirmation prompt. Ask the human operator for it; it is not stored between calls and is never echoed back.",
+            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
             "minLength": 1,
             "type": "string"
           },
@@ -2115,7 +2115,7 @@
             "type": "string"
           },
           "confirm_token": {
-            "description": "Out-of-band operator token (FB_CONFIRM_TOKEN) authorizing this one irreversible or spend-tier apply. Needed only when the MCP client cannot show a confirmation prompt. Ask the human operator for it; it is not stored between calls and is never echoed back.",
+            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
             "minLength": 1,
             "type": "string"
           },
@@ -2878,7 +2878,7 @@
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Out-of-band operator token (FB_CONFIRM_TOKEN) authorizing this one irreversible or spend-tier apply. Needed only when the MCP client cannot show a confirmation prompt. Ask the human operator for it; it is not stored between calls and is never echoed back.",
+            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
             "minLength": 1,
             "type": "string"
           },

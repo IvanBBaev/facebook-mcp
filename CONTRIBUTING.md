@@ -131,6 +131,8 @@ tests execute against the emitted output.)
 - Write clear, imperative commit messages with a short area prefix (e.g.
   `api: strip nested paging tokens from the result shaper`). Do not add co-author
   or tooling-attribution trailers.
+- Pull requests from external contributors are squash-merged; maintainer task
+  branches are merged with a merge commit.
 - Respect the layer rule and update docs when you change behavior (see the PR
   template's docs-updated checkbox).
 - If you find a **security** issue, do **not** open a public issue or PR — follow
