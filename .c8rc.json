@@ -14,6 +14,8 @@
     "build/mcp/doctor/types.js",
     "build/api/insights/model.js",
     "build/api/ads-read/model.js",
+    "build/api/media-video/model.js",
+    "build/api/media-reels/deps.js",
     "**/*.d.ts",
     "coverage/**",
     "node_modules/**"
