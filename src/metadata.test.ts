@@ -183,6 +183,30 @@ test('the npm package identifier is the same everywhere', async () => {
   );
 });
 
+test('the Claude plugin is pinned to this release, not to main or latest', async () => {
+  // OPS-03 / D-OPS-3: clients read the marketplace from `main`, so a relative
+  // source would hand them unreleased plugin files, and an unversioned `npx`
+  // would run whatever `latest` is at spawn time.
+  const pkg = await readJson('package.json');
+  const version = String(pkg['version']);
+
+  const marketplace = await readJson('.claude-plugin', 'marketplace.json');
+  const entries = marketplace['plugins'] as readonly Record<string, unknown>[];
+  for (const entry of entries) {
+    assert.deepEqual(entry['source'], {
+      source: 'github',
+      repo: 'IvanBBaev/facebook-mcp',
+      ref: `v${version}`,
+    });
+  }
+
+  const plugin = await readJson('.claude-plugin', 'plugin.json');
+  const servers = Object.values(plugin['mcpServers'] as Record<string, unknown>);
+  assert.deepEqual(servers, [
+    { command: 'npx', args: ['-y', `${String(pkg['name'])}@${version}`] },
+  ]);
+});
+
 // ---------------------------------------------------------------------------
 // 2. Environment
 // ---------------------------------------------------------------------------

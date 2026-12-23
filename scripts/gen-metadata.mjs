@@ -359,7 +359,9 @@ function generatePluginJson() {
       mcpServers: {
         [identity.serverKey]: {
           command: 'npx',
-          args: ['-y', identity.packageName],
+          // Pinned (OPS-03): the plugin runs the server version it describes, not
+          // whatever `latest` resolves to at spawn time.
+          args: ['-y', `${identity.packageName}@${identity.version}`],
         },
       },
     },
@@ -368,7 +370,13 @@ function generatePluginJson() {
   )}\n`;
 }
 
-/** Claude Code marketplace manifest (this repository is its own marketplace). */
+/**
+ * Claude Code marketplace manifest (this repository is its own marketplace).
+ *
+ * Clients read this file from `main`, but the plugin it lists is fetched from the
+ * release tag (D-OPS-3), so unreleased work on `main` never reaches a plugin user.
+ * The tag follows the version, so the cut's version bump is what moves it.
+ */
 function generateMarketplaceJson() {
   const slug = identity.repository.replace('https://github.com/', '');
   return `${JSON.stringify(
@@ -379,7 +387,7 @@ function generateMarketplaceJson() {
       plugins: [
         {
           name: identity.shortName,
-          source: './',
+          source: { source: 'github', repo: slug, ref: `v${identity.version}` },
           version: identity.version,
           description: `${identity.shortDescription}. Add with: /plugin marketplace add ${slug}`,
         },

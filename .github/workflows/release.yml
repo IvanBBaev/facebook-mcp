@@ -6,21 +6,15 @@ name: Release
 # repo and whose commit passes the full `npm run check`.
 #
 # Trust properties this workflow is designed to keep:
-#   * Publishing is OIDC-first. npm publishing uses Trusted Publishing (GitHub
-#     OIDC), the MCP Registry uses `mcp-publisher login github-oidc`. Neither
-#     reads a stored credential, so in steady state there is no publish secret
-#     here to steal or to silently expire — and adding one back is never the fix
-#     for a failed run.
-#     Bootstrap exception (once): npm binds a trusted publisher to an *existing*
-#     package page, so the very first tarball for a never-published name cannot
-#     use OIDC. For that publish only, the `npm-publish` job reads an
-#     `NPM_TOKEN` secret — a short-lived granular token, single package,
-#     read+write, no org access. It is a fallback, not a mode: `setup-node`
-#     writes the token into `.npmrc` only if the secret is non-empty, so once the
-#     trusted publisher is configured and the secret is deleted, the identical
-#     job publishes over OIDC with no edit here. Delete the secret in the same
-#     sitting as the bootstrap publish — see docs/runbooks/release.md,
-#     "One-time setup".
+#   * Publishing is OIDC-only. npm publishing uses Trusted Publishing (GitHub
+#     OIDC), the MCP Registry uses `mcp-publisher login github-oidc`. No step
+#     reads a stored secret (src/release-rail.test.ts fails if one appears),
+#     so there is no publish credential here to steal or to silently expire, and
+#     adding one back is never the fix for a failed run. If npm answers ENEEDAUTH,
+#     the trusted publisher on npmjs.com does not match this workflow — see
+#     docs/runbooks/release.md, "npm trusted publisher".
+#   * Only a commit that is on `main` and whose `ci.yml` run succeeded is
+#     published. The gate asserts both; a tag alone is not enough.
 #   * No Meta credential is ever available here (see SECURITY.md); this workflow
 #     runs no Graph API traffic.
 #   * Least privilege: the workflow-level token is read-only, `id-token: write`
@@ -137,8 +131,10 @@ jobs:
   gate:
     name: gate (version + full check)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
+      actions: read # read the ci.yml run of the tagged commit
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       release-tag: ${{ steps.resolve.outputs.release-tag }}
@@ -163,6 +159,9 @@ jobs:
           # the release it is finishing. Empty for every other trigger, where it
           # falls through to the ref the run was started on.
           ref: ${{ inputs.tag || github.ref }}
+          # Full history: the "commit is on main" assertion needs origin/main and
+          # everything between it and the tag.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -293,6 +292,41 @@ jobs:
             echo "dist-tag=$dist_tag"
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
+
+      # A tag can point at any commit, and a tag push runs no CI of its own. So
+      # the two facts "this is on main" and "CI passed on exactly this commit"
+      # (Windows, Node 24/26, the npx cold start on three OSes: legs this gate
+      # does not repeat) are asserted, not left to the operator's timing.
+      #
+      # Blocking on a tag push. A rehearsal reports the same problems as warnings,
+      # because between releases unfolded fragments are the normal state. Skipped
+      # on a resume: that version is already public, and tags older than these
+      # checks do not contain the script.
+      - name: Assert the commit is on main, green in CI and fully folded
+        if: steps.resolve.outputs.resume != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ steps.resolve.outputs.commit }}
+          PUBLISH: ${{ steps.resolve.outputs.publish }}
+        run: |
+          set -euo pipefail
+          failed=0
+          if git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main; then
+            echo "$COMMIT is on main."
+          else
+            echo "::error::$COMMIT is not on main. Releases are cut from main only."
+            failed=1
+          fi
+          runs="$RUNNER_TEMP/ci-runs.json"
+          gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$COMMIT&event=push&branch=main&per_page=100" > "$runs"
+          node scripts/release-rail.mjs ci-status --sha "$COMMIT" --runs "$runs" || failed=1
+          node scripts/release-rail.mjs fragments || failed=1
+          if [ "$failed" -ne 0 ]; then
+            if [ "$PUBLISH" = "true" ]; then exit 1; fi
+            echo "::warning::Rehearsal: a tag on this commit would be refused for the reasons above."
+          fi
 
       - name: Assert the package is publishable and the metadata surfaces agree
         shell: bash
@@ -450,8 +484,7 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
-  # 2. npm publish via Trusted Publishing (OIDC), with NODE_AUTH_TOKEN as the
-  #    bootstrap-only fallback for the first publish of a not-yet-existing name.
+  # 2. npm publish via Trusted Publishing (OIDC). There is no token fallback.
   #    Numbered second, but it now RUNS after the bundle (section 3): of the two
   #    artifacts this rail ships, only this one cannot be taken back.
   # ---------------------------------------------------------------------------
@@ -478,8 +511,12 @@ jobs:
     # owner's approval and only admits `v*` tags. A rehearsal (dry run, from
     # `main`) runs without it, so the expression yields no environment there.
     # Every later publishing job needs this one, so the one approval gates them.
+    # They do not name the environment themselves: that would ask for the same
+    # approval again per job, and a `resume` runs from `main`, which the
+    # environment's `v*` tag policy would reject.
     environment: ${{ needs.gate.outputs.publish == 'true' && 'release' || '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write # OIDC identity for npm Trusted Publishing + provenance
@@ -516,8 +553,12 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-          registry-url: 'https://registry.npmjs.org'
-          cache: npm
+          # No `registry-url`: it would write an `_authToken` line for a token this
+          # job must not have, and npm would then treat a failed OIDC exchange as
+          # "logged in" and answer a misleading 404 instead of ENEEDAUTH.
+          # No npm cache: it is shared with less-trusted workflows, and this job
+          # holds an OIDC identity (OPS-15).
+          package-manager-cache: false
 
       # Node 22 ships npm 10, which predates Trusted Publishing. Upgrade to the
       # pinned NPM_VERSION and assert, so neither a silent downgrade nor a
@@ -537,12 +578,12 @@ jobs:
           }
           NODE
 
-      # `--ignore-scripts`: this job holds `id-token: write` and, during the
-      # bootstrap window, the npm token. A postinstall from anywhere in the dev
-      # tree would therefore execute in the most privileged step of the rail, and
-      # the tree does contain one today (unrs-resolver, pulled in by ESLint's
-      # import resolver). Nothing here needs it: the build is `tsc`, and ESLint
-      # runs in `gate`, which is why that job keeps a plain `npm ci`.
+      # `--ignore-scripts`: this job holds `id-token: write`. A postinstall from
+      # anywhere in the dev tree would therefore execute in the most privileged
+      # step of the rail, and the tree does contain one today (unrs-resolver,
+      # pulled in by ESLint's import resolver). Nothing here needs it: the build
+      # is `tsc`, and ESLint runs in `gate`, which is why that job keeps a plain
+      # `npm ci`.
       - run: npm ci --ignore-scripts
       - run: npm run build
 
@@ -550,37 +591,27 @@ jobs:
       # release trigger accepts prerelease tags, so the default would silently
       # hand `latest` to a release candidate.
       #
-      # NODE_AUTH_TOKEN is the bootstrap fallback described in the header. npm
-      # prefers it over OIDC when it is set, which is why the secret must be
-      # deleted once the trusted publisher exists — otherwise every later release
-      # keeps authenticating with a credential nobody is watching. An empty or
-      # absent secret is not an error: `setup-node`'s .npmrc line then resolves to
-      # nothing and npm falls through to Trusted Publishing.
+      # Skipped on a resume: npm refuses even `--dry-run` for a version that is
+      # already published, so running it would fail this job and with it the
+      # registry publish that the resume exists to finish.
       - name: Publish
+        if: needs.gate.outputs.resume != 'true'
         shell: bash
         env:
           PUBLISH: ${{ needs.gate.outputs.publish }}
           DIST_TAG: ${{ needs.gate.outputs.dist-tag }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "::warning::Publishing with the NPM_TOKEN bootstrap credential, not OIDC. Configure the trusted publisher and delete this secret (docs/runbooks/release.md)."
-            # Which npm account the token belongs to. A token that is valid but
-            # owned by an account that does not own the package scope fails with a
-            # 404 on PUT - indistinguishable, from the error alone, from a token
-            # whose permissions are too narrow. The username is public data.
-            echo "npm identity for this token: $(npm whoami 2>&1 || echo '<whoami failed>')"
-          else
-            echo "No NPM_TOKEN set - publishing via Trusted Publishing (OIDC)."
-          fi
           if [ -z "$DIST_TAG" ]; then
             echo "::error::gate produced no dist-tag; refusing to publish with npm's default."
             exit 1
           fi
           echo "Publishing under dist-tag '$DIST_TAG'."
           if [ "$PUBLISH" = "true" ]; then
-            npm publish --provenance --access public --tag "$DIST_TAG"
+            if ! npm publish --provenance --access public --tag "$DIST_TAG"; then
+              echo "::error::npm publish failed. ENEEDAUTH means npm did not accept this workflow as the package's trusted publisher: fix that on npmjs.com (docs/runbooks/release.md, 'npm trusted publisher') and re-run this job. Do not add a token."
+              exit 1
+            fi
           else
             echo "Rehearsal: running npm publish --dry-run."
             npm publish --provenance --access public --tag "$DIST_TAG" --dry-run
@@ -602,6 +633,7 @@ jobs:
     # bytes came from. See the header note.
     if: needs.gate.outputs.resume != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write # OIDC identity for the build-provenance attestation
@@ -639,7 +671,7 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
+          package-manager-cache: false # as in `npm-publish`: no shared cache here
       # `--ignore-scripts` for the same reason as `npm-publish`, plus one specific
       # to this job: it holds `attestations: write`, so anything that could tamper
       # with the tree before `pack-mcpb` runs would be tampering with bytes this
@@ -687,24 +719,40 @@ jobs:
         with:
           subject-path: build/mcpb/*.mcpb
 
+      # Written here rather than in `github-release`, which holds
+      # `contents: write` and therefore checks out and runs no repository code.
+      # Here it also runs before npm, so unusable notes stop the release while it
+      # can still be stopped.
+      - name: Extract the release notes from CHANGELOG.md
+        shell: bash
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node scripts/release-rail.mjs notes --version "$VERSION" --repo "$REPO" --out build/mcpb/release-notes.md
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mcpb-bundle
           path: |
             build/mcpb/*.mcpb
             build/mcpb/*.mcpb.sha256
+            build/mcpb/release-notes.md
           if-no-files-found: error
-          retention-days: 7
+          # How long a failed `github-release` can still be re-run (OPS-21).
+          retention-days: 30
 
   # ---------------------------------------------------------------------------
   # 4. GitHub Release. The only job with `contents: write`, and it does nothing
-  #    but attach the already-verified bundle and its checksum.
+  #    but publish the notes and attach the already-verified bundle and checksum.
   # ---------------------------------------------------------------------------
   github-release:
     name: github release
     needs: [gate, npm-publish, bundle]
     if: needs.gate.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write # create the Release and upload its assets
       attestations: read # read back the bundle's provenance attestation
@@ -735,6 +783,10 @@ jobs:
             gh attestation verify "$bundle" --repo "$REPO"
           done
 
+      # Body = the CHANGELOG section, then GitHub's generated list of merged PRs,
+      # contributors and the compare link (`--generate-notes` appends to the notes
+      # file; D-OPS-7). An existing release keeps its body: a re-run only
+      # refreshes the assets, so hand edits survive.
       - name: Create or update the release
         shell: bash
         env:
@@ -745,14 +797,15 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" assets/* --clobber
+            gh release upload "$TAG" assets/*.mcpb assets/*.mcpb.sha256 --clobber
           else
             # `--prerelease=false` is passed explicitly rather than omitted: the
             # flag is what decides whether this tag becomes the repository's
             # "Latest" release, and that decision belongs in the gate's version
             # parse, not in a default.
-            gh release create "$TAG" assets/* \
+            gh release create "$TAG" assets/*.mcpb assets/*.mcpb.sha256 \
               --title "$TAG" \
+              --notes-file assets/release-notes.md \
               --generate-notes \
               --verify-tag \
               --prerelease="$PRERELEASE"
@@ -765,8 +818,16 @@ jobs:
   mcp-registry:
     name: mcp registry
     needs: [gate, npm-publish]
-    if: needs.gate.outputs.registry == 'true'
+    # The explicit result tests are what let a resume get here. Without a status
+    # function GitHub adds `success()`, which looks at every ancestor, not only the
+    # direct needs: the deliberately skipped `bundle` would skip this job too.
+    if: >-
+      !cancelled()
+      && needs.gate.result == 'success'
+      && needs.npm-publish.result == 'success'
+      && needs.gate.outputs.registry == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write # GitHub OIDC for `mcp-publisher login github-oidc`

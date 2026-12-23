@@ -1,20 +1,51 @@
-# Automated dependency updates (npm + GitHub Actions), weekly. Minor/patch are
-# grouped to keep PR noise low; majors stay separate so breaking bumps get
-# individual review. The github-actions ecosystem bumps the SHA-pinned actions.
+# Automated dependency updates (npm + GitHub Actions), weekly. Triage them once a
+# week (docs/runbooks/release.md, "Weekly dependency triage"): a security PR must
+# not sit next to a pile of ignored red ones.
+#
+#   * Minor/patch are grouped to keep PR noise low; majors stay separate so
+#     breaking bumps get individual review.
+#   * The first group that matches a dependency wins, so specific groups go first.
+#   * `cooldown` and update-type `ignore` rules apply to version updates only.
+#     Security updates are never delayed or ignored; they need "Dependabot
+#     security updates" enabled in the repository settings.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    # Gives a hijacked or broken release time to be noticed and pulled.
+    cooldown:
+      default-days: 7
+    ignore:
+      # Must match the `engines` floor (Node 22), not the newest Node. The tasks
+      # that raise the floor (P05, B04) bump it by hand.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      # TypeScript 7 is a planned toolchain evaluation, not a routine bump.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     groups:
+      # One toolchain with coupled peer ranges: bumped one at a time, a major of
+      # any of them is red until the others follow. Majors included, for that
+      # reason.
+      eslint:
+        patterns: ['eslint', '@eslint/*', 'typescript-eslint', 'eslint-*']
       minor-and-patch:
         update-types: ['minor', 'patch']
+        # Pinned exactly: any SDK release can change protocol behaviour, so it
+        # gets a PR and a review of its own.
+        exclude-patterns: ['@modelcontextprotocol/sdk']
+      security:
+        applies-to: security-updates
+        patterns: ['*']
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       # codeql-action/init and codeql-action/analyze are one product. Ungrouped,
       # Dependabot opens a PR per entry point, so each PR moves only half the
@@ -25,3 +56,6 @@ updates:
         patterns: ['github/codeql-action*']
       minor-and-patch:
         update-types: ['minor', 'patch']
+      security:
+        applies-to: security-updates
+        patterns: ['*']
