@@ -103,23 +103,45 @@ export function assertCiGreen(response, sha) {
   return run;
 }
 
-/** The longest prefix within `limit` that ends before a top-level bullet or heading. */
+/** A section heading, or an opened `<details>` with its summary, that ends the text. */
+const EMPTY_TAIL =
+  /(?:^|\n)(?:### [^\n]*|(<details\b[^>]*>)\s*(?:<summary\b[^>]*>(?:(?!<\/summary>)[\s\S])*<\/summary>)?)$/;
+
+/**
+ * The longest prefix within `limit` that ends before a top-level bullet or heading.
+ * A `<details>` block the cut leaves open is closed; otherwise it would hide
+ * everything that follows it on the releases page.
+ */
 function cutAtEntry(text, limit) {
   let offset = 0;
   let cut = 0;
+  let open = 0;
+  let openAtCut = 0;
   let fenced = false;
   for (const line of text.split('\n')) {
     if (offset > limit) break;
     if (/^\s*```/.test(line)) fenced = !fenced;
-    else if (!fenced && /^(?:- |### )/.test(line)) cut = offset;
+    else if (!fenced) {
+      if (/^(?:- |### )/.test(line)) {
+        cut = offset;
+        openAtCut = open;
+      }
+      // A tag inside inline code is text, not markup.
+      for (const [, slash] of line
+        .replace(/`[^`]*`/g, '')
+        .matchAll(/<(\/?)details\b[^>]*>/gi)) {
+        open += slash ? -1 : 1;
+      }
+    }
     offset += line.length + 1;
   }
-  // A section heading whose entries were all cut says nothing; drop it too.
-  return text
-    .slice(0, cut)
-    .trimEnd()
-    .replace(/(?:^|\n)### [^\n]*$/, '')
-    .trimEnd();
+  // A heading or a block whose entries were all cut says nothing; drop it too.
+  let kept = text.slice(0, cut).trimEnd();
+  for (let tail = EMPTY_TAIL.exec(kept); tail; tail = EMPTY_TAIL.exec(kept)) {
+    if (tail[1]) openAtCut -= 1;
+    kept = kept.slice(0, tail.index).trimEnd();
+  }
+  return kept + '\n\n</details>'.repeat(openAtCut);
 }
 
 /** Builds the GitHub Release body from the CHANGELOG section of `version`. */

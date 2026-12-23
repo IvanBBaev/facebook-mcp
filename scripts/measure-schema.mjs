@@ -51,6 +51,24 @@ function jsonBytes(value) {
 }
 
 /**
+ * Measure what one resolved registry advertises: `listing`, which is its tools plus
+ * one entry per deprecated tool alias, exactly as the `tools/list` handler sends it.
+ *
+ * @param {{ listing: readonly object[] }} registry
+ * @param {(spec: object) => object} toMcpTool  The converter of `server/schema.js`.
+ */
+export function measureListing(registry, toMcpTool) {
+  const tools = registry.listing.map((spec) => toMcpTool(spec));
+  return {
+    tools: tools.length,
+    bytes: jsonBytes({ tools }),
+    descriptionBytes: tools.reduce((n, t) => n + jsonBytes(t.description), 0),
+    inputSchemaBytes: tools.reduce((n, t) => n + jsonBytes(t.inputSchema), 0),
+    outputSchemaBytes: tools.reduce((n, t) => n + jsonBytes(t.outputSchema), 0),
+  };
+}
+
+/**
  * Measure every named profile against the compiled build.
  *
  * Packages are discovered from the `create<X>Package` exports of the tools
@@ -81,15 +99,8 @@ export async function measureProfiles(buildDir = join(REPO_ROOT, 'build')) {
       env: { FB_ACCESS_TOKEN: 'placeholder-token', FB_TOOL_PACKAGES: profile },
       loadEnvFile: false,
     });
-    const tools = mcp.createRegistry(packages, settings).tools.map(schema.toMcpTool);
-    return {
-      profile,
-      tools: tools.length,
-      bytes: jsonBytes({ tools }),
-      descriptionBytes: tools.reduce((n, t) => n + jsonBytes(t.description), 0),
-      inputSchemaBytes: tools.reduce((n, t) => n + jsonBytes(t.inputSchema), 0),
-      outputSchemaBytes: tools.reduce((n, t) => n + jsonBytes(t.outputSchema), 0),
-    };
+    const registry = mcp.createRegistry(packages, settings);
+    return { profile, ...measureListing(registry, schema.toMcpTool) };
   });
 }
 

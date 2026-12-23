@@ -36,11 +36,13 @@ or a hosted service for other people's Pages — see [Not in scope](#not-in-scop
 > unreleased changes are listed in [`changes/unreleased/`](changes/unreleased/).
 
 - **Implemented, not live-verified.** All 69 tools in the [tool table](#tools)
-  are implemented. Every test in this repository runs against fakes and recorded
+  are implemented. Every test in this repository runs against fakes and hand-written
   fixtures behind a network fence that throws on a real `fetch`, so "the tests
   pass" means "the code does what the fixtures say", not "Meta accepted it". A
   live smoke harness exists ([`scripts/smoke/`](scripts/smoke/README.md)) but has
   not been run against a real Page for any release.
+  [docs/verification.md](docs/verification.md) records what has been checked
+  against Meta, per package.
 - **No client verified by hand.** CI starts the packed server with `npx` on
   Linux, macOS and Windows, but no person has walked an install end-to-end in
   any MCP client yet — see [Client compatibility](#client-compatibility).
@@ -88,8 +90,8 @@ packages (53 tools) are on by default; `ads` and `page_admin` are opt-in.
 - **Local-first, no telemetry.** Only three Meta hosts are ever reached
   (`graph`, `graph-video`, `rupload`); nothing phones home.
 - **Least-privilege credentials.** Works with a never-expiring System User token
-  (Business Manager) or a long-lived Page token — no App Review required for an
-  admin operating their own assets.
+  (Business Manager) or a long-lived Page token. Meta's documentation says App
+  Review is not required when everyone who uses the app has a role on it.
 - **Safe writes.** Tiered plan-and-apply gating; irreversible and spend actions
   require out-of-band confirmation and are never unlocked by an env flag alone.
 - **Secret hygiene.** Value-based redaction of secrets at a single choke-point
@@ -101,8 +103,10 @@ packages (53 tools) are on by default; `ads` and `page_admin` are opt-in.
 
 - Node.js **≥ 22** (enforced by `engines` and a runtime guard in the launcher;
   the project targets the version in `.nvmrc`).
-- A Meta (Facebook) developer app — a **Business**-type app at Standard Access is
-  enough; no App Review is needed to operate your own assets.
+- A Meta (Facebook) developer app — a **Business**-type app at Standard Access.
+  Meta's documentation says App Review is not required when everyone who uses the
+  app has a role on it, and you have one as its creator. This project has
+  [not confirmed that live](docs/verification.md#setup-clients-and-transports).
 - A Facebook **Page** (and, for the opt-in `ads` package, an **ad account**) you
   administer.
 
@@ -121,20 +125,30 @@ the long form with troubleshooting.
    you need (at least `pages_show_list` and `pages_read_engagement`), and
    **Generate Access Token**. It lives 1–2 hours, so do step 3 right away.
 3. **Exchange it and write the env file** — `setup-token` swaps it for a
-   ~60-day token, resolves your Page and writes the env file:
+   ~60-day token, resolves your Page and writes the env file. Do not type the
+   secrets as part of a command: they would stay in your shell history. On macOS
+   or Linux (bash or zsh), paste this whole block and answer the three prompts:
 
    ```bash
-   FB_APP_ID='<app id>' FB_APP_SECRET='<app secret>' \
-   FB_SETUP_TOKEN='<explorer token>' \
+   (
+     printf 'App ID: '; read -r FB_APP_ID
+     printf 'App Secret (hidden): '; read -rs FB_APP_SECRET; echo
+     printf 'Explorer token (hidden): '; read -rs FB_SETUP_TOKEN; echo
+     export FB_APP_ID FB_APP_SECRET FB_SETUP_TOKEN
      npx -y @ivanbaev/facebook-mcp setup-token
+   )
    ```
+
+   For Windows PowerShell, use the block in
+   [onboarding Step 4](docs/runbooks/onboarding.md#step-4--run-setup-token-1-min).
 
    Success is `status: completed` in the **Run** block and `status: written`
    in the **Env file** block. The file lands at
    `~/.config/facebook-mcp/.env` (`$XDG_CONFIG_HOME` if set) or
    `%APPDATA%\facebook-mcp\.env` on Windows, mode `0600`. The server reads it
    on every start, so the client config below needs **no** `env` block. More
-   than one Page? Re-run with `--page=<id> --force`.
+   than one Page? Run the block again with `--page=<id> --force` added to the
+   `setup-token` line.
 
 4. **Pre-flight** — every package you plan to use should be `usable`:
 
@@ -145,6 +159,9 @@ the long form with troubleshooting.
 5. **Register the server with your client and make the first call** — see the
    next two subsections, then ask the client to _"run facebook_whoami"_. A
    reply naming your token type and Page is the first successful tool call.
+   Before you let an agent write to the Page, do the guided
+   [first safe write](docs/runbooks/onboarding.md#step-9--your-first-safe-write-5-min):
+   preview an unpublished draft, apply it, read it back and delete it.
 
 The `doctor` and `setup-token` reports name commands in the form you launched
 with (`npx -y @ivanbaev/facebook-mcp …`, `facebook-mcp …` after a global
@@ -218,7 +235,7 @@ git clone https://github.com/IvanBBaev/facebook-mcp.git
 cd facebook-mcp
 npm install
 npm run build
-node build/index.js setup-token   # with the same FB_* variables as step 3
+node build/index.js setup-token   # inside the step 3 block, in place of the npx line
 node build/index.js doctor        # pre-flight: token, scopes, package matrix
 node build/index.js               # or: ./bin/facebook-mcp.mjs
 ```
@@ -298,15 +315,16 @@ What **is** verified, by automated test:
   the full `initialize` → `tools/list` → `tools/call` handshake over pipes, and
   asserts that stdout carries protocol frames only (all logging goes to stderr).
 - **Tool contracts** — every tool's input/output schema, annotations, write tier
-  and error mapping are unit-tested against fakes and recorded fixtures.
+  and error mapping are unit-tested against fakes and hand-written fixtures.
 - **The HTTP transport** — loopback binding, bearer-token rejection and session
   handling, again against a real local server.
 - **`npx` cold start** — CI packs each commit, starts it with `npx -y` from an
   empty directory on Linux, macOS and Windows, and requires `initialize` and a
   non-empty `tools/list`.
 
-None of that involves an MCP client or the Meta API. If you get it working with
-a client, [say so in an issue](https://github.com/IvanBBaev/facebook-mcp/issues) —
+None of that involves an MCP client or the Meta API;
+[docs/verification.md](docs/verification.md) keeps the full record. If you get it
+working with a client, [say so in an issue](https://github.com/IvanBBaev/facebook-mcp/issues/new?template=verification.yml) —
 that is how this table turns into ✅.
 
 ### Platform notes
@@ -320,9 +338,10 @@ write journal and `FB_MEDIA_DIR` follow XDG on POSIX and `%APPDATA%` on Windows.
 ## Configure credentials
 
 facebook-mcp authenticates with a token **you already control** — there is no
-App Review, no OAuth callback server, and no hosted component. Provide **at least
-one** of the token variables below; the most specific wins (`FB_SYSTEM_TOKEN` →
-`FB_ACCESS_TOKEN` → `FB_PAGE_TOKEN`):
+OAuth callback server and no hosted component. (On App Review, see
+[Requirements](#requirements).) Provide **at least one** of the token variables
+below; the most specific wins (`FB_SYSTEM_TOKEN` → `FB_ACCESS_TOKEN` →
+`FB_PAGE_TOKEN`):
 
 - **`FB_SYSTEM_TOKEN`** — a never-expiring **System User token** (Business
   Manager). Recommended: it does not expire and is scoped to the assets you
@@ -905,7 +924,9 @@ that corpus, not a replacement for it.
   reply or comment edit as the Page) additionally requires a `plan_id` bound to a
   preview of that exact call. No env flag bypasses either. A session that reads
   comments or the inbox should run a read-only profile or a client with
-  elicitation — see [SECURITY.md](SECURITY.md).
+  elicitation — see [SECURITY.md](SECURITY.md). To see preview and apply once
+  without publishing anything, follow
+  [onboarding Step 9](docs/runbooks/onboarding.md#step-9--your-first-safe-write-5-min).
 - **Single-choke-point redaction.** Secret values are stripped at one place
   before anything reaches logs, errors, tool results or the write journal; Page
   access tokens are derived to a boolean and their values never enter a payload.
@@ -924,6 +945,8 @@ See [SECURITY.md](SECURITY.md) for the full model and vulnerability reporting.
   task-breakdown. The current plan is in
   [`docs/analysis/v3/`](docs/analysis/v3/README.md), and the 2026-10 role
   reviews are in [`docs/reviews/v3/`](docs/reviews/v3/).
+- **Verification status** — what has been checked against the live Graph API, per
+  package, and how to add a result: [`docs/verification.md`](docs/verification.md).
 - **Runbooks** — operational procedures in [`docs/runbooks/`](docs/runbooks/).
 - **Error catalog** — every Graph error the server classifies, whether it is
   retried, and what to do: [`docs/error-catalog.md`](docs/error-catalog.md).
@@ -938,7 +961,9 @@ fails if they drift.
 Best-effort, single-maintainer support runs through GitHub — see
 [SUPPORT.md](SUPPORT.md) for how to ask a question, file a bug or a feature
 request, and report a security issue privately. If you got the server working
-with a client or a live Page, an issue saying so is useful too: it is how the
+with a client or a live Page, a
+[verification report](https://github.com/IvanBBaev/facebook-mcp/issues/new?template=verification.yml)
+is useful too: it is how the
 [Client compatibility](#client-compatibility) table turns into ✅.
 
 If the project helps you, you can sponsor it through

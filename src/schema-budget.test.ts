@@ -22,7 +22,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { PROFILES } from './mcp/index.js';
+import { loadSettings } from './core/index.js';
+import { createRegistry, PROFILES } from './mcp/index.js';
+import { toMcpTool } from './server/schema.js';
+import { createCorePackage, createReaderPackage } from './tools/index.js';
 
 /** This file compiles to `build/schema-budget.test.js`, so the root is one level up. */
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -63,6 +66,10 @@ interface Check {
 }
 
 interface MeasureModule {
+  measureListing(
+    registry: ReturnType<typeof createRegistry>,
+    convert: typeof toMcpTool,
+  ): Omit<Measurement, 'profile'>;
   measureProfiles(buildDir?: string): Promise<Measurement[]>;
   readBudget(path?: string): Budget;
   checkBudget(measured: readonly Measurement[], budget: Budget): Check;
@@ -112,6 +119,27 @@ test('every named profile is measured, and the default profile is non-empty', ()
       `${x.profile}: the parts cannot outweigh the whole payload`,
     );
   }
+});
+
+test('a deprecated tool alias counts against the budget', () => {
+  const core = createCorePackage({ serverVersion: '0.0.0', sdkVersion: '0.0.0' });
+  const { settings } = loadSettings({
+    env: { FB_ACCESS_TOKEN: 'placeholder-token', FB_TOOL_PACKAGES: 'reader' },
+    loadEnvFile: false,
+  });
+  const [first, ...rest] = core.tools;
+  assert.ok(first !== undefined);
+  const alias = 'facebook_old_name';
+  const size = (tools: typeof core.tools): Omit<Measurement, 'profile'> =>
+    measure.measureListing(
+      createRegistry([{ ...core, tools }, createReaderPackage()], settings),
+      toMcpTool,
+    );
+
+  const without = size(core.tools);
+  const withAlias = size([{ ...first, aliases: [alias] }, ...rest]);
+  assert.equal(withAlias.tools, without.tools + 1);
+  assert.ok(withAlias.bytes > without.bytes + alias.length);
 });
 
 test('the tools/list surface stays within its ratcheting ceiling', (t) => {
