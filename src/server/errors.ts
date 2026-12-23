@@ -155,12 +155,24 @@ function isTypoOf(a: string, b: string): boolean {
   return editDistance(a, b) <= Math.max(1, Math.floor(Math.min(a.length, b.length) / 4));
 }
 
-/** The tool's own arguments an unknown one probably meant: synonyms, then typos. */
-function suggestArguments(unknown: string, known: readonly string[]): string[] {
+/**
+ * The tool's own arguments an unknown one probably meant: synonyms, then typos. A
+ * typo of a deprecated name suggests the current one.
+ */
+function suggestArguments(
+  unknown: string,
+  known: readonly string[],
+  aliases: Readonly<Record<string, string>>,
+): string[] {
   if (unknown.length > MAX_COMPARED_NAME) return [];
   const name = normalizeName(unknown);
   const synonyms = ARGUMENT_SYNONYMS.get(name) ?? [];
-  const typos = known.filter((candidate) => isTypoOf(name, candidate));
+  const typos = [
+    ...known.filter((candidate) => isTypoOf(name, candidate)),
+    ...Object.entries(aliases)
+      .filter(([old]) => isTypoOf(name, old))
+      .map(([, current]) => current),
+  ];
   return [...new Set([...synonyms.filter((s) => known.includes(s)), ...typos])].slice(
     0,
     MAX_SUGGESTIONS,
@@ -179,38 +191,46 @@ function toolWords(name: string): string[] {
 /**
  * The available tools an unknown name probably meant: ranked by the share of
  * words in common (`get_insights` ~ `get_posts_insights`), typos counting as a
- * full match.
+ * full match. A deprecated name is matched too, and suggests the current one.
  */
-function suggestTools(unknown: string, available: readonly string[]): string[] {
+function suggestTools(
+  unknown: string,
+  available: readonly string[],
+  aliases: ReadonlyMap<string, string>,
+): string[] {
   if (unknown.length > MAX_COMPARED_NAME) return [];
   const words = toolWords(unknown);
   const joined = words.join('_');
   if (joined === '') return [];
-  return available
-    .map((tool) => {
-      const own = toolWords(tool);
+  const ranked = [...available, ...aliases.keys()]
+    .map((candidate) => {
+      const own = toolWords(candidate);
       const shared = own.filter((word) => words.includes(word)).length;
       const score = isTypoOf(joined, own.join('_'))
         ? 1
         : shared / Math.max(own.length, words.length);
-      return { tool, score };
+      return { tool: aliases.get(candidate) ?? candidate, score };
     })
     .filter(({ score }) => score >= 0.5)
     .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_SUGGESTIONS)
     .map(({ tool }) => tool);
+  return [...new Set(ranked)].slice(0, MAX_SUGGESTIONS);
 }
 
 // ---------------------------------------------------------------------------
 // Refusals of the call itself
 // ---------------------------------------------------------------------------
 
-/** A call to a name no package defines. `available` is the ADVERTISED tools only. */
+/**
+ * A call to a name no package defines. `available` is the ADVERTISED tools only,
+ * and `aliases` maps their deprecated names to them.
+ */
 export function unknownToolRecord(
   name: string,
   available: readonly string[],
+  aliases: ReadonlyMap<string, string> = new Map(),
 ): ErrorResult {
-  const didYouMean = suggestTools(name, available);
+  const didYouMean = suggestTools(name, available, aliases);
   return errorResult(
     'unknown_tool',
     `unknown tool: ${name}`,
@@ -229,10 +249,12 @@ export function malformedCallRecord(tool: string, got: string): ErrorResult {
   );
 }
 
-/** The top-level argument names of a tool, read off its Zod object schema. */
+/** The current top-level argument names of a tool, read off its Zod object schema. */
 function argumentNamesOf(spec: ToolSpec | undefined): readonly string[] {
   const schema: unknown = spec?.inputSchema;
-  return schema instanceof z.ZodObject ? Object.keys(schema.shape) : [];
+  if (!(schema instanceof z.ZodObject)) return [];
+  const aliases = spec?.argumentAliases ?? {};
+  return Object.keys(schema.shape).filter((name) => !Object.hasOwn(aliases, name));
 }
 
 /** The type or allowed values a Zod issue names, when it names any. */
@@ -267,7 +289,8 @@ function invalidArgumentsRecord(
       unknownArgument = true;
       return issue.keys.map((key) => {
         // Only the tool's own top-level names are known here.
-        const similar = path === '' ? suggestArguments(key, known) : [];
+        const similar =
+          path === '' ? suggestArguments(key, known, spec?.argumentAliases ?? {}) : [];
         for (const name of similar) suggestions.add(name);
         return {
           path: path === '' ? key : `${path}.${key}`,
@@ -347,8 +370,8 @@ export function buildErrorRecord(err: unknown, spec?: ToolSpec): ErrorResult {
 export interface ToolAvailability {
   /** Whether tools/list advertises `name`. */
   readonly isAdvertised: (name: string) => boolean;
-  /** The tools that exist but that the operator configuration leaves out. */
-  readonly disabled: ReadonlySet<string>;
+  /** The names that exist but that the operator configuration leaves out. */
+  readonly disabled: Pick<ReadonlySet<string>, 'has'>;
 }
 
 /** The server-written advice of an error record; `error` may quote Facebook. */

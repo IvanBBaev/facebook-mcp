@@ -9,8 +9,8 @@
 // false` when annotations are present — doc 06 §top). The result is a
 // heterogeneous, non-generic {@link ToolSpec} that lives in a plain `ToolSpec[]`.
 //
-// Zod-v3 RUNTIME usage is deliberately quarantined to this file (Arch nit):
-// `registry.ts` and `packages.ts` only ever see `ZodTypeAny` as a type.
+// Zod RUNTIME usage is deliberately quarantined to this file and `aliases.ts`
+// (Arch nit): `registry.ts` and `packages.ts` only ever see `ZodTypeAny` as a type.
 
 import { z } from 'zod';
 
@@ -22,6 +22,13 @@ import type {
   ToolSpec,
   WriteTier,
 } from '../core/index.js';
+import {
+  advertiseArgumentAliases,
+  assertArgumentAliases,
+  assertToolAliases,
+  canonicalInput,
+  type ArgumentAliases,
+} from './aliases.js';
 import { mirrorStructured } from './result.js';
 import { bindDeclaredTier, type WriteGate } from './write-mode.js';
 
@@ -67,9 +74,25 @@ export interface ToolDefinition<Schema extends z.ZodObject> {
    * a type tag. Omitting the field means the call logs NOTHING, which is the
    * right answer whenever the safe-to-log subset has not been reasoned about:
    * there is no default key set and the argument object is never logged whole.
-   * When present it must name at least one non-blank argument.
+   * When present it must name at least one argument, and every name must be a
+   * current argument of `inputSchema`: a renamed argument would otherwise leave
+   * the log line silently empty (ARC-10).
    */
   readonly logFields?: readonly string[];
+  /**
+   * Old names of this tool, kept working in 1.x (V3-D5). Each one is listed with a
+   * deprecated description and runs this tool: same tier, plans and journal name.
+   */
+  readonly aliases?: readonly string[];
+  /**
+   * Old argument names, `{ old: 'current' }`, kept working in 1.x (AUX-07). They
+   * are pure renames: the value is moved as it is and checked by the current
+   * argument's schema. Giving both with different values is refused. The handler
+   * only sees the current name.
+   */
+  readonly argumentAliases?: Readonly<
+    Record<string, Extract<keyof NoInfer<Schema>['shape'], string>>
+  >;
   /** Receives the strict-parsed, typed input plus the capability context. */
   readonly handler: (input: z.infer<Schema>, ctx: ToolContext) => Promise<ToolResult>;
 }
@@ -202,20 +225,23 @@ export const errorResultSchema = z.looseObject({
 /**
  * Build a {@link ToolSpec} from a {@link ToolDefinition}. The returned spec:
  *
- *  - stores the `.strict()` form of `inputSchema` (unknown keys rejected);
+ *  - stores the `.strict()` form of `inputSchema` (unknown keys rejected), plus
+ *    the names in `argumentAliases`, which are advertised but never parsed;
  *  - wraps `handler` so the raw input is parsed against that strict schema
  *    BEFORE the author's handler runs — a validation failure rejects the call
  *    and the handler never sees malformed input;
  *  - with an `outputSchema`, gives every success result its `structuredContent`
  *    (`mirrorStructured` in `result.ts`); an error stays text-only;
  *  - carries the annotation quadruple verbatim;
- *  - omits `title`/`outputSchema`/`writeTier`/`logFields` when absent (clean
- *    heterogeneous specs), leaving `package` unset for the registry to stamp.
+ *  - omits `title`/`outputSchema`/`writeTier`/`logFields` and the alias fields
+ *    when absent (clean heterogeneous specs), leaving `package` unset for the
+ *    registry to stamp.
  *
  * @throws Error if `name`/`description` are empty, if `writeTier` and
  *   `annotations.readOnlyHint` disagree (a write-tier tool cannot be read-only,
- *   and a read-only tool must not carry a tier), or if `logFields` is present
- *   but names nothing loggable (an empty array, or a blank argument name).
+ *   and a read-only tool must not carry a tier), if `logFields` is present
+ *   but names nothing loggable (an empty array, a blank name, or a name that is
+ *   not an argument), or if an alias is blank, repeated or points nowhere.
  */
 export function defineTool<Schema extends z.ZodObject>(
   def: ToolDefinition<Schema>,
@@ -239,6 +265,8 @@ export function defineTool<Schema extends z.ZodObject>(
     );
   }
 
+  const argumentNames = Object.keys(def.inputSchema.shape);
+
   // An allowlist that names nothing — `[]`, or entries that are all blank — is
   // the "documented control that enforces nothing" failure in miniature: the
   // spec reads as if log hygiene had been reasoned about while the dispatcher
@@ -256,14 +284,29 @@ export function defineTool<Schema extends z.ZodObject>(
         `defineTool(${def.name}): \`logFields\` must not contain a blank argument name.`,
       );
     }
+    const dead = def.logFields.filter((field) => !argumentNames.includes(field));
+    if (dead.length > 0) {
+      throw new Error(
+        `defineTool(${def.name}): \`logFields\` names ${dead.join(', ')}, which is not ` +
+          `an argument of the tool (${argumentNames.join(', ')}).`,
+      );
+    }
   }
+
+  const aliases = def.aliases ?? [];
+  assertToolAliases(def.name, aliases);
+  const argumentAliases: ArgumentAliases = def.argumentAliases ?? {};
+  assertArgumentAliases(def.name, argumentAliases, argumentNames);
+  const hasArgumentAliases = Object.keys(argumentAliases).length > 0;
 
   const strictSchema = def.inputSchema.strict();
   const declaredTier = def.writeTier;
 
   const handler: ToolHandler = async (input, ctx) => {
     // `.strict()` parse rejects unknown keys before the author's handler runs.
-    const parsed = (await strictSchema.parseAsync(input)) as z.infer<Schema>;
+    const parsed = (await strictSchema.parseAsync(
+      hasArgumentAliases ? canonicalInput(input, argumentAliases) : input,
+    )) as z.infer<Schema>;
     const result = await def.handler(
       parsed,
       declaredTier === undefined ? ctx : withDeclaredTier(ctx, declaredTier),
@@ -276,11 +319,15 @@ export function defineTool<Schema extends z.ZodObject>(
     name: def.name,
     ...(def.title !== undefined ? { title: def.title } : {}),
     description: def.description,
-    inputSchema: strictSchema,
+    inputSchema: hasArgumentAliases
+      ? advertiseArgumentAliases(strictSchema, argumentAliases)
+      : strictSchema,
     ...(def.outputSchema !== undefined ? { outputSchema: def.outputSchema } : {}),
     annotations: def.annotations,
     ...(def.writeTier !== undefined ? { writeTier: def.writeTier } : {}),
     ...(def.logFields !== undefined ? { logFields: def.logFields } : {}),
+    ...(aliases.length > 0 ? { aliases } : {}),
+    ...(hasArgumentAliases ? { argumentAliases } : {}),
     handler,
   };
 }

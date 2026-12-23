@@ -209,7 +209,7 @@ test('defineTool passes through title, outputSchema and logFields when given', (
     name: 'facebook_whoami',
     title: 'Who am I',
     description: 'server-owned envelope',
-    inputSchema: z.object({}),
+    inputSchema: z.object({ name: z.string().optional() }),
     outputSchema,
     annotations: READ_ONLY,
     logFields: ['name'],
