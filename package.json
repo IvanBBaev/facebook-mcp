@@ -41,7 +41,7 @@
     "format:check": "prettier --check .",
     "changelog:fold": "node scripts/fold-changes.mjs",
     "test": "node scripts/build-fresh.mjs && node --import ./build/testing/network-fence.js --test --test-timeout=120000 \"build/**/*.test.js\"",
-    "test:coverage": "node scripts/build-fresh.mjs && c8 node --import ./build/testing/network-fence.js --test --test-timeout=120000 \"build/**/*.test.js\" && node scripts/coverage-ratchet.mjs --check",
+    "test:coverage": "node scripts/build-fresh.mjs && c8 node --import ./build/testing/network-fence.js --test --test-reporter=./scripts/ci-test-reporter.mjs --test-timeout=120000 \"build/**/*.test.js\" && node scripts/coverage-ratchet.mjs --check",
     "coverage": "npm run build && npm run test:coverage",
     "coverage:ratchet": "node scripts/coverage-ratchet.mjs",
     "smoke": "node scripts/smoke/run.mjs",

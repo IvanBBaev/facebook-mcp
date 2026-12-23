@@ -58,6 +58,10 @@ interface RatchetModule {
   compare(measured: Measured, baseline: Baseline): Comparison;
   hasViolations(result: Comparison): boolean;
   describe(result: Comparison): string[];
+  annotate(
+    result: Comparison,
+    options: { env: NodeJS.ProcessEnv; platform: NodeJS.Platform },
+  ): string[];
   ratchet(
     measured: Measured,
     baseline: Baseline,
@@ -161,6 +165,26 @@ test('ratchet: a new file under the floor is reported per metric', () => {
     ratchetModule.describe(result).join('\n'),
     /under the new-file floor on lines/,
   );
+});
+
+test('ratchet: violations become annotations in GitHub Actions only', () => {
+  const result = ratchetModule.compare(
+    measured({ 'src/a.ts': [2, 6, 0], 'src/100%.ts': [0, 0, 0] }),
+    BASE,
+  );
+  const env = { GITHUB_ACTIONS: 'true' };
+  const lines = ratchetModule.annotate(result, { env, platform: 'linux' });
+  assert.deepEqual(lines, [
+    '::error::coverage-ratchet: dropped  src/a.ts uncovered branches 4 -> 6',
+    '::error::coverage-ratchet: new      src/100%25.ts uncovered [0, 0, 0] (record it: --write)',
+    '::error::coverage-ratchet: stale    src/b.ts (no longer measured; remove it: --write)',
+  ]);
+  // Advisory on Windows, so the level says so.
+  assert.deepEqual(
+    ratchetModule.annotate(result, { env, platform: 'win32' }),
+    lines.map((line) => line.replace('::error::', '::warning::')),
+  );
+  assert.deepEqual(ratchetModule.annotate(result, { env: {}, platform: 'linux' }), []);
 });
 
 test('ratchet: --write records gains, new files and removals but refuses a drop', () => {

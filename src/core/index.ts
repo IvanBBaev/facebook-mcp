@@ -91,6 +91,7 @@ export type {
   ToolTextContent,
   TransportKind,
   UsageSnapshot,
+  WriteEvidence,
   WriteMode,
   WriteTier,
 } from './types.js';

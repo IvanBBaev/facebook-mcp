@@ -37,6 +37,10 @@
 //   construction; on win32 `--check` reports and does not fail. The global
 //   thresholds in `.c8rc.json` still apply there.
 //
+// GitHub Actions
+//   `--check` also prints each violation as an `::error::` annotation, on win32 as
+//   a `::warning::`, so a red run can be read without access to its log.
+//
 // Usage
 //   node scripts/coverage-ratchet.mjs                  report
 //   node scripts/coverage-ratchet.mjs --check          exit 1 on a violation
@@ -54,6 +58,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
+import { annotationLines, inGitHubActions } from './github-annotations.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const BASELINE_PATH = resolve(REPO_ROOT, 'scripts', 'coverage-baseline.json');
@@ -143,6 +149,21 @@ export function describe(result) {
 }
 
 /**
+ * The workflow commands `--check` adds inside GitHub Actions, none elsewhere. The
+ * level follows the exit code: on win32 the comparison is advisory.
+ */
+export function annotate(
+  result,
+  { env = process.env, platform = process.platform } = {},
+) {
+  if (!inGitHubActions(env)) return [];
+  return annotationLines(
+    platform === 'win32' ? 'warning' : 'error',
+    describe(result).map((line) => `coverage-ratchet: ${line}`),
+  );
+}
+
+/**
  * The baseline that `--write` would store, or the reasons it refuses. Without
  * `allowDecrease`, a drop or a new file under the floor is refused; gains, new
  * files and removals are always recorded.
@@ -227,6 +248,7 @@ function main() {
   }
   for (const line of lines) console.log(line);
   if (args.check && hasViolations(result)) {
+    for (const line of annotate(result)) console.log(line);
     if (process.platform === 'win32') {
       console.log('coverage-ratchet: win32 run, the POSIX baseline is advisory here.');
       return 0;

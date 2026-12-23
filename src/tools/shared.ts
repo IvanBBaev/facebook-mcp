@@ -384,6 +384,7 @@ interface PreviewPayload {
   readonly warnings: readonly string[];
   readonly notPerformedNotice: string;
   readonly pageId?: string;
+  readonly evidence?: NonNullable<PlanPreview['evidence']>;
   readonly expiresAt: string;
   readonly nextStep: string;
 }
@@ -401,6 +402,9 @@ function previewPayload(preview: PlanPreview): PreviewPayload {
     ...(preview.resolvedPage !== undefined
       ? { pageId: preview.resolvedPage.pageId }
       : {}),
+    // Copied as it is, never unwrapped: the taint envelope the gate put around
+    // it carries the warning and sets the session taint latch (SEC-01, SEC-03).
+    ...(preview.evidence !== undefined ? { evidence: preview.evidence } : {}),
     expiresAt: new Date(preview.expiresAt).toISOString(),
     nextStep: `To perform it, call ${preview.tool} again with the same arguments plus apply:true and plan_id:"${preview.planId}".`,
   };

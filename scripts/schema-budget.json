@@ -10,11 +10,11 @@
     "ads": 40000
   },
   "ceilings": {
-    "core": 127338,
-    "all": 173991,
-    "reader": 19915,
-    "publisher": 32825,
-    "moderator": 37629,
-    "ads": 48406
+    "core": 124401,
+    "all": 170187,
+    "reader": 19239,
+    "publisher": 31983,
+    "moderator": 36527,
+    "ads": 47279
   }
 }

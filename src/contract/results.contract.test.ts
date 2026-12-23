@@ -264,10 +264,16 @@ const CASES: readonly ContractCase[] = [
   },
 ];
 
-/** Replace what differs per run: plan ids and the per-run export directory. */
+/**
+ * Replace what differs per run or per system: plan ids, the per-run export directory
+ * and the separator right after it. A backslash anywhere else stays a difference.
+ */
 function scrub(value: unknown, exportDir: string): unknown {
   if (typeof value === 'string') {
-    return value.replaceAll(exportDir, '<export-dir>').replace(UUID_RE, '<uuid>');
+    return value
+      .replaceAll(`${exportDir}\\`, '<export-dir>/')
+      .replaceAll(exportDir, '<export-dir>')
+      .replace(UUID_RE, '<uuid>');
   }
   if (Array.isArray(value)) return value.map((item) => scrub(item, exportDir));
   if (value === null || typeof value !== 'object') return value;
@@ -358,6 +364,15 @@ for (const testCase of CASES) {
     assert.deepEqual(wire.canonicalize(live), wire.readGolden(path), HINT);
   });
 }
+
+test('scrub gives a Windows and a POSIX export path the same golden form', () => {
+  const golden = { path: '<export-dir>/page.csv' };
+  const windows = 'C:\\Temp\\fb-contract-x';
+  assert.deepEqual(scrub({ path: `${windows}\\page.csv` }, windows), golden);
+  assert.deepEqual(scrub({ path: '/tmp/x/page.csv' }, '/tmp/x'), golden);
+  assert.equal(scrub(windows, windows), '<export-dir>');
+  assert.equal(scrub('C:\\other\\page.csv', windows), 'C:\\other\\page.csv');
+});
 
 test('every result golden belongs to a case, and every package has a read or preview', () => {
   const names = CASES.map((testCase) => `${testCase.name}.json`).sort();

@@ -48,6 +48,7 @@ import {
   type WriteGate,
   type WriteOutcome,
 } from '../mcp/index.js';
+import { carriesTaint, taint } from '../mcp/taint.js';
 
 import {
   GRAPH_NODE_ID_MESSAGE,
@@ -423,6 +424,31 @@ test('a preview says NOT performed, states the plan, and dates its expiry in ISO
   assert.equal(parsed.notPerformedNotice, 'The post was NOT deleted.');
   // A raw epoch number is a date the model has to guess the units of.
   assert.equal(parsed.expiresAt, new Date(NOW_MS + 5 * 60 * 1000).toISOString());
+});
+
+test('a preview carries the evidence in the envelope the gate put around it', async () => {
+  const items = [{ label: 'Post text', value: 'Autumn sale' }];
+  const run = async (extra: Partial<PlanPreview>) => {
+    const stub = gateReturning({ kind: 'preview', preview: { ...preview(), ...extra } });
+    return executeWrite(makeWriteCtx(stub.gate), {
+      tool: 'facebook_delete_post',
+      tier: 'irreversible',
+      params: { post_id: '900_1' },
+      summary: 'Delete post 900_1',
+      perform: () => Promise.resolve({ success: true }),
+    });
+  };
+
+  const tainted = await run({ evidence: taint('unknown', items) });
+  assert.deepEqual(body(tainted).evidence, taint('unknown', items));
+  assert.equal(carriesTaint(tainted), true, 'the session latch must see it');
+
+  const trusted = [{ label: 'New daily budget', value: '20', trusted: true as const }];
+  const plain = await run({ evidence: trusted });
+  assert.deepEqual(body(plain).evidence, trusted);
+  assert.equal(carriesTaint(plain), false);
+
+  assert.equal('evidence' in body(await run({})), false, 'absent stays absent');
 });
 
 test('the preview’s nextStep spells out the exact follow-up call, plan id included', async () => {

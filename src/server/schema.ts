@@ -53,23 +53,36 @@ function shapeOf(value: unknown): string {
   return `a ${typeof value}`;
 }
 
+/**
+ * A tool schema as `tools/list` carries it: JSON Schema 2020-12 without `$schema`
+ * (AUX-11). MCP defines 2020-12 as the dialect of a schema that names none, so the
+ * key only repeats the default, about 52 bytes at a time.
+ */
+function toWireSchema(
+  schema: Parameters<typeof toJsonSchemaCompat>[0],
+  pipeStrategy: 'input' | 'output',
+): Record<string, unknown> {
+  const wire = toJsonSchemaCompat(schema, {
+    target: 'draft-2020-12',
+    strictUnions: true,
+    pipeStrategy,
+  });
+  delete wire['$schema'];
+  return wire;
+}
+
 /** Convert a frozen {@link ToolSpec} into the SDK's `tools/list` `Tool` shape. */
 export function toMcpTool(spec: ToolSpec): Tool {
-  const inputSchema = toJsonSchemaCompat(spec.inputSchema, {
-    strictUnions: true,
-    pipeStrategy: 'input',
-  }) as Tool['inputSchema'];
   return {
     name: spec.name,
     ...(spec.title !== undefined ? { title: spec.title } : {}),
     description: spec.description,
-    inputSchema,
+    inputSchema: toWireSchema(spec.inputSchema, 'input') as Tool['inputSchema'],
     ...(spec.outputSchema !== undefined
       ? {
-          outputSchema: toJsonSchemaCompat(spec.outputSchema, {
-            strictUnions: true,
-            pipeStrategy: 'output',
-          }) as Tool['outputSchema'],
+          outputSchema: toWireSchema(spec.outputSchema, 'output') as NonNullable<
+            Tool['outputSchema']
+          >,
         }
       : {}),
     annotations: spec.annotations,

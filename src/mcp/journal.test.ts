@@ -279,6 +279,44 @@ test(
   },
 );
 
+test(
+  'a refused chmod on a loose-mode journal still records, and says the mode is wrong',
+  { skip: !isPosix && 'POSIX modes do not apply on win32' },
+  async () => {
+    // The same EPERM as the two tests above, which need BSD chflags. This one runs on
+    // every POSIX system, so Linux (`chattr +a`) covers the branch too.
+    const dir = await tmpJournalDir();
+    const journalPath = path.join(dir, 'journal.ndjson');
+    await writeFile(journalPath, '');
+    await chmod(journalPath, 0o644);
+    const chmodMock = mock.method(fsPromises, 'chmod', () =>
+      Promise.reject(
+        Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }),
+      ),
+    );
+    syncBuiltinESMExports();
+    try {
+      const notes: string[] = [];
+      const journal = createJournal({
+        clock: createFakeClock(0),
+        redactor: createFakeRedactor(),
+        journalPath,
+        onError: (message) => notes.push(message),
+      });
+
+      assert.equal(await journal.append(entry()), 'ok', 'the record is on disk');
+      assert.equal(nonEmptyLines(await readFile(journalPath, 'utf8')).length, 1);
+      assert.ok(chmodMock.mock.callCount() > 0, 'the refusal was staged');
+      assert.equal(notes.length, 1, 'one note for the unenforceable mode');
+      assert.match(notes[0] ?? '', /mode is 0644, not 0600.*EPERM/);
+    } finally {
+      chmodMock.mock.restore();
+      syncBuiltinESMExports();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+
 test('repeated rotations stay at one generation and keep the NEWEST one (G-RUN-1)', async () => {
   const dir = await tmpJournalDir();
   try {
