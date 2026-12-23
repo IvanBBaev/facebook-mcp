@@ -23,6 +23,7 @@ import type {
   WriteMode,
 } from '../core/index.js';
 import {
+  canonicalArguments,
   createConfirmer,
   createRegistry,
   createTaintLatch,
@@ -145,22 +146,15 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
     return gate;
   };
 
-  // A name the registry dropped by configuration is not a typo: "unknown tool"
-  // sends the model hunting for a spelling, while the fix is an operator's
-  // package setting. Name the package and the variable that removed it.
   const unadvertisedToolRecord = (name: string): ErrorResult => {
-    const owner = deps.packages.find((pkg) =>
-      pkg.tools.some((tool) => tool.name === name),
-    );
-    if (owner === undefined) {
+    const reason = registry.disabled.get(name);
+    if (reason === undefined) {
       return unknownToolRecord(
         name,
         registry.tools.map((tool) => tool.name),
+        registry.aliases,
       );
     }
-    const reason = registry.packageNames.some((loaded) => loaded === owner.name)
-      ? `FB_PACKAGES_READONLY drops the write tools of package '${owner.name}'`
-      : `package '${owner.name}' is not loaded (FB_TOOL_PACKAGES does not select it, or FB_PACKAGES_DENY removes it)`;
     return errorResult(
       'tool_disabled',
       `tool ${name} is disabled in this deployment: ${reason}. Retrying will not help; an operator must change that setting and restart the server.`,
@@ -171,19 +165,17 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
   // advice to run a tool this deployment leaves out is corrected on the way out.
   const availability: ToolAvailability = {
     isAdvertised: (name) => registry.has(name),
-    disabled: new Set(
-      deps.packages
-        .flatMap((pkg) => pkg.tools.map((tool) => tool.name))
-        .filter((name) => !registry.has(name)),
-    ),
+    disabled: registry.disabled,
   };
 
-  // tools/list — advertise every resolved spec (schemas converted lazily here).
+  // tools/list — every resolved spec, then the deprecated names (schemas converted
+  // lazily here).
   server.setRequestHandler(ListToolsRequestSchema, () => ({
-    tools: registry.tools.map(toMcpTool),
+    tools: registry.listing.map(toMcpTool),
   }));
 
-  // tools/call — resolve the spec, assemble the context, invoke, map errors.
+  // tools/call — resolve the spec, assemble the context, invoke, map errors. From
+  // here on only `spec.name` names the tool: the requested name may be an alias.
   server.setRequestHandler(TolerantCallToolRequestSchema, async (request, extra) => {
     const spec = registry.get(request.params.name);
     const args = request.params.arguments ?? {};
@@ -212,7 +204,10 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
       );
     }
 
-    const profile = extractProfile(args);
+    // The handler gets the arguments as sent and rewrites (or refuses) old names
+    // itself; the context and the log line need the current names before that.
+    const { args: canonicalArgs } = canonicalArguments(args, spec.argumentAliases);
+    const profile = extractProfile(canonicalArgs);
     const reportProgress = progressReporterFor(extra, deps.logger);
     const tracked = trackResolvedPages(deps.pages);
     const ctx: ToolCallContext = {
@@ -241,7 +236,7 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
     // Logging pre-handler means logging RAW, unvalidated arguments: the strict
     // parse happens inside `spec.handler`, which is why the projection below
     // trusts neither the declared type of a value nor the caller.
-    const logged = allowlistedLogFields(spec, args, redactor);
+    const logged = allowlistedLogFields(spec, canonicalArgs, redactor);
     if (logged !== undefined) deps.logger.info('tool call', logged);
 
     try {

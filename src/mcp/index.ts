@@ -9,6 +9,7 @@
 
 // F11 — defineTool authoring helper + package manifest + tool registry (C5).
 export * from './define.js';
+export { canonicalArguments, type CanonicalArguments } from './aliases.js';
 export * from './packages.js';
 export * from './registry.js';
 

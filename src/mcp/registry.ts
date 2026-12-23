@@ -14,8 +14,12 @@
 //      packages (read-only posture for unattended untrusted-content ingestion —
 //      doc 05 §6). Deny wins over readonly (a denied package contributes nothing).
 //
+// A deprecated name (`ToolSpec.aliases`, C06) follows its tool through all three
+// steps: it is available exactly when the tool is, and it resolves to the tool's
+// own spec, so nothing downstream can treat the two names differently.
+//
 // No runtime Zod here — the registry only ever sees `ToolSpec.inputSchema` as an
-// opaque `ZodTypeAny` (Arch nit: Zod is quarantined to `define.ts`).
+// opaque `ZodTypeAny` (Arch nit: Zod is quarantined to `define.ts` and `aliases.ts`).
 
 import type {
   PackageName,
@@ -24,6 +28,7 @@ import type {
   ToolSpec,
   WriteMode,
 } from '../core/index.js';
+import { aliasListing } from './aliases.js';
 import {
   DEFAULT_PROFILE_PACKAGES,
   expandSelection,
@@ -42,15 +47,33 @@ export class RegistryError extends Error {
   }
 }
 
+/** Every name a tool answers to: its own, then its aliases. */
+function namesOf(tool: ToolSpec): readonly string[] {
+  return [tool.name, ...(tool.aliases ?? [])];
+}
+
 /** The resolved tool set plus by-name lookup. */
 export interface ToolRegistry {
   /** Final, ordered specs (canonical package order; each `package` stamped). */
   readonly tools: readonly ToolSpec[];
+  /** What `tools/list` advertises: {@link tools}, then one entry per alias. */
+  readonly listing: readonly ToolSpec[];
+  /** The aliases of the resolved tools, each with the canonical name it runs. */
+  readonly aliases: ReadonlyMap<string, string>;
+  /**
+   * Every injected name, alias or not, that the configuration leaves out, with the
+   * setting responsible (ARC-13). Such a name is not a typo: "unknown tool" would
+   * send the model hunting for a spelling, while the fix is an operator's setting.
+   */
+  readonly disabled: ReadonlyMap<string, string>;
   /** Resolved package names, canonical order (informational / doctor). */
   readonly packageNames: readonly PackageName[];
-  /** Look a tool up by its `name`; `undefined` if not in the resolved set. */
+  /**
+   * Look a tool up by its name or an alias; `undefined` if not in the resolved set.
+   * An alias returns the canonical spec: use `spec.name`, never the requested name.
+   */
   get(name: string): ToolSpec | undefined;
-  /** Whether a tool with `name` is in the resolved set. */
+  /** Whether `name` is a tool in the resolved set, or an alias of one. */
   has(name: string): boolean;
   /**
    * The write mode that governs `name` — see {@link effectiveWriteMode} for how
@@ -101,8 +124,8 @@ export function effectiveWriteMode(
  *   `packagesReadonly`.
  * @throws PackageSelectionError if any selection/deny/readonly token is unknown.
  * @throws RegistryError on duplicate package names, a selected-but-unregistered
- *   package, or a duplicate tool name across the injected packages (selected
- *   or not — the check is config-blind).
+ *   package, or a duplicate tool name or alias across the injected packages
+ *   (selected or not — the check is config-blind).
  */
 export function createRegistry(
   packages: readonly PackageSpec[],
@@ -128,13 +151,16 @@ export function createRegistry(
     }
     specByName.set(pkg.name, pkg);
     for (const tool of pkg.tools) {
-      const owner = claimedBy.get(tool.name);
-      if (owner !== undefined) {
-        throw new RegistryError(
-          `duplicate tool name '${tool.name}' (packages '${owner}' and '${pkg.name}').`,
-        );
+      for (const name of namesOf(tool)) {
+        const owner = claimedBy.get(name);
+        if (owner !== undefined) {
+          const role = name === tool.name ? '' : `, here as an alias of '${tool.name}'`;
+          throw new RegistryError(
+            `duplicate tool name '${name}' (packages '${owner}' and '${pkg.name}'${role}).`,
+          );
+        }
+        claimedBy.set(name, pkg.name);
       }
-      claimedBy.set(tool.name, pkg.name);
     }
   }
 
@@ -162,6 +188,8 @@ export function createRegistry(
   );
 
   const tools: ToolSpec[] = [];
+  const aliasListings: ToolSpec[] = [];
+  const aliases = new Map<string, string>();
   const byToolName = new Map<string, ToolSpec>();
   const writeModeByToolName = new Map<string, WriteMode>();
   const packageNames: PackageName[] = [];
@@ -200,14 +228,33 @@ export function createRegistry(
         continue;
       }
       const stamped: ToolSpec = { ...tool, package: pkg.name };
-      byToolName.set(stamped.name, stamped);
-      writeModeByToolName.set(stamped.name, packageWriteMode);
+      for (const callable of namesOf(stamped)) {
+        byToolName.set(callable, stamped);
+        writeModeByToolName.set(callable, packageWriteMode);
+      }
+      for (const alias of stamped.aliases ?? []) {
+        aliases.set(alias, stamped.name);
+        aliasListings.push(aliasListing(stamped, alias));
+      }
       tools.push(stamped);
+    }
+  }
+
+  const disabled = new Map<string, string>();
+  for (const pkg of packages) {
+    const reason = packageNames.some((loaded) => loaded === pkg.name)
+      ? `FB_PACKAGES_READONLY drops the write tools of package '${pkg.name}'`
+      : `package '${pkg.name}' is not loaded (FB_TOOL_PACKAGES does not select it, or FB_PACKAGES_DENY removes it)`;
+    for (const name of pkg.tools.flatMap(namesOf)) {
+      if (!byToolName.has(name)) disabled.set(name, reason);
     }
   }
 
   return {
     tools,
+    listing: [...tools, ...aliasListings],
+    aliases,
+    disabled,
     packageNames,
     get: (name) => byToolName.get(name),
     has: (name) => byToolName.has(name),

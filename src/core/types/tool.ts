@@ -137,5 +137,15 @@ export interface ToolSpec {
    * not permission to log everything.
    */
   readonly logFields?: readonly string[];
+  /**
+   * Deprecated names of this tool (C06). The registry lists each one and resolves
+   * a call to it to this spec, so `name` is the only name anything else sees.
+   */
+  readonly aliases?: readonly string[];
+  /**
+   * Deprecated argument names, old to current (C06). `inputSchema` advertises the
+   * old names; the handler rewrites them before its strict parse.
+   */
+  readonly argumentAliases?: Readonly<Record<string, string>>;
   readonly handler: ToolHandler;
 }
