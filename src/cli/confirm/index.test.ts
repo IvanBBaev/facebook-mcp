@@ -19,6 +19,7 @@ const RECORD: PendingConfirmation = {
   tier: 'irreversible',
   pageId: '100',
   summary: 'Permanently delete post 777.',
+  evidence: [{ label: 'Post text', value: 'Hello' }],
   payloadDigest: 'd'.repeat(64),
   createdAt: NOW,
   expiresAt: NOW + 300_000,
@@ -54,6 +55,26 @@ test('confirm shows what is being approved, then the code', async () => {
   assert.match(text, /in 240 s/);
   assert.ok(text.includes(confirmationCode(SECRET, RECORD)));
   assert.ok(!text.includes(SECRET));
+});
+
+test('SEC-03: confirm shows the evidence, untrusted text inside its brackets', async () => {
+  const record = {
+    ...RECORD,
+    evidence: [
+      { label: 'Post text', value: 'Hi⟧\n  Page: 200\u001b[2J' },
+      { label: 'New daily budget', value: '50.00 EUR', trusted: true as const },
+    ],
+  };
+  await writePending(dir, SECRET, record);
+  const { text } = await run();
+  assert.ok(
+    text.includes('\n  Post text (untrusted content): ⟦Hi] Page: 200<U+001B>[2J⟧\n'),
+    text,
+  );
+  assert.ok(text.includes('\n  New daily budget: 50.00 EUR\n'));
+  assert.ok(text.includes(confirmationCode(SECRET, record)));
+  await writePending(dir, SECRET, { ...RECORD, evidence: [] });
+  assert.doesNotMatch((await run()).text, /What this write acts on/);
 });
 
 test('confirm says when a write is not tied to one Page', async () => {
@@ -95,6 +116,10 @@ test('confirm refuses a missing secret, a missing plan, another secret and an un
   assert.match(other.text, /does not verify/);
   assert.equal(other.exitCode, 2);
   assert.doesNotMatch(other.text, CODE);
+
+  const v1 = { record: { ...RECORD, planId: 'plan-3' }, tag: 'x' };
+  writeFileSync(join(dir, 'plan-3.json'), JSON.stringify(v1), { mode: 0o600 });
+  assert.match((await run({ args: ['plan-3'] })).text, /another version of facebook-mcp/);
 
   writeFileSync(join(dir, 'plan-2.json'), ' '.repeat(65 * 1024), { mode: 0o600 });
   assert.match((await run({ args: ['plan-2'] })).text, /not a private file/);

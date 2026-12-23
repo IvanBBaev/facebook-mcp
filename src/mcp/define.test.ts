@@ -275,3 +275,26 @@ test('defineTool rejects an empty name or description', () => {
     /`description` must be non-empty/,
   );
 });
+
+test('defineTool mirrors success text into structuredContent only with an outputSchema', async () => {
+  const build = (result: ToolResult, declared = true) =>
+    defineTool({
+      name: 'facebook_get_thing',
+      description: 'read',
+      inputSchema: z.object({}),
+      ...(declared ? { outputSchema: z.object({ a: z.number() }) } : {}),
+      annotations: READ_ONLY,
+      handler: () => Promise.resolve(result),
+    }).handler({}, ctx);
+
+  assert.deepEqual((await build(ok('{"a":1}'))).structuredContent, { a: 1 });
+  assert.equal((await build(ok('{"a":1}'), false)).structuredContent, undefined);
+  const own = { ...ok('{"a":1}'), structuredContent: { a: 2 } };
+  assert.equal(await build(own), own);
+  const failed = { ...ok('{"a":1}'), isError: true };
+  assert.equal(await build(failed), failed);
+  for (const text of ['not json', '[1]', 'null', '7']) {
+    assert.equal((await build(ok(text))).structuredContent, undefined, text);
+  }
+  assert.deepEqual(await build({ content: [] }), { content: [] });
+});

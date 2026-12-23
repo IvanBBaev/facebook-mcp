@@ -44,11 +44,19 @@ import type {
   Plan,
   PlanId,
   PlanPreview,
+  Redactor,
   ResolvedPage,
   WriteMode,
   WriteTier,
 } from '../core/index.js';
+import type { WriteEvidence } from '../core/types.js';
 import type { PlanBinding, PlanConfirmer } from './confirm.js';
+import {
+  previewEvidence,
+  redactEvidence,
+  resolveEvidence,
+  type EvidenceSource,
+} from './evidence.js';
 
 /** Default plan lifetime: short-lived so a stale preview cannot be applied later (C4). */
 export const PLAN_TTL_MS = 5 * 60 * 1000;
@@ -121,9 +129,14 @@ export function tierWithinDeclared(tier: WriteTier, declared: WriteTier): boolea
  * before the inner gate sees it. A mismatch throws a `tier_mismatch`
  * {@link WriteGateError}: nothing is planned, journaled or performed. The tier
  * argument stays on {@link WriteAction} (expand only); `defineTool` installs this
- * wrapper for every tool that declares a `writeTier`.
+ * wrapper for every tool that declares a `writeTier`, and passes the server's
+ * redactor so evidence (SEC-03) loses every registered secret before it is stored.
  */
-export function bindDeclaredTier(gate: WriteGate, declared: WriteTier): WriteGate {
+export function bindDeclaredTier(
+  gate: WriteGate,
+  declared: WriteTier,
+  redactor?: Redactor,
+): WriteGate {
   return {
     execute<T = unknown>(action: WriteAction<T>): Promise<WriteOutcome<T>> {
       if (!tierWithinDeclared(action.tier, declared)) {
@@ -137,7 +150,16 @@ export function bindDeclaredTier(gate: WriteGate, declared: WriteTier): WriteGat
           ),
         );
       }
-      return gate.execute(action);
+      const { evidence } = action;
+      if (evidence === undefined || redactor === undefined) return gate.execute(action);
+      return gate.execute({
+        ...action,
+        evidence: (state) =>
+          redactEvidence(
+            typeof evidence === 'function' ? evidence(state) : evidence,
+            redactor,
+          ),
+      });
     },
   };
 }
@@ -415,6 +437,13 @@ export interface WriteAction<T = unknown> {
    * {@link warnings}. Omitted ⇒ no change.
    */
   readonly stateWarnings?: (beforeState: unknown) => readonly string[];
+  /**
+   * What the human approving this write is shown beside {@link summary}
+   * (SEC-03): server-read facts, or a function of the state `readState` captured
+   * (`undefined` without one). Read in plan mode only and stored with the plan,
+   * so the apply call cannot change it. If it throws, the preview fails.
+   */
+  readonly evidence?: EvidenceSource;
 
   // --- apply mode ---
   /** Performs the actual Graph mutation. Invoked ONLY after the gate authorizes. */
@@ -474,6 +503,7 @@ type GateAction = Omit<WriteAction, 'perform' | 'classifyResult'>;
  */
 interface StoredPlan extends Plan {
   readonly summary: string;
+  readonly evidence?: readonly WriteEvidence[];
 }
 
 // ---------------------------------------------------------------------------
@@ -567,6 +597,7 @@ export function createWriteGate(deps: WriteGateDeps): WriteGate {
 
   function storePlan(action: GateAction, beforeState: unknown): StoredPlan {
     const now = deps.clock.now();
+    const evidence = resolveEvidence(action.evidence, beforeState);
     const plan: StoredPlan = {
       planId: mintId(),
       tool: action.tool,
@@ -575,6 +606,7 @@ export function createWriteGate(deps: WriteGateDeps): WriteGate {
       // Pinned copies, not the caller's live objects — see `pinValue`.
       params: pinValue(action.params),
       summary: action.summary,
+      ...(evidence !== undefined ? { evidence } : {}),
       ...(beforeState !== undefined ? { beforeState: pinValue(beforeState) } : {}),
       createdAt: now,
       expiresAt: now + ttlMs,
@@ -651,6 +683,9 @@ export function createWriteGate(deps: WriteGateDeps): WriteGate {
         action.notPerformedNotice ?? defaultNotPerformedNotice(action.tool),
       ...(action.resolvedPage !== undefined ? { resolvedPage: action.resolvedPage } : {}),
       ...(beforeState !== undefined ? { beforeState } : {}),
+      ...(plan.evidence !== undefined
+        ? { evidence: previewEvidence(plan.evidence) }
+        : {}),
       expiresAt: plan.expiresAt,
     };
     return { kind: 'preview', preview };
@@ -805,6 +840,7 @@ export function createWriteGate(deps: WriteGateDeps): WriteGate {
             tier: action.tier,
             ...(hasPlanId(action.planId) ? { planId: action.planId } : {}),
             summary: approvedSummary,
+            ...(plan?.evidence !== undefined ? { evidence: plan.evidence } : {}),
             reason: isHighConsequence(action.tier)
               ? `${action.tier} write requires out-of-band confirmation`
               : 'outbound write after untrusted content entered this session requires out-of-band confirmation',
@@ -1080,6 +1116,7 @@ function bindingOf(plan: StoredPlan, now: () => number): PlanBinding {
     tier: plan.tier,
     ...(plan.pageId !== undefined ? { pageId: plan.pageId } : {}),
     summary: plan.summary,
+    ...(plan.evidence !== undefined ? { evidence: plan.evidence } : {}),
     ...(payloadDigest !== undefined ? { payloadDigest } : {}),
     createdAt: plan.createdAt,
     expiresAt: plan.expiresAt,

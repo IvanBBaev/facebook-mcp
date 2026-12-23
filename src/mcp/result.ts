@@ -32,11 +32,32 @@
 //      lost any gives up its top-level `nextCursor` (AUX-02): the cursor resumes
 //      after the page Graph returned, past the items dropped here.
 //
-//   4. RENDER. Ordinary tool results are text-only (CC-MCP-7): a single compact
+//   4. RENDER. A shaped result is text-only (CC-MCP-7): a single compact
 //      JSON {@link ToolTextContent}. `structuredContent` is emitted ONLY for
 //      server-owned envelopes (whoami / usage) via {@link shapeEnvelope}, whose
 //      structured field is left un-truncated so it stays valid against the
-//      tool's `outputSchema`.
+//      tool's `outputSchema`. A tool that declares any other `outputSchema` gets
+//      its structured field from `defineTool` ({@link mirrorStructured}).
+//
+// OVERFLOW POLICY for results with a declared `outputSchema` (ARC-14, C03). MCP
+// wants the root of an output schema to be a plain object, so a cut result
+// cannot be a second union branch; the schema builders in `define.ts` describe
+// the whole and the cut form in one object instead.
+//
+//   - Server-owned envelopes (`shapeEnvelope`) are small and are never cut.
+//   - Every other result is cut to `maxResultChars`, and `structuredContent` is
+//     the parsed text: the two always say the same thing, and nothing dropped
+//     from the text comes back through the other channel.
+//   - A cut changes a result only in ways the builders allow: a list loses items
+//     from its end, a long string becomes `[dropped N chars]`, `nextCursor` goes
+//     away, `truncated` turns true, `notes` / `_truncation` say so. If that is
+//     not enough, `dropped` replaces every list, object and long field, which is
+//     why the builders make those optional.
+//   - {@link ANCHOR_KEYS} outlive every cut, so the schemas can require them.
+//   - Error results are {@link ErrorResult} text without `structuredContent`; the
+//     declared schema describes success only. Clients check `structuredContent`
+//     even on an error, so an error may carry one only if it fits the schema
+//     (`facebook_whoami` does, through `shapeEnvelope`).
 
 import type {
   ErrorCategory,
@@ -112,6 +133,19 @@ const BIG_STRING_THRESHOLD = 128;
 
 /** Reserved key that carries the truncation note inside the (still-valid) JSON. */
 const TRUNCATION_KEY = '_truncation';
+
+/**
+ * Top-level scalars a cut keeps before all others: what a write did, the plan to
+ * apply, whether a listing is complete. An error keeps its `code` first.
+ */
+const ANCHOR_KEYS: readonly string[] = [
+  'status',
+  'applied',
+  'planId',
+  'tool',
+  'truncated',
+];
+const ERROR_ANCHOR_KEYS: readonly string[] = ['code'];
 
 /** Inputs the shaper needs from the tool context. */
 export interface ShapeOptions {
@@ -386,6 +420,27 @@ export function shapeEnvelope(
 }
 
 /**
+ * Add `structuredContent` to a shaped success result: its own text, parsed, so a
+ * cut applies to both. `defineTool` calls it for every tool with an
+ * `outputSchema`. Errors, results that already carry the field, and text that is
+ * not a JSON object pass through unchanged — a write that landed must not turn
+ * into a failure here.
+ */
+export function mirrorStructured(result: ToolResult): ToolResult {
+  if (result.isError === true || result.structuredContent !== undefined) return result;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.content[0]?.text ?? '');
+  } catch {
+    return result;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return result;
+  }
+  return { ...result, structuredContent: parsed as Record<string, unknown> };
+}
+
+/**
  * Recursively remove Graph `paging` objects and neutralize every token-bearing
  * URL/field (C3 / CC-PAGE-4). Returns a fresh structural clone — the input is
  * never mutated — and is cycle-safe (a back-edge collapses to `[CIRCULAR]`).
@@ -592,13 +647,22 @@ function renderWithBudget(value: unknown, budget: number, isError: boolean): str
   const effectiveBudget = Math.max(0, budget - reserve);
   // Read before the reduction, which trims the rows array in place.
   const total = rows?.length ?? 0;
-  const { root, items, fields, shortened, hard } = reduceToBudget(value, effectiveBudget);
-  const note = buildNote(budget, { items, fields, shortened, hard }, isError);
-  const body =
-    rows !== undefined && (items > 0 || hard)
-      ? withdrawCursor(root, hard ? 0 : rows.length, total)
-      : root;
+  const { root, items, fields, shortened, hard } = reduceToBudget(
+    value,
+    effectiveBudget,
+    isError ? ERROR_ANCHOR_KEYS : ANCHOR_KEYS,
+  );
+  const paged = rows !== undefined && (items > 0 || hard);
+  const note = buildNote(budget, { items, fields, shortened, hard }, isError, paged);
+  const body = paged ? withdrawCursor(root, hard ? 0 : rows.length, total) : root;
+  if (!isError && (items > 0 || hard)) markTruncated(body);
   return compact(withNote(body, note));
+}
+
+/** The last page of a listing says `truncated: false`; not once rows were cut. */
+function markTruncated(body: unknown): void {
+  const record = asRecord(body);
+  if (record['truncated'] === false) record['truncated'] = true;
 }
 
 /** Whether `value` is a listing result that offers a further page. */
@@ -742,7 +806,11 @@ function setPrefix(arr: unknown[], original: readonly unknown[], n: number): voi
   for (let i = 0; i < n; i += 1) arr.push(original[i]);
 }
 
-function reduceToBudget(value: unknown, budget: number): Reduction {
+function reduceToBudget(
+  value: unknown,
+  budget: number,
+  anchors: readonly string[],
+): Reduction {
   let root = value;
   const arrays: ArraySite[] = [];
   const strings: StringSite[] = [];
@@ -842,6 +910,7 @@ function reduceToBudget(value: unknown, budget: number): Reduction {
         dropped: 'payload exceeded FB_MAX_RESULT_CHARS after structural reduction',
       },
       budget,
+      anchors,
     );
     hard = true;
   }
@@ -851,7 +920,7 @@ function reduceToBudget(value: unknown, budget: number): Reduction {
 
 /**
  * Build the final-guard body: the sentinel, plus as many of the reduced root's
- * top-level scalar fields as still fit, smallest first.
+ * top-level scalar fields as still fit: the anchors, then smallest first.
  *
  * Every thrown error reaches the model through this shaper, and its record is
  * exactly the shape the other levers cannot touch — a dozen short scalars, no
@@ -865,12 +934,17 @@ function salvageScalars(
   reduced: unknown,
   sentinel: Record<string, unknown>,
   budget: number,
+  anchors: readonly string[],
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...sentinel };
   if (reduced === null || typeof reduced !== 'object' || Array.isArray(reduced))
     return out;
   if (isTainted(reduced)) return out;
   const obj = reduced as Record<string, unknown>;
+  const rank = (key: string): number => {
+    const index = anchors.indexOf(key);
+    return index === -1 ? anchors.length : index;
+  };
   const candidates = Object.keys(obj)
     .filter((key) => !(key in out))
     .map((key) => ({ key, value: obj[key] }))
@@ -882,12 +956,14 @@ function salvageScalars(
         typeof value === 'string',
     )
     .map((c) => ({ ...c, size: measure({ [c.key]: c.value }) }))
-    .sort((a, b) => a.size - b.size);
+    .sort((a, b) => rank(a.key) - rank(b.key) || a.size - b.size);
   for (const { key, value } of candidates) {
     setOwn(out, key, value);
     if (measure(out) > budget) {
       delete out[key];
-      break; // sorted smallest-first: nothing after this fits either
+      // Sorted smallest-first, so nothing after this fits either — unless this
+      // was an anchor, which is tried whatever its size.
+      if (!anchors.includes(key)) break;
     }
   }
   return out;
@@ -897,6 +973,7 @@ function buildNote(
   budget: number,
   { items, fields, shortened, hard }: Omit<Reduction, 'root'>,
   isError: boolean,
+  paged: boolean,
 ): string {
   const head = `Result truncated to fit FB_MAX_RESULT_CHARS=${budget}:`;
   if (items === 0 && fields === 0 && !hard && shortened > 0) {
@@ -907,9 +984,12 @@ function buildNote(
   if (fields > 0) parts.push(`${fields} large field(s)`);
   const what = parts.length > 0 ? parts.join(' and ') : 'content';
   // Kept short: every word here comes out of NOTE_RESERVE, and a hard cut has
-  // replaced the body the warnings sat in anyway.
+  // replaced the body the warnings sat in anyway. A paged result says it in
+  // `dropped` and already carries the cursor note, so the smallest budget holds.
   const tail = hard
-    ? ' Result exceeded the budget even after reduction.'
+    ? paged
+      ? ''
+      : ' Result exceeded the budget even after reduction.'
     : shortened > 0
       ? ` Warnings shortened: ${shortened}.`
       : '';

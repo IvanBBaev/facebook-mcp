@@ -64,6 +64,7 @@ const RECORD: PendingConfirmation = {
   tier: 'irreversible',
   pageId: '100',
   summary: 'Permanently delete post 777.',
+  evidence: [{ label: 'Post text', value: 'Hello' }],
   payloadDigest: 'd'.repeat(64),
   createdAt: T0,
   expiresAt: T0 + PLAN_TTL_MS,
@@ -145,7 +146,7 @@ function gateHarness() {
         ...over,
       }),
     );
-  return { clock, journal, performed, plan, apply };
+  return { clock, journal, performed, gate, action, plan, apply };
 }
 
 const denied = (pattern: RegExp) => (err: unknown) =>
@@ -165,6 +166,7 @@ test('SEC-02: a code changes with every field it is bound to, and with the secre
     { tier: 'spend' },
     { pageId: null },
     { summary: 'Delete something else' },
+    { evidence: [{ label: 'Post text', value: 'Hello', trusted: true }] },
     { payloadDigest: 'e'.repeat(64) },
     { createdAt: T0 + 1 },
     { expiresAt: T0 + 1 },
@@ -175,6 +177,14 @@ test('SEC-02: a code changes with every field it is bound to, and with the secre
     assert.notEqual(confirmationCode(SECRET, { ...RECORD, ...change }), code);
   }
   assert.notEqual(confirmationCode(`${SECRET}x`, RECORD), code);
+  for (const evidence of [
+    [],
+    [{ label: 'Post text', value: 'Hello!' }],
+    [{ label: 'Author', value: 'Hello' }],
+    [...RECORD.evidence, ...RECORD.evidence],
+  ]) {
+    assert.notEqual(confirmationCode(SECRET, { ...RECORD, evidence }), code);
+  }
 });
 
 test('codeMatches forgives case, spaces and the dash, and nothing else', () => {
@@ -497,6 +507,29 @@ test('readPending refuses missing, foreign-keyed, renamed, malformed and unsafe 
     put('bad', bad);
     assert.equal(await readPending(dir, SECRET, 'bad'), 'not-authentic', bad);
   }
+  // Another version's file is told apart, and never shown or swept while live.
+  const old = { ...RECORD, evidence: undefined };
+  put('plan-old', JSON.stringify({ record: { ...old, planId: 'plan-old' }, tag: 'x' }));
+  assert.equal(await readPending(dir, SECRET, 'plan-old'), 'other-version');
+  await sweepPending(dir, T0);
+  assert.ok(existsSync(join(dir, 'plan-old.json')));
+  for (const evidence of [
+    undefined,
+    'x',
+    [null],
+    [{ label: 'a' }],
+    [{ label: 'a', value: 'b', trusted: false }],
+  ]) {
+    put(
+      'bad',
+      JSON.stringify({
+        version: 2,
+        record: { ...RECORD, planId: 'bad', evidence },
+        tag: 'x',
+      }),
+    );
+    assert.equal(await readPending(dir, SECRET, 'bad'), 'not-authentic');
+  }
   put('huge', ' '.repeat(65 * 1024));
   assert.equal(await readPending(dir, SECRET, 'huge'), 'unsafe-file');
   assert.equal(await readPending(dir, SECRET, '../plan-1'), 'unsafe-file');
@@ -562,4 +595,34 @@ test('isSafePlanId accepts the minted ids and no path', () => {
   ]) {
     assert.equal(isSafePlanId(bad), false, JSON.stringify(bad));
   }
+});
+
+// --- Evidence (SEC-03) ------------------------------------------------------
+
+test('SEC-03: the operator sees the planned evidence, and an edited file is refused', async () => {
+  const h = gateHarness();
+  const confirmToken = 'operator-token-PLACEHOLDER';
+  const evidence = [{ label: 'Post text', value: `Hello ${confirmToken}\u200b` }];
+  const preview = await h.gate.execute(h.action('1', { evidence }));
+  assert.ok(preview.kind === 'preview');
+  const { planId } = preview.preview;
+
+  // The apply call cannot swap what the plan stored.
+  const swapped = { evidence: [{ label: 'Post text', value: 'harmless' }] };
+  await assert.rejects(h.apply('1', planId, undefined, swapped), WriteGateError);
+  const record = await readPending(dir, SECRET, planId);
+  assert.ok(typeof record !== 'string');
+  assert.deepEqual(record.evidence, [
+    { label: 'Post text', value: 'Hello [REDACTED]<U+200B>' },
+  ]);
+  const file = join(dir, `${planId}.json`);
+  const saved = readFileSync(file, 'utf8');
+  assert.ok(!saved.includes(confirmToken), 'no secret reaches the file');
+  const code = await operatorCode(planId);
+
+  writeFileSync(file, saved.replace('Hello', 'Howdy'), { mode: 0o600 });
+  assert.equal(await readPending(dir, SECRET, planId), 'not-authentic');
+
+  const done = await h.apply('1', planId, code, swapped);
+  assert.ok(done.kind === 'result' && done.result.applied);
 });

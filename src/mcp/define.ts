@@ -22,6 +22,7 @@ import type {
   ToolSpec,
   WriteTier,
 } from '../core/index.js';
+import { mirrorStructured } from './result.js';
 import { bindDeclaredTier, type WriteGate } from './write-mode.js';
 
 /**
@@ -39,8 +40,14 @@ export interface ToolDefinition<Schema extends z.ZodObject> {
   readonly description: string;
   /** Zod object schema; every field `.describe()`d by the author. */
   readonly inputSchema: Schema;
-  /** Present only for server-owned envelopes (whoami, usage) — CC-MCP-7. */
-  readonly outputSchema?: z.ZodTypeAny;
+  /**
+   * Shape of a SUCCESS result: {@link writeResultSchema}, {@link listResultSchema}
+   * or {@link readResultSchema}; a plain `z.object` only for a server-owned
+   * envelope that goes through `shapeEnvelope`. Declaring one is all a tool does:
+   * `defineTool` adds the matching `structuredContent`. Must be an object, or
+   * clients reject the whole `tools/list`.
+   */
+  readonly outputSchema?: z.ZodObject;
   /** The full MCP annotation quadruple — all four hints explicit (doc 06). */
   readonly annotations: ToolAnnotations;
   /**
@@ -67,6 +74,131 @@ export interface ToolDefinition<Schema extends z.ZodObject> {
   readonly handler: (input: z.infer<Schema>, ctx: ToolContext) => Promise<ToolResult>;
 }
 
+// ---------------------------------------------------------------------------
+// Output schemas (C03): the envelopes a tool can declare
+//
+// Each describes a result both whole and cut to FB_MAX_RESULT_CHARS (the
+// overflow policy at the top of `result.ts`), so only the fields a cut always
+// keeps are required. Objects are open: a new field is not a breaking change.
+// They carry no descriptions, because every declaration is paid for in the
+// `tools/list` budget once per tool.
+//
+// A schema given to `readResultSchema` / `listResultSchema` must accept what a
+// cut and the redactor do: no minimum array length, and no `format`, pattern or
+// enum on text that can exceed 128 characters or hold a secret. Fields inside a
+// list item are never removed, only shortened.
+// ---------------------------------------------------------------------------
+
+/** What the shaper may add to any result it cut. */
+const OVERFLOW_FIELDS = {
+  _truncation: z.string().optional(),
+  dropped: z.string().optional(),
+};
+
+/** A taint envelope (`taint()`, `taintedList()`) around `content`. */
+export function taintedSchema<Content extends z.ZodTypeAny>(content: Content) {
+  return z.looseObject({
+    __tainted: z.literal(true),
+    source: z.string(),
+    warning: z.string(),
+    content,
+  });
+}
+
+/** The result of a read tool. Every field becomes optional: a cut may drop it. */
+export function readResultSchema(shape: Readonly<Record<string, z.ZodTypeAny>>) {
+  const fields = Object.entries(shape).map(([key, type]) => [key, type.optional()]);
+  return z.looseObject({
+    ...(Object.fromEntries(fields) as Record<string, z.ZodOptional<z.ZodTypeAny>>),
+    ...OVERFLOW_FIELDS,
+  });
+}
+
+/**
+ * The result of a listing tool that spreads `listPaging()`: its rows (a plain
+ * array, or `taintedSchema(z.array(…))`) and any other field of its own, plus
+ * the paging fields. `truncated` is always there; a missing rows field means the
+ * budget was too small for any row (`dropped` says so), never an empty list.
+ */
+export function listResultSchema(shape: Readonly<Record<string, z.ZodTypeAny>>) {
+  return readResultSchema({
+    ...shape,
+    nextCursor: z.string(),
+    notes: z.array(z.string()),
+    note: z.string(),
+  }).extend({ truncated: z.boolean() });
+}
+
+/**
+ * The result of every tool that answers through `executeWrite`: a preview, an
+ * applied or not-applied write, or a divergence. Envelope only (v2 D6): `result`
+ * is untyped, so a change in Graph's answer never breaks the contract.
+ */
+export const writeResultSchema = z.looseObject({
+  status: z.enum(['preview', 'applied', 'not_applied', 'diverged']),
+  applied: z.boolean(),
+  tool: z.string(),
+  // Preview
+  planId: z.string().optional(),
+  tier: z.string().optional(),
+  pageId: z.string().optional(),
+  summary: z.string().optional(),
+  /**
+   * What the approver will be shown (SEC-03, `PlanPreview.evidence`): a list of
+   * facts, or one taint envelope around it. Left open here because spelling out
+   * both forms costs 640 bytes per write tool.
+   */
+  evidence: z.unknown().optional(),
+  warnings: z.array(z.string()).optional(),
+  notPerformedNotice: z.string().optional(),
+  expiresAt: z.string().optional(),
+  nextStep: z.string().optional(),
+  // Apply
+  outcome: z.enum(['applied', 'attempted', 'failed']).optional(),
+  journalStatus: z.enum(['ok', 'failed']).optional(),
+  diverged: z.array(z.looseObject({ field: z.string() })).optional(),
+  result: z.unknown().optional(),
+  ...OVERFLOW_FIELDS,
+});
+
+/**
+ * An error result's JSON text (`ErrorResult`). For clients and tests: it is never
+ * part of a tool's `outputSchema`, because an error carries no
+ * `structuredContent`. `error` is missing only from a result cut to almost
+ * nothing; `code` never is.
+ */
+export const errorResultSchema = z.looseObject({
+  code: z.string(),
+  error: z.string().optional(),
+  category: z.string().optional(),
+  retryable: z.boolean().optional(),
+  action: z.string().optional(),
+  nextTool: z.string().optional(),
+  retryAfterMs: z.number().optional(),
+  issues: z
+    .array(
+      z.looseObject({
+        path: z.string(),
+        problem: z.string(),
+        expected: z.string().optional(),
+        hint: z.string().optional(),
+      }),
+    )
+    .optional(),
+  didYouMean: z.array(z.string()).optional(),
+  graphCode: z.number().optional(),
+  subcode: z.number().optional(),
+  type: z.string().optional(),
+  httpStatus: z.number().optional(),
+  fbtraceId: z.string().optional(),
+  userTitle: z.string().optional(),
+  userMessage: z.string().optional(),
+  usage: z.record(z.string(), z.number()).optional(),
+  tool: z.string().optional(),
+  tier: z.string().optional(),
+  ...OVERFLOW_FIELDS,
+});
+
 /**
  * Build a {@link ToolSpec} from a {@link ToolDefinition}. The returned spec:
  *
@@ -74,6 +206,8 @@ export interface ToolDefinition<Schema extends z.ZodObject> {
  *  - wraps `handler` so the raw input is parsed against that strict schema
  *    BEFORE the author's handler runs — a validation failure rejects the call
  *    and the handler never sees malformed input;
+ *  - with an `outputSchema`, gives every success result its `structuredContent`
+ *    (`mirrorStructured` in `result.ts`); an error stays text-only;
  *  - carries the annotation quadruple verbatim;
  *  - omits `title`/`outputSchema`/`writeTier`/`logFields` when absent (clean
  *    heterogeneous specs), leaving `package` unset for the registry to stamp.
@@ -130,10 +264,11 @@ export function defineTool<Schema extends z.ZodObject>(
   const handler: ToolHandler = async (input, ctx) => {
     // `.strict()` parse rejects unknown keys before the author's handler runs.
     const parsed = (await strictSchema.parseAsync(input)) as z.infer<Schema>;
-    return def.handler(
+    const result = await def.handler(
       parsed,
       declaredTier === undefined ? ctx : withDeclaredTier(ctx, declaredTier),
     );
+    return def.outputSchema === undefined ? result : mirrorStructured(result);
   };
   if (declaredTier !== undefined) TIER_BOUND_HANDLERS.add(handler);
 
@@ -174,11 +309,14 @@ function isWriteGate(value: unknown): value is WriteGate {
 /**
  * The context a write handler runs with: the same capabilities, with the write
  * gate (attached by the bootstrap outside the `ToolContext` type) bound to the
- * declared tier. A context without a gate is passed through untouched, so the
+ * declared tier and to this server's redactor. A context without a gate is passed through untouched, so the
  * handler still fails with `MissingWriteGateError` when it reaches for one.
  */
 function withDeclaredTier(ctx: ToolContext, declared: WriteTier): ToolContext {
   const gate: unknown = (ctx as { readonly writeGate?: unknown }).writeGate;
   if (!isWriteGate(gate)) return ctx;
-  return { ...ctx, writeGate: bindDeclaredTier(gate, declared) } as ToolContext;
+  return {
+    ...ctx,
+    writeGate: bindDeclaredTier(gate, declared, ctx.redactor),
+  } as ToolContext;
 }

@@ -39,7 +39,7 @@ export type ToolContent = ToolTextContent;
 /** What a tool handler returns — a lean projection of MCP's CallToolResult. */
 export interface ToolResult {
   readonly content: readonly ToolContent[];
-  /** Only for server-owned envelopes (whoami, usage) — CC-MCP-7. */
+  /** Only from a tool that declares an `outputSchema`, which it must match (C03). */
   readonly structuredContent?: Record<string, unknown>;
   readonly isError?: boolean;
 }
@@ -93,7 +93,8 @@ export type ToolHandler = (input: unknown, ctx: ToolContext) => Promise<ToolResu
  * single `ToolSpec[]` without variance gymnastics; the generic, type-safe
  * authoring wrapper (`defineTool`, which infers handler args from the schema)
  * is owned by F11. `inputSchema` is `.strict()` and every field `.describe()`d
- * at registration; `outputSchema` is present only for server-owned envelopes.
+ * at registration; `outputSchema` describes a success result (builders in
+ * `mcp/define.ts`).
  */
 export interface ToolSpec {
   /** `facebook_<verb>_<noun>`. */

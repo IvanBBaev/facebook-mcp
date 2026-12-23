@@ -32,6 +32,7 @@ import type {
   Settings,
   WriteTier,
 } from '../core/index.js';
+import type { WriteEvidence } from '../core/types.js';
 import {
   codeMatches,
   confirmationCode,
@@ -42,6 +43,7 @@ import {
   writePending,
   type PendingConfirmation,
 } from './confirm-code.js';
+import { redactEvidence } from './evidence.js';
 import { DEFAULT_LAUNCH_COMMAND, subcommandHint } from './launch-command.js';
 
 /** Outcome of a client-side MCP elicitation prompt. */
@@ -93,6 +95,8 @@ export interface PlanBinding {
   readonly tier: WriteTier;
   readonly pageId?: string;
   readonly summary: string;
+  /** What the approver is shown beside the summary, as the gate normalized it. */
+  readonly evidence?: readonly WriteEvidence[];
   /** SHA-256 of the planned params; absent when they cannot be digested. */
   readonly payloadDigest?: string;
   readonly createdAt: number;
@@ -227,6 +231,7 @@ function createCodeRoute(dir: string): CodeRoute {
       tier: binding.tier,
       pageId: binding.pageId ?? null,
       summary: redactor.redactString(binding.summary),
+      evidence: redactEvidence(binding.evidence ?? [], redactor),
       payloadDigest: binding.payloadDigest,
       createdAt: binding.createdAt,
       expiresAt: binding.expiresAt,
