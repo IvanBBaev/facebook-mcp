@@ -1,0 +1,124 @@
+name: Verification report
+description: Tell us that a tool or an MCP client works, or does not, on a real setup
+title: '[verification] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Nothing in this project has been verified against a live Page yet, so your result matters either way. Results are collected in [docs/verification.md](https://github.com/IvanBBaev/facebook-mcp/blob/main/docs/verification.md).
+
+        **This issue is public.** Leave out tokens, the App Secret, `appsecret_proof` values, URLs that contain a token, and the names, messages and IDs of other people. You can leave out your Page's name and ID too.
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - It worked
+        - Some of it worked
+        - It did not work
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: What did you check?
+      options:
+        - label: The server starts in my MCP client and the tools are listed
+        - label: Setup (`setup-token`, `doctor`)
+        - label: Tools that read from Facebook
+        - label: Tools that change something on Facebook
+  - type: dropdown
+    id: packages
+    attributes:
+      label: Tool packages you used
+      description: Skip this if you only checked that the server starts.
+      multiple: true
+      options:
+        - core
+        - reader
+        - posts
+        - insights
+        - moderation
+        - messages
+        - ads
+        - page_admin
+  - type: textarea
+    id: tools
+    attributes:
+      label: Tools you ran and what happened
+      description: One line per tool. For a write, say how you checked the outcome, for example "saw the post on the Page".
+      placeholder: |
+        facebook_whoami - worked, valid: true
+        facebook_list_posts - worked, matched the Page
+        facebook_create_post (draft) - worked, saw the draft in Meta Business Suite
+    validations:
+      required: true
+  - type: input
+    id: server-version
+    attributes:
+      label: Server version
+      description: The `version` in the `server` part of `facebook_whoami`, or the output of `npx -y @ivanbaev/facebook-mcp --version`.
+      placeholder: 0.8.0
+    validations:
+      required: true
+  - type: input
+    id: graph-version
+    attributes:
+      label: Graph API version
+      description: The `apiVersion` in the `server` part of `facebook_whoami`. Write "not used" if you made no Facebook call.
+      placeholder: v26.0
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and its version
+      placeholder: Claude Code 2.x, Cursor, VS Code, ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and Node.js version
+      placeholder: macOS 15, Node 22.22
+    validations:
+      required: true
+  - type: input
+    id: date
+    attributes:
+      label: Date of the check
+      placeholder: YYYY-MM-DD
+    validations:
+      required: true
+  - type: dropdown
+    id: token-type
+    attributes:
+      label: Token type
+      description: The type `facebook_whoami` reports. Never paste the token itself.
+      options:
+        - User token
+        - System-User token
+        - Page token
+        - I do not know
+        - No token used
+  - type: textarea
+    id: details
+    attributes:
+      label: Errors and other details
+      description: Error messages, surprises, and any step in the documentation that was wrong or missing. Read the text before you submit it; the server hides secrets in its own output, but not everything you may paste.
+  - type: dropdown
+    id: credit
+    attributes:
+      label: May we show your GitHub name next to this result in the verification table?
+      options:
+        - 'Yes'
+        - 'No, list it as anonymous'
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: This report contains no tokens, secrets or other people's personal data.
+          required: true

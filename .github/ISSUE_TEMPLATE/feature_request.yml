@@ -1,0 +1,50 @@
+name: Feature request
+description: Propose a new capability or an improvement
+title: '[feature] '
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search the existing issues first, and check the README sections [Not in scope](https://github.com/IvanBBaev/facebook-mcp#not-in-scope) and [Roadmap](https://github.com/IvanBBaev/facebook-mcp#roadmap). The set of tools is kept small on purpose: each tool wraps one real capability and does not mirror every Graph API edge.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what makes it hard or impossible today? Describe the task, not just the API call.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed capability
+      description: What should the server do? For a new tool, suggest a name in the form `facebook_<verb>_<noun>` and say whether it reads or writes. If it spends money or cannot be undone, say so.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Publishing (posts, photos, video, Reels, stories, scheduling)
+        - Reading
+        - Insights
+        - Moderation (comments, blocking)
+        - Messaging
+        - Ads (off by default)
+        - Page profile (off by default)
+        - Setup, configuration, doctor, transport
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Workarounds you have tried or other designs you considered, and why they fall short.
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Links to the relevant Meta documentation, or anything else that helps. This issue is public, so leave out tokens and other people's personal data.

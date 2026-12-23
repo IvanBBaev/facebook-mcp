@@ -5,8 +5,8 @@ contact_links:
     about: >-
       Please report vulnerabilities privately via GitHub Security Advisories — do
       not open a public issue. See SECURITY.md for the full disclosure process.
-  - name: Questions & support
-    url: https://github.com/IvanBBaev/facebook-mcp/discussions
+  - name: Setup troubleshooting
+    url: https://github.com/IvanBBaev/facebook-mcp/blob/main/docs/runbooks/onboarding.md#it-didnt-work
     about: >-
-      For usage questions and ideas, use Discussions. See SUPPORT.md for where to
-      get help and what to include.
+      Common setup errors with their causes and fixes. Worth a look before you
+      open an issue.

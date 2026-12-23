@@ -1,8 +1,9 @@
 # Support
 
 `facebook-mcp` is a single-maintainer, best-effort open-source project. Support
-is provided through GitHub on a time-available basis — there is no SLA. Please
-use the right channel below so issues stay searchable and triage stays sane.
+is provided through GitHub on a time-available basis. The target is a first
+response **within 7 days**; that is an intention, not an SLA. Please use the right
+channel below so issues stay searchable and triage stays sane.
 
 ## Before you ask
 
@@ -11,9 +12,16 @@ use the right channel below so issues stay searchable and triage stays sane.
   [`docs/analysis/`](docs/analysis/README.md). Most "why does it work this way?"
   questions (auth/token strategy, architecture, tool catalog, corner cases, the
   v1.0 definition) are answered there.
+- **Setup problems** — the
+  [onboarding runbook](docs/runbooks/onboarding.md#it-didnt-work) has a table of
+  symptoms, causes and fixes.
+- **Facebook errors** — the [error catalog](docs/error-catalog.md) says what each
+  error means and what to do.
 - **Operator procedures** — the runbooks in
   [`docs/runbooks/`](docs/runbooks/README.md) cover credential rotation, halting
   writes, and clean uninstall.
+- **What has been tried for real** — [`docs/verification.md`](docs/verification.md)
+  says which parts have been checked against the live Graph API.
 - **Diagnostics** — run the doctor / `facebook_whoami` flow first
   (`npx -y @ivanbaev/facebook-mcp doctor`); it reports token type, validity,
   scopes, expiry, and which tools will and won't work. Its output (with secrets
@@ -21,18 +29,25 @@ use the right channel below so issues stay searchable and triage stays sane.
 
 ## Where to get help
 
-- **Bugs** → open a [bug report](https://github.com/IvanBBaev/facebook-mcp/issues/new/choose)
-  using the issue template. Include the server version, Node version, OS,
-  transport, and relevant **redacted** logs.
-- **Feature requests** → open a
-  [feature request](https://github.com/IvanBBaev/facebook-mcp/issues/new/choose)
-  using the template; describe the problem and which tool area it touches.
-- **Questions / ideas / show-and-tell** → use
-  [GitHub Discussions](https://github.com/IvanBBaev/facebook-mcp/discussions) if
-  enabled on the repository; otherwise a lightly-scoped issue is fine.
+Everything goes through the
+[issue forms](https://github.com/IvanBBaev/facebook-mcp/issues/new/choose), except
+security. Issues are public.
+
+- **Bugs** → [bug report](https://github.com/IvanBBaev/facebook-mcp/issues/new?template=bug_report.yml).
+  Include the server version, Node version, OS, transport, and relevant
+  **redacted** logs.
+- **Questions** → [question](https://github.com/IvanBBaev/facebook-mcp/issues/new?template=question.yml).
+  GitHub Discussions is not enabled on this repository, so issues are the place
+  to ask.
+- **Feature requests and ideas** →
+  [feature request](https://github.com/IvanBBaev/facebook-mcp/issues/new?template=feature_request.yml);
+  describe the problem and which tool area it touches.
+- **"It works" or "it does not work" with a client or a real Page** →
+  [verification report](https://github.com/IvanBBaev/facebook-mcp/issues/new?template=verification.yml).
 - **Security vulnerabilities** → do **not** file a public issue. Follow
-  [SECURITY.md](SECURITY.md) (private GitHub Security Advisory or maintainer
-  email).
+  [SECURITY.md](SECURITY.md).
+- **Behaviour of another participant** → see how to report it privately in the
+  [Code of Conduct](CODE_OF_CONDUCT.md#reporting).
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for the dev
 workflow and the single check gate.
@@ -49,18 +64,42 @@ that promise was fixed **before** launch rather than after enthusiasm ran out
   project stays published on npm.
 - `moderation`, `messages` and `ads` ship on the same terms as everything else
   today, but they are the packages a scope reduction would touch first.
-- At **90 days after the first public release** the project is measured against
-  a pre-committed adoption bar (≥100 weekly downloads / ≥25 stars / ≥3
-  non-author issues). The first public release is `0.7.0`, which reached npm on
-  **2026-08-27**, so that checkpoint falls on **2026-11-25**. If the bar is not
-  met, the declared outcome is a **downgrade to a personal tool**: the minimum
-  core keeps being maintained, the rest becomes as-is. That is a reduction in
-  support, not a deletion — nothing is unpublished and the MIT licence keeps
-  every fork viable.
+- The project is measured **once** against a pre-committed adoption bar. The first
+  date was 2026-11-25. On 2026-10-30 it was replaced, because the project was
+  listed in too few places for the result to mean much: the measurement now happens
+  **30 days after the project is submitted to further MCP directories**, which has
+  no date yet. The bar is at least 3 issues or pull requests from other people, a
+  median of 100 npm downloads a week over 4 weeks, and more than 50 directory
+  referrers or plugin installs. Issues and confirmed installs count for more than
+  downloads. The full text is
+  [decision V3-D1](docs/analysis/v3/03-owner-decisions.md#v3-d1-adoption-checkpoint-outcome).
+- If the bar is not met, the declared outcome is a **downgrade to a personal
+  tool**: the minimum core keeps being maintained, the rest becomes as-is unless
+  the maintainer uses it. That is a reduction in support, not a deletion —
+  nothing is unpublished and the MIT licence keeps every fork viable.
 
 This is written down so you can plan around it. If a package outside the minimum
 core is load-bearing for you, say so in an issue — usage that is visible is
 usage that counts at the checkpoint.
+
+## If the maintainer is unavailable
+
+There is one maintainer and no deputy, and nobody else can publish under this
+package name. Plan for that before you depend on the server:
+
+- **What you installed keeps working.** The server needs no service run by this
+  project, only Meta's API. It does target a fixed Graph API version, and Meta
+  retires versions over time.
+- **Pin the version** you tested (`npx -y @ivanbaev/facebook-mcp@<version>`), so
+  that a new release never reaches you unreviewed.
+- **You can stop all writes yourself** with the
+  [kill-switch](docs/runbooks/kill-switch.md), and remove the server and its
+  credentials with the [offboarding runbook](docs/runbooks/offboarding.md).
+- **You can fork it.** The MIT licence allows you to continue it and publish it
+  under another name.
+
+[SECURITY.md](SECURITY.md#maintainer-access-and-recovery) covers what this means
+for security fixes and how access to the accounts is recovered.
 
 ## Funding the maintenance
 

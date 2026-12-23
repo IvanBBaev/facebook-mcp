@@ -1,0 +1,93 @@
+name: Bug report
+description: Report something that behaves incorrectly
+title: '[bug] '
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search the existing issues first. **Do not report a security vulnerability here**; follow [SECURITY.md](https://github.com/IvanBBaev/facebook-mcp/blob/main/SECURITY.md).
+
+        **This issue is public.** Remove tokens, the App Secret, `appsecret_proof` values, URLs that contain a token, and the names, messages and IDs of other people from everything you paste.
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Name the tools involved (for example `facebook_create_post`). For a write, say whether the call was a preview or had `apply` set to true.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: server-version
+    attributes:
+      label: Server version
+      description: The output of `npx -y @ivanbaev/facebook-mcp --version`, or the `server` part of `facebook_whoami`.
+      placeholder: 0.8.0
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and its version
+      placeholder: Claude Desktop, Claude Code, Cursor, ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and Node.js version
+      placeholder: Ubuntu 24.04, Node 22.22
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport
+      options:
+        - stdio (the default)
+        - http
+    validations:
+      required: true
+  - type: input
+    id: packages
+    attributes:
+      label: Enabled packages
+      description: The value of `FB_TOOL_PACKAGES`, or "default".
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor report
+      description: The output of `npx -y @ivanbaev/facebook-mcp doctor`. It shows the token type, scopes and expiry, and is the most useful thing for finding the cause. It names your Page and app; remove those if you want to.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: The server logs to stderr. It hides known secrets in its own output, but read the text again before you paste it.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the existing issues and this is not a duplicate.
+          required: true
+        - label: This is not a security vulnerability.
+          required: true
+        - label: I removed all tokens, secrets and other people's personal data.
+          required: true

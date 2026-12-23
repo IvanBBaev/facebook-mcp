@@ -9,7 +9,46 @@ largely one commit per task, apart from the squashed `0.7.0` release commit.
 
 ## [0.8.0] - 2026-10-28
 
+**In short.** 0.8.0 almost doubles the number of tools, changes the shape of
+insights results, and moves to version 26.0 of Meta's APIs. Like 0.7.0, it was
+released without having been verified against the live Graph API. The complete
+list of changes is below, collapsed under each heading.
+
+**Breaking**
+
+- **Insights results changed shape** (`contractVersion: 2`). The metric summaries
+  of `facebook_page_insights`, `facebook_post_insights` and
+  `facebook_reel_insights` no longer have a `total`. Read `value` together with
+  `aggregation`; there is no `value` where adding the numbers up would be wrong.
+  `until` is now exclusive, so a window is one day shorter than before. The
+  first entry under Changed has the full migration notes.
+
+**Check when you upgrade**
+
+- The server now calls Graph API v26.0 instead of v23.0. `FB_API_VERSION=v23.0`
+  keeps the old version. Ads calls have their own setting, `FB_ADS_API_VERSION`,
+  also v26.0.
+- The server no longer starts with an `FB_CONFIRM_TOKEN` shorter than 16
+  characters or with a relative `FB_MEDIA_DIR`.
+- Reads of comments and conversations return `notes` (a list). The joined `note`
+  string is deprecated.
+
+**Highlights**
+
+- 32 new tools: 69 in 8 packages, up from 37 in 7. They include Stories, albums,
+  comment triage, a one-call Page report, saved replies, Messenger attachments,
+  boosting a post, and Page profile edits (new opt-in package `page_admin`).
+- Insights can be exported to a file, and `doctor` ends with a verdict that
+  `--strict` turns into an exit code.
+- Many writes that Facebook refused or never confirmed used to be reported as
+  done. They are now reported as failed or unconfirmed.
+- Security: updated MCP SDK and zod after published advisories, and closed several
+  gaps in secret redaction, the write preview and local file uploads.
+
 ### Changed
+
+<details>
+<summary>4 entries</summary>
 
 - **BREAKING: insights summaries follow a semantics-aware contract (v2).**
   `facebook_page_insights`, `facebook_post_insights` and
@@ -73,7 +112,12 @@ largely one commit per task, apart from the squashed `0.7.0` release commit.
   the stdio JSON-RPC channel and a `DOTENV_PATH` cannot load a different file
   than the one the server names. No behaviour change otherwise.
 
+</details>
+
 ### Added
+
+<details>
+<summary>55 entries</summary>
 
 - **Boost a Page post as a paused create-chain (v2 ads §1).**
   `facebook_boost_post` (tier `irreversible`, plan-first) creates a campaign,
@@ -694,14 +738,24 @@ cover)`. The exit code stays 0 on purpose — an idle Page is a property of the
   real Page. It exits non-zero when the live run would refuse. Every smoke now
   declares its `effects`, checked against `writes` at registration.
 
+</details>
+
 ### Deprecated
+
+<details>
+<summary>1 entry</summary>
 
 - **The joined `note` string on reads.** `facebook_list_comments`,
   `facebook_list_conversations` and `facebook_get_conversation` still emit
   `note` (the advisories joined by a space) next to the new `notes[]`; it is
   removed in 2.0. Read `notes` instead.
 
+</details>
+
 ### Fixed
+
+<details>
+<summary>367 entries</summary>
 
 - **Insights summed follower counts.** `page_follows` is a stock (the follower
   count at the end of each bucket), but with `period=day` its points were
@@ -2836,7 +2890,12 @@ setup-token` has nothing to open. The required scopes are named inline now,
 
 - The built-in wait between retries and status polls no longer leaves an abort listener on the request signal after each wait; long video and Reel status polls used to accumulate them.
 
+</details>
+
 ### Security
+
+<details>
+<summary>31 entries</summary>
 
 - **zod moves from `^3.25.76` to `^4.6.7`.** zod below 4.6.6 can exhaust memory
   while validating oversized constrained collections (GHSA-mrhx-c7xc-m3w5, high),
@@ -3057,6 +3116,8 @@ setup-token` has nothing to open. The required scopes are named inline now,
   swapped for a symlink between validation and the read was followed. The opened
   handle is now re-checked against the validated path (realpath and `dev`/`ino`)
   before any byte is read, and the upload is refused otherwise.
+
+</details>
 
 ## [0.7.0] - 2026-08-25
 
