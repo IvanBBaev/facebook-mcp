@@ -623,13 +623,14 @@ async function loadErrorCatalog() {
   const errors = await load('core', 'errors.js');
   const matrix = await load('core', 'error-matrix.js');
   const http = await load('core', 'http.js');
+  const result = await load('mcp', 'result.js');
   if (errors.matchErrorRow(CATALOG_SENTINEL_CODE) !== undefined) {
     throw new GenError(
       `the error matrix now matches code ${CATALOG_SENTINEL_CODE}; pick another ` +
         'CATALOG_SENTINEL_CODE in scripts/gen-metadata.mjs.',
     );
   }
-  return { errors, matrix, http };
+  return { errors, matrix, http, codes: result.ERROR_CODES };
 }
 
 const yesNo = (flag) => (flag ? 'yes' : 'no');
@@ -658,7 +659,15 @@ function actionRow(situation, action) {
   ];
 }
 
-function renderErrorCatalog({ errors, matrix, http }) {
+function renderErrorCatalog({ errors, matrix, http, codes }) {
+  const codeRows = Object.entries(codes).map(([code, info]) => [
+    mono(code),
+    info.category === undefined ? '—' : mono(info.category),
+    info.retryable === undefined ? '—' : yesNo(info.retryable),
+    cell(info.meaning),
+    info.action === undefined ? '—' : cell(info.action),
+  ]);
+
   const throttleRetries = http.retryVerdict('throttle', true) === 'retry';
 
   const matrixRows = matrix.ERROR_MATRIX.map((row) => [
@@ -754,24 +763,33 @@ function renderErrorCatalog({ errors, matrix, http }) {
   return [
     '# Error catalog',
     '',
-    '<!-- GENERATED FILE — do not edit by hand. Source: src/core/error-matrix.ts and',
-    'src/core/errors.ts; regenerate with `npm run metadata`. CI fails if it drifts. -->',
+    '<!-- GENERATED FILE — do not edit by hand. Source: src/core/error-matrix.ts,',
+    'src/core/errors.ts and ERROR_CODES in src/mcp/result.ts; regenerate with',
+    '`npm run metadata`. CI fails if it drifts. -->',
     '',
-    'What `facebook-mcp` reports when a Graph call fails, whether it retries, and',
-    'what to do about it. Every row below is rendered from the classifier the',
-    'server ships, so the text is exactly what a failing tool call returns.',
+    'What `facebook-mcp` reports when a tool call fails, whether it retries, and',
+    'what to do about it. Every row below is rendered from the tables the server',
+    'ships, so the text is exactly what a failing tool call returns.',
     '',
     '## Reading a failed tool call',
     '',
-    'A tool call that fails on a Graph error returns an error result with these',
-    'fields:',
+    'A failed tool call returns `isError: true` and one JSON object. `error` and',
+    '`code` are always present; any other field is left out when it does not apply.',
     '',
     table(
       ['Field', 'Meaning'],
       ['left', 'left'],
       [
         ['`error`', 'The error message (redacted, prefixed with the HTTP status).'],
-        ['`code` / `subcode`', "Graph's error code and `error_subcode`."],
+        [
+          '`code`',
+          'What kind of failure this is: always one of the strings under **Error codes**.',
+        ],
+        [
+          '`graphCode` / `subcode`',
+          "Graph's numeric error code and `error_subcode`. `graphCode` is absent when Graph sent no code.",
+        ],
+        ['`type`', "Graph's error type, for example `OAuthException`."],
         ['`httpStatus`', 'The HTTP status of the refusing response.'],
         ['`fbtraceId`', "Graph's trace id — what Meta support asks for."],
         [
@@ -789,7 +807,30 @@ function renderErrorCatalog({ errors, matrix, http }) {
           'A surfaced cool-down estimate. Never a promise: wait at least this long before repeating.',
         ],
         ['`action`', 'The operator guidance (the **What to do** column below).'],
+        [
+          '`issues`',
+          'For a refused argument: a list of `{path, problem, expected?, hint?}`, one per problem.',
+        ],
+        ['`didYouMean`', 'Likely names for an unknown argument or tool, best first.'],
+        ['`usage`', 'The usage percentages Meta reported on the refusing response.'],
+        ['`tool` / `tier`', 'The write a plan or confirmation refusal concerns.'],
       ],
+    ),
+    '',
+    'Two places still use the older form, where `code` is the Graph number:',
+    '`graphError` in the `facebook_whoami` result, and the Story and Reel failures',
+    'of the `posts` package. The other failures that package reports itself carry a',
+    '`reason` string and no `code`.',
+    '',
+    '## Error codes',
+    '',
+    'The values of `code`. A dash means the failure itself decides: a Graph error',
+    'takes its category and guidance from the tables further down.',
+    '',
+    table(
+      ['Code', 'Category', 'Retryable', 'Meaning', 'What to do'],
+      ['left', 'center', 'center', 'left', 'left'],
+      codeRows,
     ),
     '',
     'For an `auth` or `permission` failure, run the doctor (`<launch> doctor`)',

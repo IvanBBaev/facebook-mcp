@@ -81,6 +81,20 @@ const MATRIX_SNAPSHOT: Record<string, ErrorAction> = {
       'The account behind this token is unconfirmed (code 190/464) — the user has not yet confirmed their Facebook account, and Meta refuses every token issued for it until they do. Do not mint a new token yet; it will be refused the same way. Log in to facebook.com as that user, complete the account confirmation, then re-authorize and run facebook_whoami to confirm the token is live.',
     nextTool: 'facebook_whoami',
   },
+  'auth-190-458': {
+    category: 'auth',
+    retryable: false,
+    operatorText:
+      'The app is no longer installed for this user (code 190/458) — the Page admin removed the app, so every token it issued is dead. Re-run onboarding: that user has to authorize the app again and grant it the Page. Update FB_ACCESS_TOKEN (or the Page token), then run facebook_whoami to confirm.',
+    nextTool: 'facebook_whoami',
+  },
+  'auth-190-452': {
+    category: 'auth',
+    retryable: false,
+    operatorText:
+      'The session behind this access token is no longer valid (code 190/452). Re-authorize, update FB_ACCESS_TOKEN (or the Page token), then run facebook_whoami to confirm.',
+    nextTool: 'facebook_whoami',
+  },
   'auth-190': {
     category: 'auth',
     retryable: false,

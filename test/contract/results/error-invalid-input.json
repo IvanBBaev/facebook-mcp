@@ -4,7 +4,18 @@
     "content": [
       {
         "json": {
-          "error": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"post_id\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  }\n]"
+          "action": "Correct the arguments listed in `issues` and call the tool again.",
+          "category": "validation",
+          "code": "invalid_arguments",
+          "error": "invalid arguments for facebook_get_post: post_id: Invalid input: expected string, received number",
+          "issues": [
+            {
+              "expected": "string",
+              "path": "post_id",
+              "problem": "Invalid input: expected string, received number"
+            }
+          ],
+          "retryable": false
         },
         "type": "text"
       }

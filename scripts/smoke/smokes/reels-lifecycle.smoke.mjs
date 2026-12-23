@@ -104,10 +104,14 @@ function postPart(id) {
   return cut === -1 ? String(id) : String(id).slice(cut + 1);
 }
 
-/** `<code>` or `<code>/<subcode>` from a tool error, for the verdict line. */
+/**
+ * `<code>` or `<code>/<subcode>` from a tool error, for the verdict line. Graph's
+ * number is `graphCode`; a Reel failure the `posts` package shapes itself still
+ * carries it as `code`.
+ */
 function errorCodeOf(err) {
   const payload = err?.payload;
-  const code = payload?.code ?? err?.code ?? err?.name ?? 'unknown';
+  const code = payload?.graphCode ?? payload?.code ?? err?.code ?? err?.name ?? 'unknown';
   const subcode = payload?.subcode;
   return subcode === undefined ? String(code) : `${String(code)}/${String(subcode)}`;
 }

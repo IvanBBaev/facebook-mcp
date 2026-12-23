@@ -281,12 +281,117 @@ test('the truncation note does not send the caller to the next page for what was
   const text =
     shapeResult(payload, { maxResultChars: 2_000, redactor }).content[0]?.text ?? '';
   const parsed = parseObj(text);
-  assert.equal(parsed.nextCursor, 'CURSOR');
+  assert.equal('nextCursor' in parsed, false, 'the cursor would skip the trimmed tail');
   const note = String(parsed._truncation);
   assert.match(note, /list item/);
   assert.doesNotMatch(note, /paginate to see the rest/i);
   assert.match(note, /not on the next page/);
   assert.match(note, /smaller limit/);
+});
+
+/** A listing of `n` rows that does not fit a 2 000-char budget, with a cursor. */
+const LISTING_BUDGET = 2_000;
+const listingRows = (n: number): { id: string; text: string }[] =>
+  Array.from({ length: n }, (_v, i) => ({ id: String(i), text: 'x'.repeat(20) }));
+
+function shapeListing(
+  payload: unknown,
+  budget = LISTING_BUDGET,
+): Record<string, unknown> {
+  const text =
+    shapeResult(payload, { maxResultChars: budget, redactor: createFakeRedactor() })
+      .content[0]?.text ?? '';
+  assert.ok(text.length <= budget, `within budget (${String(text.length)})`);
+  return parseObj(text);
+}
+
+test('a listing that lost items gives up its cursor and says how to continue (AUX-02)', () => {
+  const rows = listingRows(100);
+  const out = shapeListing({
+    items: rows,
+    nextCursor: 'CURSOR',
+    truncated: false,
+    notes: ['earlier note'],
+  });
+  const kept = (out.items as unknown[]).length;
+  assert.ok(kept > 0 && kept < 100);
+  assert.deepEqual(out.items, rows.slice(0, kept), 'only the end of the list is dropped');
+  assert.equal('nextCursor' in out, false);
+  assert.equal(out.truncated, true);
+  const notes = out.notes as string[];
+  assert.equal(notes[0], 'earlier note', 'existing notes stay, in order');
+  assert.match(notes[1] ?? '', new RegExp(`Kept ${String(kept)} of 100 items`));
+  assert.match(notes[1] ?? '', new RegExp(`same \`after\` and limit:${String(kept)}\\.`));
+
+  // Following the note works: that many rows fit, and the page keeps its cursor.
+  const again = shapeListing({
+    items: rows.slice(0, kept),
+    nextCursor: 'NEXT',
+    truncated: false,
+    notes: ['earlier note'],
+  });
+  assert.equal(again.nextCursor, 'NEXT');
+  assert.equal((again.items as unknown[]).length, kept);
+});
+
+test('the cursor rule covers a list wrapped in one taint envelope', () => {
+  const out = shapeListing({
+    comments: taint('comment', listingRows(100)),
+    nextCursor: 'CURSOR',
+    truncated: false,
+  });
+  const envelope = out.comments as { content: unknown[]; warning: string };
+  assert.ok(envelope.content.length < 100);
+  assert.match(envelope.warning, /UNTRUSTED/);
+  assert.equal('nextCursor' in out, false);
+  assert.match(
+    String((out.notes as string[])[0]),
+    new RegExp(`Kept ${String(envelope.content.length)} of 100 items`),
+  );
+});
+
+test('a listing cut to nothing never keeps a cursor past the rows it lost', () => {
+  // One row of many short fields: no prefix of the list fits, not even one row.
+  const wide = Object.fromEntries(
+    Array.from({ length: 200 }, (_v, i) => [`k${String(i)}`, 'v'.repeat(20)]),
+  );
+  const emptied = shapeListing({ items: [wide, wide], nextCursor: 'CURSOR' });
+  assert.deepEqual(emptied.items, []);
+  assert.equal('nextCursor' in emptied, false);
+  assert.match(String((emptied.notes as string[])[0]), /Kept 0 of 2 items.*limit:1\./);
+
+  // The final guard salvages short scalars; the cursor must not be one of them.
+  const hard = shapeListing({ items: [1], ...wide, nextCursor: 'C', truncated: false });
+  assert.ok('dropped' in hard, 'the final guard fired');
+  assert.equal('nextCursor' in hard, false);
+  assert.equal(hard.truncated, true);
+});
+
+test('a list lost beside the intact rows asks for fewer rows, not the same page again', () => {
+  const out = shapeListing({
+    items: listingRows(30).map((row) => ({ ...row, tags: 'short' })),
+    nextCursor: 'CURSOR',
+    extras: Array.from({ length: 40 }, () => 'y'.repeat(30)),
+  });
+  const note = String((out.notes as string[])[0]);
+  const limit = Number(/limit:(\d+)/.exec(note)?.[1]);
+  assert.ok(limit >= 1 && limit < 30, note);
+  assert.equal('nextCursor' in out, false);
+});
+
+test('a listing that lost only a long text keeps its cursor whole', () => {
+  // Every row is still there, so the cursor skips nothing. A cursor longer than
+  // the large-string threshold must not turn into a `[dropped N chars]` marker.
+  const cursor = 'c'.repeat(300);
+  const out = shapeListing({
+    items: [{ id: '1', text: 'm'.repeat(5_000) }],
+    nextCursor: cursor,
+    truncated: false,
+  });
+  assert.equal(out.nextCursor, cursor);
+  assert.equal(out.truncated, false);
+  assert.equal((out.items as unknown[]).length, 1);
+  assert.equal('notes' in out, false);
 });
 
 test('a truncated ERROR result is not told to narrow the query or re-page', () => {

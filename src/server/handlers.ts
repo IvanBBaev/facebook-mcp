@@ -27,12 +27,20 @@ import {
   createRegistry,
   createTaintLatch,
   createWriteGate,
+  errorResult,
   shapeResult,
   type ConnectableServer,
+  type ErrorResult,
   type WriteGate,
 } from '../mcp/index.js';
 import { elicitVia } from './elicitation.js';
-import { buildErrorRecord, invalidatesPageToken, trackResolvedPages } from './errors.js';
+import {
+  buildErrorRecord,
+  invalidatesPageToken,
+  malformedCallRecord,
+  trackResolvedPages,
+  unknownToolRecord,
+} from './errors.js';
 import { progressReporterFor } from './progress.js';
 import { TolerantCallToolRequestSchema, toCallToolResult, toMcpTool } from './schema.js';
 
@@ -137,15 +145,23 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
   // A name the registry dropped by configuration is not a typo: "unknown tool"
   // sends the model hunting for a spelling, while the fix is an operator's
   // package setting. Name the package and the variable that removed it.
-  const unadvertisedToolMessage = (name: string): string => {
+  const unadvertisedToolRecord = (name: string): ErrorResult => {
     const owner = deps.packages.find((pkg) =>
       pkg.tools.some((tool) => tool.name === name),
     );
-    if (owner === undefined) return `unknown tool: ${name}`;
+    if (owner === undefined) {
+      return unknownToolRecord(
+        name,
+        registry.tools.map((tool) => tool.name),
+      );
+    }
     const reason = registry.packageNames.some((loaded) => loaded === owner.name)
       ? `FB_PACKAGES_READONLY drops the write tools of package '${owner.name}'`
       : `package '${owner.name}' is not loaded (FB_TOOL_PACKAGES does not select it, or FB_PACKAGES_DENY removes it)`;
-    return `tool ${name} is disabled in this deployment: ${reason}. Retrying will not help; an operator must change that setting and restart the server.`;
+    return errorResult(
+      'tool_disabled',
+      `tool ${name} is disabled in this deployment: ${reason}. Retrying will not help; an operator must change that setting and restart the server.`,
+    );
   };
 
   // tools/list — advertise every resolved spec (schemas converted lazily here).
@@ -161,10 +177,11 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
       // A tool the registry never advertised — return a well-formed, redacted
       // error result rather than throwing a raw protocol error.
       return toCallToolResult(
-        shapeResult(
-          { error: unadvertisedToolMessage(request.params.name) },
-          { maxResultChars: settings.maxResultChars, redactor, isError: true },
-        ),
+        shapeResult(unadvertisedToolRecord(request.params.name), {
+          maxResultChars: settings.maxResultChars,
+          redactor,
+          isError: true,
+        }),
       );
     }
     const invalid = request.params.invalidArguments;
@@ -173,15 +190,11 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
       // the model reads a result, and a protocol error tells it nothing it can
       // correct. Nothing ran, so there is nothing to retry but the call itself.
       return toCallToolResult(
-        shapeResult(
-          {
-            error:
-              `invalid call to ${spec.name}: \`arguments\` must be an object of named ` +
-              `parameters (or omitted), got ${invalid}. Nothing was run; resend the ` +
-              'call with an object.',
-          },
-          { maxResultChars: settings.maxResultChars, redactor, isError: true },
-        ),
+        shapeResult(malformedCallRecord(spec.name, invalid), {
+          maxResultChars: settings.maxResultChars,
+          redactor,
+          isError: true,
+        }),
       );
     }
 
@@ -228,7 +241,7 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
       if (invalidatesPageToken(err)) {
         for (const pageId of tracked.resolved) deps.pages.invalidate(pageId);
       }
-      const failure = shapeResult(buildErrorRecord(err), {
+      const failure = shapeResult(buildErrorRecord(err, spec), {
         maxResultChars: settings.maxResultChars,
         redactor,
         isError: true,

@@ -30,6 +30,8 @@ const EXPECTED_IDS = [
   'permission-190-492',
   'auth-190-459',
   'auth-190-464',
+  'auth-190-458',
+  'auth-190-452',
   'auth-190',
   'auth-102',
   'auth-460',

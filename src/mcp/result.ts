@@ -28,7 +28,9 @@
 //      whole budget (it could never be shown), then trims arrays (largest first, via a prefix
 //      binary search) and drops oversized string leaves — never a mid-string or
 //      mid-structure cut — and appends an honest truncation note. The output is
-//      always valid JSON.
+//      always valid JSON. Lists lose items from the END only, and a result that
+//      lost any gives up its top-level `nextCursor` (AUX-02): the cursor resumes
+//      after the page Graph returned, past the items dropped here.
 //
 //   4. RENDER. Ordinary tool results are text-only (CC-MCP-7): a single compact
 //      JSON {@link ToolTextContent}. `structuredContent` is emitted ONLY for
@@ -36,8 +38,16 @@
 //      structured field is left un-truncated so it stays valid against the
 //      tool's `outputSchema`.
 
-import type { Redactor, ToolResult, ToolTextContent } from '../core/index.js';
+import type {
+  ErrorCategory,
+  Redactor,
+  SavedRepliesErrorCode,
+  ToolResult,
+  ToolTextContent,
+  WriteTier,
+} from '../core/index.js';
 import { isTainted, TAINT_WARNING_SHORT } from './taint.js';
+import type { WriteGateErrorCode } from './write-mode.js';
 
 /** Marker substituted for a stripped access token (distinct from the redactor's placeholder). */
 const STRIPPED_TOKEN = '[STRIPPED_TOKEN]';
@@ -87,6 +97,16 @@ const ACCESS_TOKEN_IN_STRING = /access_token=[^&#\s"']*/gi;
  */
 const NOTE_RESERVE = 256;
 
+/** Top-level cursor of a listing result (the C02 list contract). */
+const CURSOR_KEY = 'nextCursor';
+
+/**
+ * Extra chars held back when the result carries a cursor: withdrawing it adds
+ * `truncated` and a `notes` entry (see {@link withdrawCursor}) after the body
+ * has been fitted.
+ */
+const PAGING_RESERVE = 256;
+
 /** String leaves longer than this are candidates for dropping during truncation. */
 const BIG_STRING_THRESHOLD = 128;
 
@@ -101,6 +121,227 @@ export interface ShapeOptions {
   readonly redactor: Redactor;
   /** Marks the produced result as an error result (`ToolResult.isError`). */
   readonly isError?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// The error envelope (C01)
+// ---------------------------------------------------------------------------
+
+/**
+ * Every value `ErrorResult.code` can take. Always a string: Graph's own numeric
+ * code is `graphCode`. New codes are additive; a published one never changes
+ * meaning.
+ */
+export type ErrorCode =
+  | 'invalid_arguments'
+  | 'unknown_argument'
+  | 'unknown_tool'
+  | 'tool_disabled'
+  | 'graph_error'
+  | 'ambiguous_write'
+  | 'request_failed'
+  | 'tool_error'
+  | WriteGateErrorCode
+  | SavedRepliesErrorCode;
+
+/** What a code means, and the defaults the server ships with it. */
+export interface ErrorCodeInfo {
+  /** One sentence for docs/error-catalog.md, which is generated from this table. */
+  readonly meaning: string;
+  /** Absent when the failure decides it (a Graph error carries its own). */
+  readonly category?: ErrorCategory;
+  readonly retryable?: boolean;
+  /** The next step, when one sentence is right for every case of the code. */
+  readonly action?: string;
+}
+
+/** The error-code catalogue: the single source of docs/error-catalog.md's table. */
+export const ERROR_CODES: Readonly<Record<ErrorCode, ErrorCodeInfo>> = {
+  invalid_arguments: {
+    meaning: 'An argument is missing or has the wrong shape. Nothing was run.',
+    category: 'validation',
+    retryable: false,
+    action: 'Correct the arguments listed in `issues` and call the tool again.',
+  },
+  unknown_argument: {
+    meaning: 'The call names an argument this tool does not have. Nothing was run.',
+    category: 'validation',
+    retryable: false,
+    action:
+      'Rename or remove the unknown argument (`didYouMean` lists likely names), correct any ' +
+      'other entry in `issues`, and call the tool again.',
+  },
+  unknown_tool: {
+    meaning: 'No tool of that name is available. Nothing was run.',
+    category: 'validation',
+    retryable: false,
+    action: 'Call one of the tools in `didYouMean`, or pick a name from tools/list.',
+  },
+  tool_disabled: {
+    meaning: 'The tool exists but the operator configuration leaves it out.',
+    category: 'unsupported',
+    retryable: false,
+    action: 'Tell the operator which setting `error` names; no other call can enable it.',
+  },
+  graph_error: {
+    meaning: 'Facebook answered with a Graph error; `graphCode` holds its number.',
+  },
+  ambiguous_write: {
+    meaning:
+      'The write may have landed: the request was sent and its outcome is unknown.',
+    category: 'ambiguous',
+    retryable: false,
+  },
+  request_failed: {
+    meaning:
+      'The request failed without a Graph error code: a network fault, an unusable answer, ' +
+      'or a refusal by this server.',
+  },
+  tool_error: {
+    meaning: 'The tool failed for the reason in `error`; nothing more is known.',
+  },
+  plan_not_found: {
+    meaning: 'The `plan_id` is unknown, already used, or being applied by another call.',
+    category: 'validation',
+    retryable: false,
+    action:
+      'Check whether the plan was already applied; if it was not, preview again without ' +
+      '`apply` and use the new `plan_id`.',
+  },
+  plan_expired: {
+    meaning: 'The plan is older than its lifetime. Nothing was written.',
+    category: 'validation',
+    retryable: false,
+    action: 'Preview again without `apply`, then apply with the new `plan_id`.',
+  },
+  plan_mismatch: {
+    meaning: 'The apply call differs from the plan it names. Nothing was written.',
+    category: 'validation',
+    retryable: false,
+    action:
+      'Repeat the previewed arguments exactly, or preview the new ones without `apply` first.',
+  },
+  confirmation_denied: {
+    meaning: 'The out-of-band confirmation was refused or failed. Nothing was written.',
+    category: 'permission',
+    retryable: false,
+    action: 'Do not repeat the write unless the operator asks for it.',
+  },
+  confirmation_unavailable: {
+    meaning: 'The write needs confirmation and the server has no way to ask for it.',
+    category: 'unsupported',
+    retryable: false,
+    action: 'Tell the operator: the server installation is at fault, not the call.',
+  },
+  tier_mismatch: {
+    meaning: 'The tool asked for a write tier it does not declare. Nothing was written.',
+    category: 'unsupported',
+    retryable: false,
+    action: 'Report it as a server bug; no argument changes it.',
+  },
+  secret_in_payload: {
+    meaning: 'An argument carries a credential. Nothing was planned or sent.',
+    category: 'validation',
+    retryable: false,
+    action: 'Remove the credential from the field `error` names.',
+  },
+  config_error: {
+    meaning: 'The local saved-replies store is not usable as configured.',
+    category: 'validation',
+    retryable: false,
+    action: 'Tell the operator what `error` says; the arguments are not at fault.',
+  },
+  conflict: {
+    meaning: 'A saved reply conflicts with one that already exists.',
+    category: 'validation',
+    retryable: false,
+  },
+  not_found: {
+    meaning: 'There is no saved reply with that id.',
+    category: 'not_found',
+    retryable: false,
+  },
+  limit: {
+    meaning: 'A saved-replies size or count limit was reached.',
+    category: 'validation',
+    retryable: false,
+  },
+};
+
+/** One problem with one argument of a refused call. */
+export interface ArgumentIssue {
+  /** Dotted path of the argument, e.g. `targeting.geo.0`; empty for the whole call. */
+  readonly path: string;
+  /** What is wrong with it. Never quotes the value that was sent. */
+  readonly problem: string;
+  /** The type or the allowed values, when known. */
+  readonly expected?: string;
+  /** A likely fix, when there is one. */
+  readonly hint?: string;
+}
+
+/**
+ * The one shape of an error result (`isError: true`), as JSON text. `error` and
+ * `code` are always present; every other field is absent, never `null`, when it
+ * does not apply. Decide from `code`, `retryable` and `nextTool`; `error` and
+ * `action` are prose.
+ *
+ * A type alias rather than an interface, so a value passes as the plain record
+ * {@link shapeResult} and the tool helpers take. A package may add its own fields
+ * beside these (`applied`, `cleanup`, …).
+ */
+export type ErrorResult = {
+  /** What happened, in one message (redacted by the shaper). */
+  readonly error: string;
+  readonly code: ErrorCode;
+  readonly category?: ErrorCategory;
+  /** Whether the identical call can succeed later. */
+  readonly retryable?: boolean;
+  /** What to do next. */
+  readonly action?: string;
+  /** The tool to run next, when one helps. */
+  readonly nextTool?: string;
+  /** Surfaced cool-down estimate. */
+  readonly retryAfterMs?: number;
+
+  /** Argument problems (`invalid_arguments`, `unknown_argument`). */
+  readonly issues?: readonly ArgumentIssue[];
+  /** Likely names, best first (`unknown_argument`, `unknown_tool`). */
+  readonly didYouMean?: readonly string[];
+
+  /** Graph's numeric error code. Absent when Graph sent none. */
+  readonly graphCode?: number;
+  readonly subcode?: number;
+  /** Graph's error type, e.g. `OAuthException`. */
+  readonly type?: string;
+  readonly httpStatus?: number;
+  readonly fbtraceId?: string;
+  /** Meta's own headline and reason, length-bounded. */
+  readonly userTitle?: string;
+  readonly userMessage?: string;
+  /** Usage percentages of the refusing response. */
+  readonly usage?: Readonly<Record<string, number>>;
+
+  /** The write tool and tier a gate refusal concerns. */
+  readonly tool?: string;
+  readonly tier?: WriteTier;
+};
+
+/** An {@link ErrorResult} with the catalogue defaults of its code filled in. */
+export function errorResult(
+  code: ErrorCode,
+  error: string,
+  details: Partial<Omit<ErrorResult, 'code' | 'error'>> = {},
+): ErrorResult {
+  const { category, retryable, action } = ERROR_CODES[code];
+  return {
+    error,
+    code,
+    ...(category !== undefined ? { category } : {}),
+    ...(retryable !== undefined ? { retryable } : {}),
+    ...(action !== undefined ? { action } : {}),
+    ...details,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -345,10 +586,72 @@ function renderWithBudget(value: unknown, budget: number, isError: boolean): str
   const full = compact(value);
   if (full.length <= budget) return full;
 
-  const effectiveBudget = Math.max(0, budget - NOTE_RESERVE);
+  const rows = !isError && hasCursor(value) ? pageRows(value) : undefined;
+  const reserve = rows === undefined ? NOTE_RESERVE : NOTE_RESERVE + PAGING_RESERVE;
+  const effectiveBudget = Math.max(0, budget - reserve);
+  // Read before the reduction, which trims the rows array in place.
+  const total = rows?.length ?? 0;
   const { root, items, fields, shortened, hard } = reduceToBudget(value, effectiveBudget);
   const note = buildNote(budget, { items, fields, shortened, hard }, isError);
-  return compact(withNote(root, note));
+  const body =
+    rows !== undefined && (items > 0 || hard)
+      ? withdrawCursor(root, hard ? 0 : rows.length, total)
+      : root;
+  return compact(withNote(body, note));
+}
+
+/** Whether `value` is a listing result that offers a further page. */
+function hasCursor(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const cursor = (value as Record<string, unknown>)[CURSOR_KEY];
+  return typeof cursor === 'string' && cursor.length > 0;
+}
+
+/**
+ * The rows of a listing result: its largest top-level list, whether bare or
+ * wrapped in one list-level taint envelope (`{__tainted, content: [...]}`).
+ */
+function pageRows(result: Record<string, unknown>): readonly unknown[] {
+  let rows: readonly unknown[] = [];
+  let size = -1;
+  for (const value of Object.values(result)) {
+    const list: unknown = isTainted(value) ? value.content : value;
+    if (!Array.isArray(list)) continue;
+    const listSize = measure(list);
+    if (listSize > size) {
+      rows = list;
+      size = listSize;
+    }
+  }
+  return rows;
+}
+
+/**
+ * Take the cursor off a listing that lost items to the budget (AUX-02). Graph
+ * returns one cursor per page, so it resumes past the dropped items and an agent
+ * that follows it loses them without knowing. Repeating the same page with a
+ * `limit` that fits yields a cursor that does not.
+ */
+function withdrawCursor(
+  root: unknown,
+  kept: number,
+  total: number,
+): Record<string, unknown> {
+  const rest = { ...asRecord(root) };
+  delete rest[CURSOR_KEY];
+  // Every row kept means the loss was inside a row or beside the list: the same
+  // limit would lose it again, so ask for fewer.
+  const limit = Math.max(1, kept < total ? kept : Math.floor(total / 2));
+  const advice =
+    `Kept ${kept} of ${total} items to fit the result budget; nextCursor was removed ` +
+    'because it would skip the rest. To continue without a gap, repeat this call with ' +
+    `the same \`after\` and limit:${limit}.`;
+  const notes: unknown = rest['notes'];
+  return {
+    ...rest,
+    truncated: true,
+    notes: [...(Array.isArray(notes) ? (notes as unknown[]) : []), advice],
+  };
 }
 
 function collectSites(
@@ -357,6 +660,7 @@ function collectSites(
   seen: WeakSet<object>,
   arrays: ArraySite[],
   strings: StringSite[],
+  depth = 0,
 ): void {
   if (typeof value === 'string') {
     if (value.length > BIG_STRING_THRESHOLD) strings.push({ len: value.length, set });
@@ -382,6 +686,7 @@ function collectSites(
         seen,
         arrays,
         strings,
+        depth + 1,
       );
     });
     return;
@@ -389,8 +694,12 @@ function collectSites(
 
   const obj = value as Record<string, unknown>;
   const envelope = isTainted(value);
+  const root = depth === 0;
   for (const key of Object.keys(obj)) {
     const item = obj[key];
+    // Never replaced by a `[dropped N chars]` marker: the model would send that
+    // back as `after`. The cursor is either whole or withdrawn.
+    if (root && key === CURSOR_KEY) continue;
     // A taint envelope's warning is the longest string in most small results,
     // so it was the first thing the large-field lever dropped — delivering the
     // untrusted content it guards with nothing left saying it is untrusted.
@@ -416,6 +725,7 @@ function collectSites(
       seen,
       arrays,
       strings,
+      depth + 1,
     );
   }
 }

@@ -3,7 +3,12 @@
   "result": {
     "content": [
       {
-        "json": { "code": 200, "error": "(#200) Permissions error", "httpStatus": 403 },
+        "json": {
+          "code": "graph_error",
+          "error": "(#200) Permissions error",
+          "graphCode": 200,
+          "httpStatus": 403
+        },
         "type": "text"
       }
     ],

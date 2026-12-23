@@ -113,7 +113,7 @@
     "src/server/cli-args.ts": [0, 0, 0],
     "src/server/doctor.ts": [0, 0, 0],
     "src/server/elicitation.ts": [0, 0, 0],
-    "src/server/errors.ts": [2, 2, 0],
+    "src/server/errors.ts": [0, 2, 0],
     "src/server/handlers.ts": [0, 0, 0],
     "src/server/index.ts": [0, 0, 0],
     "src/server/progress.ts": [0, 0, 0],
