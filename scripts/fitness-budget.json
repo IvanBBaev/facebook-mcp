@@ -13,7 +13,6 @@
     "slack": 100,
     "allowlist": {
       "src/api/comments.ts": 1525,
-      "src/api/media-photos.ts": 1678,
       "src/api/media-reels.ts": 1732,
       "src/api/media-video.ts": 1657,
       "src/api/messaging.ts": 1351,
