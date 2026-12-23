@@ -1539,6 +1539,15 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                   while keeping the reads — and open the gate once you trust what you
                   see.
                 </p>
+                <!-- version-note: remove when the next release is cut -->
+                <p class="note warn">
+                  <strong>On release 0.8.0, use the old names.</strong> The new names need
+                  a release after 0.8.0. 0.8.0 reads <code>FB_PACKAGES_READONLY</code>
+                  (since renamed to <code>FB_TOOL_PACKAGES_READONLY</code>) and
+                  <code>FB_PACKAGES_DENY</code> (since renamed to
+                  <code>FB_TOOL_PACKAGES_DENY</code>). It ignores the new names with only
+                  a warning, and <strong>the write tools stay enabled</strong>.
+                </p>
 
                 <div class="tabs" role="tablist" aria-label="MCP client">
                   <button
@@ -1685,6 +1694,15 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
               over a same-spelled package — so <code>FB_TOOL_PACKAGES_DENY=core</code> denies
               the whole <!-- BEGIN GENERATED: core-profile-size -->six<!-- END GENERATED -->-package core profile, not the single <code>core</code>
               package.
+            </p>
+            <!-- version-note: remove when the next release is cut -->
+            <p class="note warn" style="margin-top: 16px">
+              <strong>On release 0.8.0, use the old names:</strong>
+              <code>FB_PACKAGES_READONLY</code> (since renamed to
+              <code>FB_TOOL_PACKAGES_READONLY</code>) and
+              <code>FB_PACKAGES_DENY</code> (since renamed to
+              <code>FB_TOOL_PACKAGES_DENY</code>). The new names need a release after
+              0.8.0.
             </p>
           </div>
 
@@ -1943,6 +1961,12 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                 the write it shows, and give the agent the one-time code for its
                 <code>confirm_token</code> argument.
               </p>
+              <!-- version-note: remove when the next release is cut -->
+              <p class="note warn" style="margin-top: 12px">
+                <strong>Not in release 0.8.0:</strong>
+                <code>FB_CONFIRM_TOKEN_MODE</code> and the <code>confirm</code> command
+                need a release after 0.8.0. 0.8.0 itself has only the static mode below.
+              </p>
               <p class="sub" style="font-size: 15px; margin-top: 12px">
                 Without that setting the <code>FB_CONFIRM_TOKEN</code> value itself is the
                 approval. That static mode is deprecated: once the agent has seen the
@@ -2005,7 +2029,11 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
               <li>
                 <span
                   ><strong>The HTTP transport fails closed.</strong> It binds loopback only
-                  and refuses to start without <code>FB_HTTP_BEARER</code>.</span
+                  and refuses to start without <code>FB_HTTP_BEARER</code>.
+                  <!-- version-note: remove when the next release is cut -->
+                  <strong>On release 0.8.0</strong> set <code>FB_HTTP_TOKEN</code>
+                  instead, since renamed to <code>FB_HTTP_BEARER</code>; the new name
+                  needs a release after 0.8.0.</span
                 >
               </li>
             </ul>

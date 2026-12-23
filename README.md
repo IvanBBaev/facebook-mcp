@@ -443,6 +443,16 @@ still work throughout 1.x, but every start (and `doctor`) warns
 `deprecated-setting` until you rename them; 2.0 stops reading them. Setting both
 spellings to different values is a startup error.
 
+<!-- version-note: remove when the next release is cut -->
+
+> **Release 0.8.0 does not know the new names; they need a release after 0.8.0.**
+> 0.8.0 reads only the old names, since deprecated and renamed:
+> `FB_PACKAGES_READONLY` (now `FB_TOOL_PACKAGES_READONLY`), `FB_PACKAGES_DENY` (now
+> `FB_TOOL_PACKAGES_DENY`) and `FB_HTTP_TOKEN` (now `FB_HTTP_BEARER`). On 0.8.0
+> `FB_TOOL_PACKAGES_READONLY` and `FB_TOOL_PACKAGES_DENY` are ignored with only an
+> `unknown-setting` warning, and **the write tools stay enabled**.
+> `FB_CONFIRM_TOKEN_MODE` is not in 0.8.0 either.
+
 | Old name (deprecated)  | New name                    |
 | ---------------------- | --------------------------- |
 | `FB_PACKAGES_DENY`     | `FB_TOOL_PACKAGES_DENY`     |
@@ -558,6 +568,13 @@ is a setup-only permission that should never ride on a runtime token.
 Packages are the unit of exposure: you enable and disable whole packages with
 `FB_TOOL_PACKAGES`, and `FB_TOOL_PACKAGES_READONLY` drops a package's write tools
 while keeping its reads.
+
+<!-- version-note: remove when the next release is cut -->
+
+> **On release 0.8.0, use the old names:** `FB_PACKAGES_READONLY` (since renamed to
+> `FB_TOOL_PACKAGES_READONLY`) and `FB_PACKAGES_DENY` (since renamed to
+> `FB_TOOL_PACKAGES_DENY`). The new names need a release after 0.8.0; see
+> [Renamed variables](#renamed-variables-1x--20) for what happens otherwise.
 
 All three package variables share one namespace of packages **and** profiles
 (`core`, `all`, `reader`, `publisher`, `moderator`, `ads`), and a profile name
@@ -720,6 +737,9 @@ Current, factual, and deliberately unflattering:
     works once, for that plan only. If the agent previews again after the refusal
     (the hint from the `posts` tools currently suggests it), the code no longer
     matches: tell it to repeat the same call with the same `plan_id`.
+    <!-- version-note: remove when the next release is cut -->
+    **Not in release 0.8.0:** `FB_CONFIRM_TOKEN_MODE` and the `confirm` command need
+    a release after 0.8.0. 0.8.0 itself has only the static token below.
   - **The static token (deprecated, still the default when the mode is unset).**
     The caller passes the `FB_CONFIRM_TOKEN` value itself as `confirm_token`. Once
     the agent has seen it, it can approve every later write.
