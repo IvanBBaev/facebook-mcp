@@ -221,11 +221,14 @@ export const planIdArg = z
   );
 
 /**
- * Carries the out-of-band operator token (`FB_CONFIRM_TOKEN`) for a single
- * `irreversible`/`spend` apply (B1). Only the two high-consequence tiers consult
- * it, so it is deliberately NOT part of {@link writeArgs} — advertising it on
- * every reversible write would invite the model to ask a human for the token
- * where no confirmation is required.
+ * Carries the operator's out-of-band approval for a single `irreversible`/`spend`
+ * apply (B1): with `FB_CONFIRM_TOKEN_MODE=code` the one-time code printed by
+ * `facebook-mcp confirm <plan_id>`, in the deprecated static mode the
+ * `FB_CONFIRM_TOKEN` value itself. The description covers both, because the
+ * schema does not know the mode; the refusal of a first apply without it does.
+ * Only the two high-consequence tiers consult it, so it is deliberately NOT part
+ * of {@link writeArgs} — advertising it on every reversible write would invite
+ * the model to ask a human for approval where no confirmation is required.
  *
  * It is the fallback route: with a client that supports MCP elicitation the
  * confirmation prompt is raised there instead and this argument is unnecessary.
@@ -235,7 +238,7 @@ export const confirmTokenArg = z
   .min(1)
   .optional()
   .describe(
-    'Out-of-band operator token (FB_CONFIRM_TOKEN) authorizing this one irreversible or spend-tier apply. Needed only when the MCP client cannot show a confirmation prompt. Ask the human operator for it; it is not stored between calls and is never echoed back.',
+    'Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.',
   );
 
 /**

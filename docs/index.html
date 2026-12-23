@@ -1937,13 +1937,21 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                 For the irreversible tier the server asks a human directly, through MCP
                 elicitation — but only when the client actually advertises
                 <code>elicitation.form</code>; an empty <code>elicitation: {}</code> is not
-                enough. When the client cannot prompt, the call falls through to the
-                operator token: <code>FB_CONFIRM_TOKEN</code>, passed back as the tool's
+                enough. When the client cannot prompt, set
+                <code>FB_CONFIRM_TOKEN_MODE=code</code>: the first apply is refused, you run
+                <code>facebook-mcp confirm &lt;plan_id&gt;</code> in your own terminal, check
+                the write it shows, and give the agent the one-time code for its
                 <code>confirm_token</code> argument.
               </p>
               <p class="sub" style="font-size: 15px; margin-top: 12px">
+                Without that setting the <code>FB_CONFIRM_TOKEN</code> value itself is the
+                approval. That static mode is deprecated: once the agent has seen the
+                token, it can approve every later write. Neither mode stops an agent that
+                can run commands or read files as the same user as you.
+              </p>
+              <p class="sub" style="font-size: 15px; margin-top: 12px">
                 There is no silent allow. A refusal names which route failed — no
-                confirmation channel, wrong token, or stale plan — so you can tell a
+                confirmation channel, wrong token or code, or stale plan — so you can tell a
                 misconfiguration from a denial.
               </p>
             </div>

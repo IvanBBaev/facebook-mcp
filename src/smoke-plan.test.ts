@@ -321,6 +321,15 @@ test('a complete environment yields a runnable plan with the live command', () =
   assert.ok(p.rows.some((row) => row.status === 'run' && row.smoke.writes));
 });
 
+test('FB_CONFIRM_TOKEN_MODE=code stays runnable, with a warning that it is overridden', () => {
+  const p = planFor(goodEnv({ FB_CONFIRM_TOKEN_MODE: 'code' }));
+  assert.deepEqual(p.problems, []);
+  assert.ok(
+    p.warnings.some((w) => /FB_CONFIRM_TOKEN_MODE is overridden.*static/.test(w)),
+    p.warnings.join('\n'),
+  );
+});
+
 test('every problem is reported at once, not just the first', () => {
   const p = planFor(
     {

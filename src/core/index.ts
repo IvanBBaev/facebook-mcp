@@ -141,7 +141,9 @@ export {
   GRAPH_HOSTS,
   HTTP_LOOPBACK_HOST,
   MIN_CONFIRM_TOKEN_CHARS,
+  SETTING_ALIASES,
   StartupConfigError,
+  adsSpendCeilingProblem,
   assertStartupOk,
   formatStartupReport,
   loadSettings,
@@ -149,6 +151,7 @@ export {
 export type {
   LoadSettingsOptions,
   LoadSettingsResult,
+  SettingAlias,
   StartupProblem,
   StartupReport,
   StartupSeverity,

@@ -85,6 +85,7 @@ const RESERVED_PROFILE_PREFIXES = Object.freeze([
 const FORCED_CHILD_VARS = Object.freeze([
   'FB_TRANSPORT',
   'FB_WRITE_MODE',
+  'FB_CONFIRM_TOKEN_MODE',
   'FB_TOOL_PACKAGES',
   'FB_PACKAGES_DENY',
   'FB_PACKAGES_READONLY',
@@ -221,7 +222,8 @@ export function envNameProblems(env, smokes = []) {
   if (forced.length > 0) {
     warnings.push(
       `${forced.join(', ')} ${forced.length === 1 ? 'is' : 'are'} overridden for the smoke ` +
-        'run (stdio transport, plan write mode, and only the packages the selected smokes declare)',
+        'run (stdio transport, plan write mode, static confirm token, and only the packages the ' +
+        'selected smokes declare)',
     );
   }
   return { problems, warnings };

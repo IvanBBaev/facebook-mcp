@@ -169,10 +169,11 @@ the same command:
 /plugin install facebook-mcp
 ```
 
-The plugin route has not been walked end-to-end yet. The marketplace reads the
-plugin from this repository's `main` branch, and the plugin starts
-`npx -y @ivanbaev/facebook-mcp` without a version pin, so it runs whatever
-release is `latest` on npm.
+The plugin route has not been walked end-to-end yet. The marketplace lists the
+plugin from the latest release tag, and the plugin starts
+`npx -y @ivanbaev/facebook-mcp@<version>` pinned to that release. The 0.8.0 tag
+predates the pin: installed from it, the plugin runs whatever release is `latest`
+on npm.
 
 **Claude Desktop** — Settings → Developer → **Edit Config** opens
 `claude_desktop_config.json` (macOS:
@@ -705,13 +706,25 @@ Current, factual, and deliberately unflattering:
   bundle is attached to the GitHub release and the MCP Registry lists 0.8.0 — but
   no install path has been walked end-to-end by anyone except CI. See
   [Client compatibility](#client-compatibility) for what that means per client.
-- **Clients that cannot prompt need an operator token.** `irreversible` and
+- **Clients that cannot prompt need you at a terminal.** `irreversible` and
   `spend` writes need a per-call `apply` plus a `plan_id` _and_ an out-of-band
   confirmation the model cannot supply itself. Where the client advertises the
-  MCP `elicitation` capability, the server asks the human operator through it;
-  where it does not, the caller must pass the `FB_CONFIRM_TOKEN` value as the
-  tool's `confirm_token` argument. With neither route, those tools return
+  MCP `elicitation` capability, the server asks the human operator through it.
+  Where it does not, there are two routes; with neither set up, those tools return
   `confirmation_denied`.
+  - **A one-time code per write (recommended).** Set `FB_CONFIRM_TOKEN` and
+    `FB_CONFIRM_TOKEN_MODE=code` for the server; your terminal needs the same
+    `FB_CONFIRM_TOKEN`. The first apply is refused; you run
+    `facebook-mcp confirm <plan_id>` in your own terminal, check the write it
+    shows, and give the agent the code, which it passes as `confirm_token`. A code
+    works once, for that plan only. If the agent previews again after the refusal
+    (the hint from the `posts` tools currently suggests it), the code no longer
+    matches: tell it to repeat the same call with the same `plan_id`.
+  - **The static token (deprecated, still the default when the mode is unset).**
+    The caller passes the `FB_CONFIRM_TOKEN` value itself as `confirm_token`. Once
+    the agent has seen it, it can approve every later write.
+  - **What neither route stops:** an agent that can run commands or read files as
+    the same user as you. Keep `FB_CONFIRM_TOKEN` where the agent cannot read it.
 - **Upload progress depends on the client asking for it.** Chunked video and
   Reel uploads emit `notifications/progress` per chunk — but only when the caller
   supplies a `progressToken` on the request, as the MCP spec requires. A client

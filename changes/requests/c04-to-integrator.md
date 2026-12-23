@@ -1,10 +1,11 @@
-# Request: C04 → integrator — SEC-05 and the SEC-04 export
+# Request: C04 → integrator — SEC-05
 
 C04 (settings collapse) ships the env aliases, the deprecation note and the
-multiple-token warning. Two parts of its extended scope (SUMMARY §5 "C04 ext.")
-need files C04 does not own, so they are handed over here.
+multiple-token warning. One part of its extended scope (SUMMARY §5 "C04 ext.") is
+open: it needs files C04 does not own, and an owner decision, because it is a breaking
+startup change.
 
-## 1. SEC-05 — `FB_APP_SECRET` required unless explicitly waived
+## SEC-05 — `FB_APP_SECRET` required unless explicitly waived
 
 **Files:** `src/core/settings.ts` (C04, small), plus the test and smoke fallout
 outside C04: `src/index.process.test.ts` (http SIGTERM, EADDRINUSE),
@@ -22,16 +23,3 @@ must either add one or set the waiver.
 suites, all in files outside its ownership. It was reverted from C04 rather than
 editing them; it is a behaviour change (an install that starts today would
 refuse to start) and belongs in a release with a migration note.
-
-## 2. SEC-04 — export `adsSpendCeilingProblem` for L2.ads
-
-**File:** `src/core/index.ts` (X07 barrel).
-
-**Change.** Add `adsSpendCeilingProblem` (and optionally `SETTING_ALIASES` /
-`SettingAlias`) to the explicit named exports from `./settings.js`. L2.ads then
-calls it before every spend-tier write and in the doctor's ads section when the
-ads package is loaded.
-
-**Reason.** SD-4: spend-tier ads writes are refused without
-`FB_ADS_BUDGET_CEILING`. C04 owns the settings contract; the barrel and the ads
-tools are owned elsewhere.
