@@ -28,6 +28,9 @@ export const ACTIVITY_STATE_FILE_NAME = 'activity-state.json';
 /** Basename of the insights export directory inside the state dir. */
 export const EXPORT_DIR_NAME = 'exports';
 
+/** Basename of the pending-confirmation directory inside the state dir. */
+export const CONFIRM_DIR_NAME = 'confirm';
+
 /** Basename of the operator-curated saved replies inside the config dir. */
 export const SAVED_REPLIES_FILE_NAME = 'saved-replies.json';
 
@@ -148,6 +151,14 @@ export function defaultActivityStatePath(o?: PathOptions): string {
 /** Absolute default directory of the insights file exports (v2 insights F5). */
 export function defaultExportDir(o?: PathOptions): string {
   return pathFor(resolvePlatform(o)).join(stateDir(o), EXPORT_DIR_NAME);
+}
+
+/**
+ * Absolute directory of the pending per-plan confirmations (SEC-02), which the
+ * server writes and `facebook-mcp confirm` reads.
+ */
+export function defaultConfirmDir(o?: PathOptions): string {
+  return pathFor(resolvePlatform(o)).join(stateDir(o), CONFIRM_DIR_NAME);
 }
 
 /**

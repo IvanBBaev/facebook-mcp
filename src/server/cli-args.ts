@@ -22,7 +22,7 @@ export function isHelpFlag(arg: string | undefined): boolean {
 
 /**
  * Does this argument vector ask for help — `--help` / `-h` on its own, or
- * after the `doctor` / `setup-token` subcommand?
+ * after the `doctor` / `setup-token` / `confirm` subcommand?
  *
  * The subcommand form is what a first-time operator types to learn the flags,
  * and it used to be read as an unknown option: `setup-token --help` ran the
@@ -31,7 +31,7 @@ export function isHelpFlag(arg: string | undefined): boolean {
  */
 export function wantsHelp(args: readonly string[]): boolean {
   if (isHelpFlag(args[0])) return true;
-  if (args[0] !== 'doctor' && args[0] !== 'setup-token') return false;
+  if (!CLI_REPORT_COMMANDS.has(args[0] ?? '')) return false;
   return args.slice(1).some((arg) => isHelpFlag(arg));
 }
 
@@ -92,8 +92,11 @@ function usageLines(launch: string): string[] {
     '                         credential. Read the token from FB_SETUP_TOKEN rather',
     '                         than passing it as an argument. Options: --page=<id>,',
     '                         --env-file=<path>, --force, --no-write.',
+    '  confirm <plan_id>      Show a write that is waiting for approval and print its',
+    '                         one-time code (needs FB_CONFIRM_TOKEN_MODE=code). Run it',
+    '                         yourself, in a terminal.',
     '  --version, -v          Print the server, Node and MCP SDK versions.',
-    '  --help, -h             Print this help (also after doctor / setup-token).',
+    '  --help, -h             Print this help (also after a command).',
     '',
   ];
 }
@@ -124,7 +127,11 @@ export function ignoredDoctorArgsNote(args: readonly string[]): string | undefin
 }
 
 /** The interactive subcommands that print a human-readable report and exit. */
-const CLI_REPORT_COMMANDS: ReadonlySet<string> = new Set(['doctor', 'setup-token']);
+const CLI_REPORT_COMMANDS: ReadonlySet<string> = new Set([
+  'doctor',
+  'setup-token',
+  'confirm',
+]);
 
 /** Warn is the quietest level a CLI report is preceded by (see {@link cliLogLevel}). */
 const CLI_REPORT_FLOOR: LogLevel = 'warn';

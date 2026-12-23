@@ -300,8 +300,20 @@ export const env = Object.freeze([
     summary:
       '**Secret.** Out-of-band confirmation token authorizing gated write / spend actions, for clients that cannot prompt. At least 16 characters.',
     description:
-      'Operator confirmation token for out-of-band approval of irreversible or spend actions. The server prompts through MCP elicitation where the client supports it; otherwise the caller passes this value as the confirm_token tool argument. At least 16 characters — a shorter value fails startup; mint one with openssl rand -hex 32.',
+      'Operator confirmation token for out-of-band approval of irreversible or spend actions. The server prompts through MCP elicitation where the client supports it; otherwise it authorizes the write as FB_CONFIRM_TOKEN_MODE says. At least 16 characters — a shorter value fails startup; mint one with openssl rand -hex 32.',
     example: '',
+  },
+  {
+    name: 'FB_CONFIRM_TOKEN_MODE',
+    group: 'Write safety',
+    required: 'no',
+    secret: false,
+    format: 'string',
+    summary:
+      '`code`: each gated write needs its own one-time code from `facebook-mcp confirm <plan_id>`. `static` (used when unset, deprecated): `FB_CONFIRM_TOKEN` itself is the approval.',
+    description:
+      'How FB_CONFIRM_TOKEN approves a write when the client cannot prompt. code: each write needs its own one-time code, which the operator gets by running facebook-mcp confirm <plan_id> in a terminal; recommended. static: the token itself is passed as the confirm_token tool argument; deprecated, and used when this is unset.',
+    example: 'code',
   },
   {
     name: 'FB_MEDIA_DIR',

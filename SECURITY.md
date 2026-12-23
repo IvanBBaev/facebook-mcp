@@ -72,8 +72,14 @@ These are properties the design commits to; grounded in the corpus:
   mutations. Reversible writes may be applied via an explicit signal; but
   **irreversible (delete) and spend (ads) actions require an out-of-band
   confirmation the model cannot supply itself** (MCP elicitation where supported,
-  an operator-set per-action token as fallback), and this tier is **never**
-  bypassed by the `FB_WRITE_MODE` environment flag. Plan-and-apply is an accident
+  an operator fallback otherwise), and this tier is **never** bypassed by the
+  `FB_WRITE_MODE` environment flag. With `FB_CONFIRM_TOKEN_MODE=code` the
+  fallback is a one-time code for that one plan, which the operator reads from
+  `facebook-mcp confirm <plan_id>` in their own terminal. Without that setting it
+  is the static `FB_CONFIRM_TOKEN` value, which is deprecated: once it has been
+  given to the model it can approve every later write. The code route does not
+  stop an agent that can run commands or read files as the same user; keep
+  `FB_CONFIRM_TOKEN` where the agent cannot read it. Plan-and-apply is an accident
   brake; the confirmation gate is the security control.
 - **Tainted-content isolation.** Attacker-controlled Facebook content (comments,
   DMs, visitor posts, author names, captions) is wrapped in a clearly delimited,

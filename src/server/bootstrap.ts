@@ -30,6 +30,7 @@ import {
   type UsageSnapshot,
   type VersionDriftMonitor,
 } from '../core/index.js';
+import { runConfirm } from '../cli/confirm/index.js';
 import {
   createActivityStateStore,
   createJournal,
@@ -38,6 +39,7 @@ import {
   runSetupToken,
   startTransport,
 } from '../mcp/index.js';
+import { setConfirmLaunchCommand } from '../mcp/confirm.js';
 import { resolveLaunchCommand } from '../mcp/launch-command.js';
 import {
   createAdsPackage,
@@ -211,12 +213,27 @@ async function main(onStarted: () => void = () => undefined): Promise<void> {
     packageName: resolvePackageName(),
   });
   setHintLaunchCommand(launchCommand);
+  setConfirmLaunchCommand(launchCommand);
   if (wantsHelp(process.argv.slice(2))) {
     process.stdout.write(usageText(resolvePackageName(), launchCommand));
     process.exit(0);
   }
 
   const { settings, report } = loadSettings();
+
+  // `confirm` subcommand (SEC-02): offline, and before the fail-closed assertion,
+  // since approving a write needs FB_CONFIRM_TOKEN but no Facebook token.
+  if (process.argv[2] === 'confirm') {
+    const confirmation = await runConfirm({
+      args: process.argv.slice(3),
+      settings,
+      now: Date.now(),
+      interactive: Boolean(process.stdin.isTTY && process.stderr.isTTY),
+      launchCommand,
+    });
+    process.stderr.write(`${confirmation.text}\n`);
+    process.exit(confirmation.exitCode);
+  }
 
   const clock = systemClock;
   const redactor = createRedactor({ secrets: collectSecrets(settings) });

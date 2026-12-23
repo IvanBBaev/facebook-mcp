@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { DEFAULT_PROFILE_KEY } from './types.js';
 import type {
+  ConfirmTokenMode,
   HostAllowlist,
   LogLevel,
   PageProfileConfig,
@@ -25,6 +26,7 @@ import {
   DEFAULT_JOURNAL_RETENTION_DAYS,
   MAX_JOURNAL_RETENTION_DAYS,
   defaultActivityStatePath,
+  defaultConfirmDir,
   defaultExportDir,
   defaultJournalPath,
   envFilePath,
@@ -63,7 +65,7 @@ export const HTTP_LOOPBACK_HOST = '127.0.0.1';
  * Shortest `FB_CONFIRM_TOKEN` that can be called a secret.
  *
  * The confirmation gate compares in constant time, so there is no timing oracle
- * to widen — but there is also nothing that rate-limits `confirm_token`, and the
+ * to widen — but in static mode nothing rate-limits `confirm_token`, and the
  * party retrying it is the model the gate exists to restrain. At one character
  * the first guess wins; at sixteen an online guessing attack is not the cheapest
  * way in. This is the floor, not a recommendation: mint the value with
@@ -203,6 +205,7 @@ const SETTING_NAMES: readonly string[] = [
   'FB_ADS_BUDGET_CEILING',
   'FB_ADS_CAMPAIGN_SPEND_CAP_MAX',
   'FB_CONFIRM_TOKEN',
+  'FB_CONFIRM_TOKEN_MODE',
 ];
 /**
  * The repository's smoke and fixture scripts (`scripts/`) read their own gate
@@ -562,6 +565,28 @@ export function loadSettings(options: LoadSettingsOptions = {}): LoadSettingsRes
 
   // --- Out-of-band confirmation fallback (B1 / CC-MCP-6) ---
   const confirmToken = resolveConfirmToken(str('FB_CONFIRM_TOKEN'), err);
+  // SEC-02: unset keeps an existing FB_CONFIRM_TOKEN install working (static,
+  // deprecated); a value that is present but invalid lands on the strict mode.
+  const confirmTokenMode: ConfirmTokenMode =
+    str('FB_CONFIRM_TOKEN_MODE') === undefined
+      ? 'static'
+      : enumOf<ConfirmTokenMode>('FB_CONFIRM_TOKEN_MODE', ['code', 'static'], 'code');
+  if (confirmToken !== undefined && confirmTokenMode === 'static') {
+    warn(
+      'deprecated-setting',
+      'FB_CONFIRM_TOKEN is used as a static confirm token, which is deprecated: once it ' +
+        'has been given for one write it can approve every later one. Set ' +
+        'FB_CONFIRM_TOKEN_MODE=code, so each write needs its own one-time code from ' +
+        '`facebook-mcp confirm <plan_id>`. Static mode still works in 1.x and will be ' +
+        'removed in a later major version.',
+      'FB_CONFIRM_TOKEN_MODE',
+    );
+  }
+  const confirmDir = defaultConfirmDir({
+    platform: options.platform,
+    env,
+    homeDir: options.homeDir,
+  });
 
   const settings: Settings = {
     appId,
@@ -596,6 +621,8 @@ export function loadSettings(options: LoadSettingsOptions = {}): LoadSettingsRes
     adsBudgetCeiling,
     adsCampaignSpendCapMax,
     confirmToken,
+    confirmTokenMode,
+    confirmDir,
   };
 
   const errors = problems.filter((p) => p.severity === 'error');

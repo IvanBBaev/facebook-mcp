@@ -7,9 +7,11 @@
 //
 // Strict order, with NO silent downgrade to "just allow" (CC-MCP-6):
 //   1. MCP elicitation, when the client supports it (injected `elicit` seam).
-//   2. Operator-token fallback: the token supplied WITH the call (the gated
-//      tools' `confirm_token` argument, threaded through the write gate)
-//      compared, in constant time, against the configured `Settings.confirmToken`.
+//   2. Operator fallback: the value supplied WITH the call (the gated tools'
+//      `confirm_token` argument, threaded through the write gate), compared in
+//      constant time. With `FB_CONFIRM_TOKEN_MODE=code` it is a one-time code for
+//      this one plan, printed to the operator by `facebook-mcp confirm`; in the
+//      deprecated static mode it is `Settings.confirmToken` itself.
 //   3. Otherwise -> denied.
 //
 // The returned `method` ALWAYS reports truthfully how the decision was obtained
@@ -21,14 +23,26 @@
 // is unit-testable; F13's write-gating and I1's bootstrap wire the real seam
 // (see `createConfirmer` below).
 
-import { createHash, timingSafeEqual } from 'node:crypto';
-import { errorMessageOf } from '../core/index.js';
+import { randomBytes } from 'node:crypto';
+import { defaultConfirmDir } from '../core/config.js';
+import { createRedactor, errorMessageOf } from '../core/index.js';
 import type {
   ConfirmationRequest,
   ConfirmationResponse,
-  Confirmer,
   Settings,
+  WriteTier,
 } from '../core/index.js';
+import {
+  codeMatches,
+  confirmationCode,
+  constantTimeEqual,
+  isSafePlanId,
+  removePending,
+  sweepPending,
+  writePending,
+  type PendingConfirmation,
+} from './confirm-code.js';
+import { DEFAULT_LAUNCH_COMMAND, subcommandHint } from './launch-command.js';
 
 /** Outcome of a client-side MCP elicitation prompt. */
 export interface ElicitOutcome {
@@ -63,9 +77,50 @@ export interface ConfirmerDeps {
   /** Client elicitation capability; omit when the client lacks support (CC-MCP-6). */
   readonly elicit?: ElicitCapability;
   /** Settings carrying the configured operator token (`confirmToken`). */
-  readonly settings: Pick<Settings, 'confirmToken'>;
+  readonly settings: Pick<Settings, 'confirmToken' | 'confirmTokenMode' | 'confirmDir'>;
   /** Fallback token resolver; consulted only when `confirm()` got no per-call token. */
   readonly resolveOperatorToken?: OperatorTokenResolver;
+}
+
+/**
+ * The stored plan a confirmation is for. A separate argument of
+ * {@link PlanConfirmer.confirm}, so the request forwarded to the client by the
+ * elicitation path stays exactly what it was.
+ */
+export interface PlanBinding {
+  readonly planId: string;
+  readonly tool: string;
+  readonly tier: WriteTier;
+  readonly pageId?: string;
+  readonly summary: string;
+  /** SHA-256 of the planned params; absent when they cannot be digested. */
+  readonly payloadDigest?: string;
+  readonly createdAt: number;
+  readonly expiresAt: number;
+  /** The gate's clock, read again when the code is checked. */
+  readonly now: () => number;
+}
+
+/** A {@link Confirmer} that is also told which stored plan it is asked about. */
+export interface PlanConfirmer {
+  confirm(
+    request: ConfirmationRequest,
+    operatorToken?: string,
+    binding?: PlanBinding,
+  ): Promise<ConfirmationResponse>;
+}
+
+/** Wrong codes after which a plan can no longer be confirmed by code (SEC-02). */
+export const MAX_CODE_FAILURES_PER_PLAN = 5;
+/** Wrong codes after which the code route is off until the server restarts. */
+export const MAX_CODE_FAILURES_PER_PROCESS = 20;
+
+/** How this process was launched; set once by the bootstrap, like the error hints. */
+let confirmLaunchCommand = DEFAULT_LAUNCH_COMMAND;
+
+/** Name the launch form the denial note tells the operator to type. */
+export function setConfirmLaunchCommand(launch: string): void {
+  confirmLaunchCommand = launch;
 }
 
 /** Longest elicitation-supplied text carried back to the caller, either way. */
@@ -96,11 +151,117 @@ function describeElicitFailure(error: unknown): string {
   return `elicitation failed (${text.length > 0 ? text : 'no reason given'})`;
 }
 
-/** Constant-time string equality over SHA-256 digests (length-safe). */
-function constantTimeEqual(a: string, b: string): boolean {
-  const da = createHash('sha256').update(a, 'utf8').digest();
-  const db = createHash('sha256').update(b, 'utf8').digest();
-  return timingSafeEqual(da, db);
+/** One plan waiting for its code. Kept in memory: the file is never trusted back. */
+interface PendingPlan {
+  readonly record: PendingConfirmation;
+  failures: number;
+  used: boolean;
+}
+
+/** Checks one supplied code; answers `undefined` to approve, else the refusal. */
+type CodeRoute = (
+  secret: string,
+  supplied: string | undefined,
+  binding: PlanBinding | undefined,
+) => Promise<string | undefined>;
+
+/**
+ * The per-plan code route (SEC-02). The first apply without a code saves the
+ * pending confirmation for `facebook-mcp confirm` and is refused; the retry
+ * carrying the code is checked against the copy held in memory, so nothing
+ * another process does to the file can change what the server accepts.
+ *
+ * The expected code is never returned, logged, or registered with the redactor:
+ * a redactor that masked a live code would confirm guesses echoed through any
+ * result, outside the attempt limits below. Once accepted, a code is dead.
+ */
+function createCodeRoute(dir: string): CodeRoute {
+  const pending = new Map<string, PendingPlan>();
+  let processFailures = 0;
+
+  async function issue(
+    secret: string,
+    record: PendingConfirmation,
+    now: number,
+  ): Promise<string> {
+    for (const [id, plan] of pending) {
+      if (plan.record.expiresAt <= now) pending.delete(id);
+    }
+    try {
+      await sweepPending(dir, now);
+      await writePending(dir, secret, record);
+    } catch (error) {
+      // The errno only: the message would carry a local path to the model.
+      const code = (error as { code?: unknown } | null)?.code;
+      return `the pending confirmation could not be saved for the operator (${
+        typeof code === 'string' ? code : 'write failed'
+      }), so no code can be issued`;
+    }
+    return (
+      'a one-time confirmation code is needed for this plan. Ask the human operator to run ' +
+      `\`${subcommandHint(confirmLaunchCommand, 'confirm')} ${record.planId}\` in their own ` +
+      'terminal, check what it shows, and give you the code; then repeat this call with ' +
+      'the same arguments and confirm_token set to that code. Do not run the command yourself'
+    );
+  }
+
+  return async (secret, supplied, binding) => {
+    if (processFailures >= MAX_CODE_FAILURES_PER_PROCESS) {
+      return 'too many wrong confirmation codes; confirmation by code is off until the server restarts';
+    }
+    if (binding?.payloadDigest === undefined || !isSafePlanId(binding.planId)) {
+      return 'this write is not bound to a plan a confirmation code can be issued for';
+    }
+    const known = pending.get(binding.planId);
+    const now = binding.now();
+    if (binding.expiresAt <= now) {
+      pending.delete(binding.planId);
+      await removePending(dir, binding.planId);
+      return 'the plan has expired, and its confirmation code with it; preview the write again';
+    }
+    // Pattern masking plus the HMAC key itself: the file must hold no credential.
+    const redactor = createRedactor({ secrets: [secret] });
+    const record: PendingConfirmation = {
+      planId: binding.planId,
+      tool: binding.tool,
+      tier: binding.tier,
+      pageId: binding.pageId ?? null,
+      summary: redactor.redactString(binding.summary),
+      payloadDigest: binding.payloadDigest,
+      createdAt: binding.createdAt,
+      expiresAt: binding.expiresAt,
+      // Unknown to the model, so a code it has seen is no offline test of a
+      // guessed FB_CONFIRM_TOKEN.
+      nonce: known?.record.nonce ?? randomBytes(16).toString('hex'),
+    };
+    if (known === undefined) {
+      pending.set(record.planId, { record, failures: 0, used: false });
+      return issue(secret, record, now);
+    }
+    if (known.used) {
+      return 'the confirmation code for this plan was already used; preview the write again';
+    }
+    if (known.failures >= MAX_CODE_FAILURES_PER_PLAN) {
+      return 'too many wrong confirmation codes for this plan; preview the write again';
+    }
+    if (supplied === undefined) return issue(secret, known.record, now);
+    // No await between the check and the bookkeeping: one code, one approval.
+    // Computed over THIS call's record, so another payload needs another code.
+    if (codeMatches(supplied, confirmationCode(secret, record))) {
+      known.used = true;
+      await removePending(dir, record.planId);
+      return undefined;
+    }
+    known.failures += 1;
+    processFailures += 1;
+    if (known.failures >= MAX_CODE_FAILURES_PER_PLAN) {
+      await removePending(dir, record.planId);
+      return 'the confirmation code did not match, and this plan has no attempts left; preview the write again';
+    }
+    return `the confirmation code did not match this plan (${String(
+      MAX_CODE_FAILURES_PER_PLAN - known.failures,
+    )} attempts left)`;
+  };
 }
 
 /**
@@ -109,14 +270,20 @@ function constantTimeEqual(a: string, b: string): boolean {
  * constructs it, passing:
  *   - `elicit`: the live client's elicitation capability, or omitted when the
  *     client does not advertise elicitation (CC-MCP-6);
- *   - `settings`: the resolved settings (for `confirmToken`);
+ *   - `settings`: the resolved settings (for `confirmToken` and its mode);
  *   - `resolveOperatorToken`: a resolver that reads the operator token from the
  *     current tool call's arguments.
  * The gate has no `writeMode`/env input, so it cannot be bypassed by
  * `FB_WRITE_MODE` (B1).
  */
-export function createConfirmer(deps: ConfirmerDeps): Confirmer {
+export function createConfirmer(deps: ConfirmerDeps): PlanConfirmer {
   const { elicit, settings, resolveOperatorToken } = deps;
+  // Only an absent mode or an explicit `static` accepts the token itself; any
+  // other value is held to the stricter code route.
+  const codeRoute =
+    settings.confirmTokenMode === undefined || settings.confirmTokenMode === 'static'
+      ? undefined
+      : createCodeRoute(settings.confirmDir ?? defaultConfirmDir());
 
   /**
    * Why the token route was reached, when it was reached as a FALLBACK. Prefixed
@@ -130,6 +297,7 @@ export function createConfirmer(deps: ConfirmerDeps): Confirmer {
   async function viaOperatorToken(
     request: ConfirmationRequest,
     perCallToken: string | undefined,
+    binding: PlanBinding | undefined,
     elicitFailure?: string,
   ): Promise<ConfirmationResponse> {
     const expected = settings.confirmToken;
@@ -146,6 +314,20 @@ export function createConfirmer(deps: ConfirmerDeps): Confirmer {
     const supplied =
       perCallToken === undefined ? await resolveOperatorToken?.(request) : perCallToken;
     const hasSupplied = typeof supplied === 'string' && supplied.length > 0;
+    if (hasExpected && codeRoute !== undefined) {
+      const refusal = await codeRoute(
+        expected,
+        hasSupplied ? supplied : undefined,
+        binding,
+      );
+      return refusal === undefined
+        ? { confirmed: true, method: 'operator_token' }
+        : {
+            confirmed: false,
+            method: 'denied',
+            note: denialNote(refusal, elicitFailure),
+          };
+    }
     if (hasExpected && hasSupplied && constantTimeEqual(expected, supplied)) {
       return { confirmed: true, method: 'operator_token' };
     }
@@ -168,6 +350,7 @@ export function createConfirmer(deps: ConfirmerDeps): Confirmer {
     async confirm(
       request: ConfirmationRequest,
       operatorToken?: string,
+      binding?: PlanBinding,
     ): Promise<ConfirmationResponse> {
       if (elicit) {
         try {
@@ -194,10 +377,15 @@ export function createConfirmer(deps: ConfirmerDeps): Confirmer {
           // method is reported truthfully (still never a silent "just allow").
           // The reason is carried forward so the denial does not misreport a
           // failed prompt as a client that never had elicitation at all.
-          return viaOperatorToken(request, operatorToken, describeElicitFailure(error));
+          return viaOperatorToken(
+            request,
+            operatorToken,
+            binding,
+            describeElicitFailure(error),
+          );
         }
       }
-      return viaOperatorToken(request, operatorToken);
+      return viaOperatorToken(request, operatorToken, binding);
     },
   };
 }
