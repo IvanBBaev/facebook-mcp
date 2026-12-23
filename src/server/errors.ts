@@ -10,14 +10,17 @@ import {
   SavedRepliesError,
   usageOfGraphError,
   type PageResolver,
+  type ToolResult,
   type ToolSpec,
 } from '../core/index.js';
 import {
   errorResult,
   PLAN_IN_PROGRESS_MESSAGE,
+  shapeResult,
   WriteGateError,
   type ArgumentIssue,
   type ErrorResult,
+  type ShapeOptions,
 } from '../mcp/index.js';
 import { graphErrorResult } from '../tools/index.js';
 
@@ -334,4 +337,90 @@ export function buildErrorRecord(err: unknown, spec?: ToolSpec): ErrorResult {
     return { ...graph, error: message, ...(usage !== undefined ? { usage } : {}) };
   }
   return errorResult('tool_error', message);
+}
+
+// ---------------------------------------------------------------------------
+// Advice this deployment can follow (C10, ARC-04)
+// ---------------------------------------------------------------------------
+
+/** Which tools this deployment runs. */
+export interface ToolAvailability {
+  /** Whether tools/list advertises `name`. */
+  readonly isAdvertised: (name: string) => boolean;
+  /** The tools that exist but that the operator configuration leaves out. */
+  readonly disabled: ReadonlySet<string>;
+}
+
+/** The server-written advice of an error record; `error` may quote Facebook. */
+const ADVICE_FIELDS = ['action', 'operatorText', 'hint'] as const;
+
+/**
+ * Make the advice of an error record fit this deployment. The layers that write
+ * it do not know which tools are enabled, so a `nextTool` that is not advertised
+ * is dropped here.
+ *
+ * Prose that names a disabled tool is kept word for word and `action` gains a
+ * sentence saying so. Rewriting it could lose the part that matters: "do NOT
+ * retry; verify via X first" still forbids the retry when X is not there.
+ *
+ * Returns the same object when nothing has to change.
+ */
+export function withFollowableAdvice(
+  record: Readonly<Record<string, unknown>>,
+  tools: ToolAvailability,
+): Readonly<Record<string, unknown>> {
+  const missing = new Set<string>();
+  const { nextTool, ...rest } = record;
+  const dropNext = typeof nextTool === 'string' && !tools.isAdvertised(nextTool);
+  if (dropNext) missing.add(nextTool);
+  for (const field of ADVICE_FIELDS) {
+    const text = record[field];
+    if (typeof text !== 'string') continue;
+    for (const name of text.match(/\bfacebook_[a-z0-9_]+/g) ?? []) {
+      if (tools.disabled.has(name)) missing.add(name);
+    }
+  }
+  if (missing.size === 0) return record;
+  const note =
+    `Not available in this deployment: ${[...missing].join(', ')}. If a check needs it, ` +
+    'do not skip the check: look on Facebook itself, or ask the operator to enable the tool.';
+  const action = record['action'];
+  return {
+    ...(dropNext ? rest : record),
+    action: typeof action === 'string' ? `${action} ${note}` : note,
+  };
+}
+
+/**
+ * {@link withFollowableAdvice} for an error result a tool shaped itself instead of
+ * throwing. A changed record is shaped again, so the size budget still holds; any
+ * other result passes through untouched.
+ */
+export function followableToolResult(
+  result: ToolResult,
+  tools: ToolAvailability,
+  options: ShapeOptions,
+): ToolResult {
+  const [block, ...more] = result.content;
+  if (
+    result.isError !== true ||
+    result.structuredContent !== undefined ||
+    block?.type !== 'text' ||
+    more.length > 0
+  ) {
+    return result;
+  }
+  let record: unknown;
+  try {
+    record = JSON.parse(block.text);
+  } catch {
+    return result; // plain text carries no `nextTool`
+  }
+  if (typeof record !== 'object' || record === null || Array.isArray(record)) {
+    return result;
+  }
+  const followable = withFollowableAdvice(record as Record<string, unknown>, tools);
+  return followable === record
+    ? result
+    : shapeResult(followable, { ...options, isError: true });
 }

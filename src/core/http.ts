@@ -54,6 +54,7 @@ import {
   NON_JSON_BODY_MAX,
   type GraphErrorEnvelope,
 } from './errors.js';
+import { TOOL_NAMES } from './tool-names.js';
 import { GraphApiError, USAGE_HEADERS } from './types.js';
 import {
   createVersionDriftMonitor,
@@ -1042,11 +1043,10 @@ const FEED_POST_PATH = /^\/[^/]+\/feed$/;
  * The read that can show whether an ambiguous write landed, when the request
  * alone proves it — else `undefined`, and the guidance names no tool.
  *
- * Only a feed post qualifies: every other write path is `/{id}` or an edge
- * shared by unrelated objects (a comment id and a post id have the same
- * shape), so any tool named for them would be a guess. Within the feed, a
- * `published: false` post never reaches the published listing: a scheduled one
- * sits on the scheduled queue, and a draft is on no listing at all.
+ * Only a feed post qualifies: every other write path is `/{id}` or an edge shared
+ * by unrelated objects (comment and post ids look alike), so a tool named for them
+ * would be a guess. Within the feed, a `published: false` post never reaches the
+ * published listing: a scheduled one is on the scheduled queue, a draft on none.
  */
 function verifyToolFor(req: JsonRequest): string | undefined {
   if (req.verifyTool !== undefined) return req.verifyTool;
@@ -1054,7 +1054,7 @@ function verifyToolFor(req: JsonRequest): string | undefined {
   const body = req.body ?? {};
   if (body['published'] === false || body['published'] === 'false') {
     return body['scheduled_publish_time'] !== undefined
-      ? 'facebook_list_scheduled_posts'
+      ? TOOL_NAMES.listScheduledPosts
       : undefined;
   }
   return DEFAULT_VERIFY_TOOL;
