@@ -112,8 +112,10 @@ These are properties the design commits to; grounded in the corpus:
   post-install check is the `doctor` subcommand, which the operator runs
   deliberately.
 - **Publishing happens only on the rail.** Releases are cut by a tag-triggered
-  GitHub Actions workflow using npm Trusted Publishing (OIDC) — there is no
-  long-lived npm token anywhere, and `package.json` refuses a local publish.
+  GitHub Actions workflow using npm Trusted Publishing (OIDC). The workflow reads
+  no stored publish token, publishes only a commit that is on `main` and passed
+  CI, and waits for the maintainer's approval; `package.json` refuses a local
+  publish.
   Both shipped artifacts are traceable back to this repository: the npm tarball
   via `npm publish --provenance`, and the `.mcpb` desktop bundle via a
   build-provenance attestation that the workflow re-verifies before the asset is
@@ -124,6 +126,21 @@ These are properties the design commits to; grounded in the corpus:
   SHA-256 committed to this repository — not against a checksum file fetched from
   the same place as the binary, which would prove nothing. A mismatch fails the
   release.
+
+### Maintainer access and recovery
+
+`facebook-mcp` has one maintainer and no deputy, so plan for that:
+
+- Publishing depends on the maintainer's GitHub and npm accounts. The plan for
+  losing access is two-factor authentication with recovery codes kept offline,
+  described in the
+  [release runbook](docs/runbooks/release.md#access-and-recovery-solo-maintainer).
+- If the maintainer is unreachable, no security fix can be published under this
+  name. Installed versions keep working, because the server depends on no service
+  run by this project. To halt writes in the meantime, use the
+  [kill-switch](docs/runbooks/kill-switch.md). The MIT licence allows a fork.
+- A version that did not come from the release workflow is an incident. Check with
+  `npm audit signatures`, and report it as described above.
 
 Operators who handle a suspected credential compromise, need to halt writes
 immediately, or are decommissioning an install should follow the operator
