@@ -50,6 +50,7 @@ export const ENV_DOCS = Object.freeze([
   'SUPPORT.md',
   'CONTRIBUTING.md',
   'docs/index.html',
+  'docs/verification.md',
   'scripts/smoke/README.md',
 ]);
 const ENV_DOC_DIR = 'docs/runbooks/';

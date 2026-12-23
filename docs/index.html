@@ -120,7 +120,7 @@
                 "name": "What actually works today?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "All eight tool packages are implemented: 69 tools across core, reader, posts, insights, moderation, messages, ads and page_admin. Six are on by default; ads and page_admin are opt-in via FB_TOOL_PACKAGES. Version 0.8.0 is published on npm, but the project is still pre-1.0 and the automated test suite runs entirely against fakes and recorded fixtures behind a network fence — no behaviour has been verified against the live Graph API yet. A manual smoke harness exists for exactly that, gated behind FB_SMOKE=1 and never run in CI."
+                  "text": "All eight tool packages are implemented: 69 tools across core, reader, posts, insights, moderation, messages, ads and page_admin. Six are on by default; ads and page_admin are opt-in via FB_TOOL_PACKAGES. Version 0.8.0 is published on npm, but the project is still pre-1.0 and the automated test suite runs entirely against fakes and hand-written fixtures behind a network fence — no behaviour has been verified against the live Graph API yet. A manual smoke harness exists for exactly that, gated behind FB_SMOKE=1 and never run in CI."
                 }
               },
               {
@@ -1427,8 +1427,8 @@
           <p class="note warn" style="margin-top: 32px">
             <strong>Status, honestly.</strong> All eight packages are implemented and
             covered by hermetic tests, but every one of those tests runs against fakes
-            and recorded fixtures behind a network fence. Version 0.8.0 is published on
-            npm with provenance — published, implemented and tested in isolation, not
+            and hand-written fixtures behind a network fence. Version 0.8.0 is published
+            on npm with provenance — published, implemented and tested in isolation, not
             proven in production. Nothing has been verified against the live Graph API
             yet. Treat this as a pre-1.0 project.
           </p>
@@ -2636,7 +2636,7 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
               </p>
               <p>
                 Version 0.8.0 is published on npm, but the project is still pre-1.0 and the
-                automated test suite runs entirely against fakes and recorded fixtures
+                automated test suite runs entirely against fakes and hand-written fixtures
                 behind a network fence — no behaviour has been verified against the live
                 Graph API yet. A manual smoke harness exists for exactly that, gated behind
                 <code>FB_SMOKE=1</code> and never run in CI.

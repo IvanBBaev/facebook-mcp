@@ -1,11 +1,5 @@
-# C06 → integrator: alias cost in the schema budget, gate resolution, one insights fold
+# C06 → integrator: gate resolution, one insights fold, the 1.0 rename table
 
-- **`scripts/measure-schema.mjs`**, `measureProfiles` (schema budget, before the first wave-2 lane
-  declares an alias): measure `createRegistry(packages, settings).listing` instead of `.tools`.
-  `tools/list` now advertises `listing`, which is `tools` plus one entry per tool alias. The two are
-  equal today, so no ceiling changes. Without the change the budget does not see tool aliases (about
-  320 bytes each; about 270 once `$schema` is dropped, `c03-to-integrator.md`). Argument aliases are
-  part of the tool's own schema and are measured already.
 - **ARC-13, the rest:** the explanation for a disabled tool moved to `ToolRegistry.disabled`. The
   gate per write mode stays in `src/server/handlers.ts`: the rule itself (`writeModeFor`) is already
   in the registry, and what is left is the cache of gate instances, which are built from the clock,

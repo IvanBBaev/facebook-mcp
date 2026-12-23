@@ -131,10 +131,16 @@ PASS|FAIL`, one issue per trial. On a PASS for a client, the author may flip tha
 client's row in the README's **Client compatibility** table to verified, citing
 the issue.
 
+Record every trial, PASS or FAIL, in the setup table of
+[verification.md](../verification.md#setup-clients-and-transports) too: in the row
+"Onboarding by someone new to the project", give the verdict, the date, the client,
+the server version and a link to the issue.
+
 Afterwards, have the tester revoke the token (Meta Business Settings, or remove
 the app) and delete the env file — see [offboarding.md](offboarding.md).
 
 ## Related
 
 - [onboarding.md](onboarding.md) — the procedure under test.
+- [verification.md](../verification.md) — where the result is recorded.
 - [README → Setup](../../README.md#setup) — where the tester starts.

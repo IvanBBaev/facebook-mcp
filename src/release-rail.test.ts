@@ -219,10 +219,47 @@ test('notes: an oversized section is cut between entries and links to the full t
   assert.doesNotMatch(notes(1000), /shortened/);
 });
 
+test('notes: a cut inside <details> closes the block, and drops a block it empties', () => {
+  const block = (heading: string, ...entries: readonly string[]): string =>
+    `### ${heading}\n\n<details>\n<summary>${entries.length} entries</summary>\n\n` +
+    `${entries.join('\n')}\n\n</details>`;
+  const long = `- ${'x'.repeat(400)}`;
+  const kept = (...blocks: readonly string[]): string => {
+    const changelog = `## [2.0.0] - 2027-01-01\n\n${blocks.join('\n\n')}\n`;
+    const notes = rail.releaseNotes({
+      changelog,
+      version: '2.0.0',
+      repo: 'o/r',
+      limit: 300,
+    });
+    const [body, rest] = notes.split('\n\n**These notes are shortened.**');
+    assert.ok(rest !== undefined, 'the notes were not shortened');
+    return String(body);
+  };
+  const added = block('Added', '- First.');
+
+  // Cut inside the second block: only that one is still open.
+  assert.equal(
+    kept(added, block('Fixed', '- Second.', long)),
+    `${added}\n\n### Fixed\n\n<details>\n<summary>2 entries</summary>\n\n- Second.\n\n</details>`,
+  );
+  // Every entry of the second block is cut: its heading and its tags go as well.
+  assert.equal(kept(added, block('Fixed', long)), added);
+  // Nested blocks are closed one by one.
+  const nested =
+    '### Fixed\n\n<details>\n\n<details open>\n<summary>a</summary>\n\n- Second.';
+  assert.equal(kept(`${nested}\n${long}`), `${nested}\n\n</details>\n\n</details>`);
+  // A tag shown as code opens nothing.
+  const code = '### Fixed\n\n- Prints `<details>`.\n  ```\n  <details>\n  ```';
+  assert.equal(kept(`${code}\n${long}`), code);
+});
+
 test('notes: the largest section of the real CHANGELOG fits a GitHub release body', async () => {
   const changelog = await readFile(join(REPO_ROOT, 'CHANGELOG.md'), 'utf8');
   const notes = rail.releaseNotes({ changelog, version: '0.8.0', repo: 'o/r' });
   assert.ok(notes.length > 50_000 && notes.length < 125_000, String(notes.length));
+  const count = (tag: RegExp): number => notes.match(tag)?.length ?? 0;
+  assert.equal(count(/^<details>$/gm), count(/^<\/details>$/gm));
 });
 
 // ---------------------------------------------------------------------------

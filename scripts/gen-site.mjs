@@ -286,7 +286,7 @@ function renderStatus(f) {
     lines: paragraph(
       `<strong>Status, honestly.</strong> All ${numberWord(f.packageCount)} packages ` +
         'are implemented and covered by hermetic tests, but every one of those tests ' +
-        'runs against fakes and recorded fixtures behind a network fence. Version ' +
+        'runs against fakes and hand-written fixtures behind a network fence. Version ' +
         `${esc(f.version)} is published on npm with provenance — published, implemented ` +
         'and tested in isolation, not proven in production. Nothing has been verified ' +
         `against the live Graph API yet. Treat this as a ${f.stage} project.`,
@@ -476,7 +476,7 @@ function renderFaqStatus(f) {
       ...paragraph(
         `Version ${esc(f.version)} is published on npm, but the project is still ` +
           `${f.stage} and the automated test suite runs entirely against fakes and ` +
-          'recorded fixtures behind a network fence — no behaviour has been verified ' +
+          'hand-written fixtures behind a network fence — no behaviour has been verified ' +
           'against the live Graph API yet. A manual smoke harness exists for exactly ' +
           'that, gated behind <code>FB_SMOKE=1</code> and never run in CI.',
       ),

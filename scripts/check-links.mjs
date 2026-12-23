@@ -52,18 +52,10 @@ const FRAGMENT = /^changes\/unreleased\/(?!README\.md$)[^/]+\.md$/;
  */
 
 /**
- * Known broken links. Remove an entry as soon as the check calls it removable.
+ * Known broken links; none today. Remove an entry as soon as the check calls it removable.
  * @type {readonly Exception[]}
  */
-export const LINK_EXCEPTIONS = Object.freeze([
-  {
-    file: 'docs/analysis/v3/05-parallel-task-breakdown.md',
-    subject: '../../verification.md',
-    max: 1,
-    reason: 'doc 05 §2 names the verification record before task D03 creates it',
-    until: 'D03 (branch task/d02-d05-docs)',
-  },
-]);
+export const LINK_EXCEPTIONS = Object.freeze([]);
 
 // ---------------------------------------------------------------------------
 // Files

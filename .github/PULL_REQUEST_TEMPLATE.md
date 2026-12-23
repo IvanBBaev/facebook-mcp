@@ -23,9 +23,15 @@ Closes #<!-- issue number, or "N/A" with a one-line reason -->
 
 ## Checklist
 
-- [ ] `npm run check` passes locally (typecheck → lint → format:check → build → test).
-- [ ] Imports respect the layer rule (`core ← api ← mcp ← tools`, leftward only;
-      `tools` never imports `core/http`).
+- [ ] `npm run check` passes locally (install-script guard → typecheck → lint →
+      format:check → build → tests with the coverage ratchet).
+- [ ] `npm run metadata:check` passes after a build, and regenerated files are
+      committed if they changed.
+- [ ] A changelog fragment is in `changes/unreleased/` if a user would notice the
+      change; `CHANGELOG.md` itself is not edited.
+- [ ] Imports respect the layer rule (`core ← api ← mcp ← tools ← cli ← server`,
+      leftward only; `cli` never imports `tools`, and `tools` never imports
+      `core/http`).
 - [ ] New/changed behavior is covered by colocated `*.test.ts` tests, and no test
       hits the network (the fence stays intact; live checks live under
       `scripts/smoke/`).
