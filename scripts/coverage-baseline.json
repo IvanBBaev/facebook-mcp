@@ -137,6 +137,7 @@
     "src/mcp/journal.ts": [6, 9, 0],
     "src/mcp/launch-command.ts": [0, 0, 0],
     "src/mcp/packages.ts": [0, 0, 0],
+    "src/mcp/payload.ts": [0, 0, 0],
     "src/mcp/registry.ts": [0, 1, 0],
     "src/mcp/result.ts": [2, 9, 0],
     "src/mcp/taint.ts": [0, 2, 0],

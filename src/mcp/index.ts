@@ -26,6 +26,7 @@ export {
   PLAN_IN_PROGRESS_MESSAGE,
   PLAN_TTL_MS,
   TAINT_LATCH_WARNING,
+  type SessionWriteGate,
   type WriteGate,
   type WriteGateDeps,
   APPLIED_VERDICT,

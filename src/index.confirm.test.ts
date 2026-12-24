@@ -183,10 +183,8 @@ interface RecordedPrompt {
  * Connect a client that CAN answer an elicitation prompt, recording every prompt
  * it was shown and answering each through `respond`.
  *
- * The advertised capability is `{ form: {} }` rather than the bare `{}` of the
- * older spec revision: this SDK's server-side `elicitInput` requires the `form`
- * sub-capability, so a bare `{}` never reaches the client at all (it throws
- * inside the SDK, which `createConfirmer` then treats as a failed elicitation).
+ * The advertised capability is `{ form: {} }`; the bare `{}` of the older spec
+ * revision means the same and is covered in `src/conformance/tools.test.ts`.
  */
 async function connectEliciting(
   deps: BuildServerDeps,

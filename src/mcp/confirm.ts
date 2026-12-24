@@ -118,6 +118,15 @@ export interface PlanConfirmer {
   ): Promise<ConfirmationResponse>;
 }
 
+/** The confirmer of one server, shared by its calls. */
+export interface SessionConfirmer extends PlanConfirmer {
+  /**
+   * The same confirmer (one set of codes and attempt counters) prompting through
+   * another capability: a prompt has to travel on the stream of the call it is for.
+   */
+  withElicit(elicit: ElicitCapability): PlanConfirmer;
+}
+
 /** Wrong codes after which a plan can no longer be confirmed by code (SEC-02). */
 export const MAX_CODE_FAILURES_PER_PLAN = 5;
 /** Wrong codes after which the code route is off until the server restarts. */
@@ -286,8 +295,8 @@ function createCodeRoute(dir: string): CodeRoute {
  * The gate has no `writeMode`/env input, so it cannot be bypassed by
  * `FB_WRITE_MODE` (B1).
  */
-export function createConfirmer(deps: ConfirmerDeps): PlanConfirmer {
-  const { elicit, settings, resolveOperatorToken } = deps;
+export function createConfirmer(deps: ConfirmerDeps): SessionConfirmer {
+  const { settings, resolveOperatorToken } = deps;
   // Only an absent mode or an explicit `static` accepts the token itself; any
   // other value is held to the stricter code route.
   const codeRoute =
@@ -371,7 +380,8 @@ export function createConfirmer(deps: ConfirmerDeps): PlanConfirmer {
     };
   }
 
-  return {
+  const promptingThrough = (elicit: ElicitCapability | undefined): SessionConfirmer => ({
+    withElicit: promptingThrough,
     async confirm(
       request: ConfirmationRequest,
       operatorToken?: string,
@@ -420,5 +430,6 @@ export function createConfirmer(deps: ConfirmerDeps): PlanConfirmer {
       }
       return viaOperatorToken(request, operatorToken, binding);
     },
-  };
+  });
+  return promptingThrough(deps.elicit);
 }

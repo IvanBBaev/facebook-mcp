@@ -5,7 +5,19 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 
 import type { ConfirmationRequest } from '../core/index.js';
 import { evidenceLines, plainLine } from '../mcp/evidence.js';
-import type { ElicitCapability } from '../mcp/index.js';
+import { PLAN_TTL_MS, type ElicitCapability } from '../mcp/index.js';
+
+/**
+ * How long a prompt waits for its human. The SDK default of 60 seconds is too short
+ * to read what a delete or a spend will do; a plan does not live longer than this.
+ */
+export const PROMPT_TIMEOUT_MS = PLAN_TTL_MS;
+
+/** The `tools/call` a prompt belongs to. */
+export interface PromptingCall {
+  readonly requestId: string | number;
+  readonly signal: AbortSignal;
+}
 
 /**
  * Bind the live MCP session's elicitation capability into the shape the
@@ -21,8 +33,12 @@ import type { ElicitCapability } from '../mcp/index.js';
  * catches and converts into the operator-token route. That is deliberate — the
  * fall-through lives in one place and is reported truthfully as
  * `method: 'operator_token'` or `'denied'`, never as an elicitation.
+ *
+ * The prompt carries the id of its `tools/call`: over HTTP it then travels on that
+ * call's own stream. Without the id it goes to the optional GET stream, and a client
+ * that opened none is never asked. A cancelled call also withdraws its prompt.
  */
-export function elicitVia(server: Server): ElicitCapability {
+export function elicitVia(server: Server, call: PromptingCall): ElicitCapability {
   return async (request: ConfirmationRequest) => {
     // `Server.elicitInput` demands `elicitation.form` specifically, not merely
     // `elicitation` — a client advertising a bare `elicitation: {}` would sail
@@ -31,20 +47,27 @@ export function elicitVia(server: Server): ElicitCapability {
     if (server.getClientCapabilities()?.elicitation?.form === undefined) {
       throw new Error('the connected client does not support MCP form elicitation');
     }
-    const result = await server.elicitInput({
-      message: elicitationPrompt(request),
-      requestedSchema: {
-        type: 'object',
-        properties: {
-          confirm: {
-            type: 'boolean',
-            title: 'Perform this action',
-            description: `Tick to authorize this ${request.tier} write. Leave unticked to refuse.`,
+    const result = await server.elicitInput(
+      {
+        message: elicitationPrompt(request),
+        requestedSchema: {
+          type: 'object',
+          properties: {
+            confirm: {
+              type: 'boolean',
+              title: 'Perform this action',
+              description: `Tick to authorize this ${request.tier} write. Leave unticked to refuse.`,
+            },
           },
+          required: ['confirm'],
         },
-        required: ['confirm'],
       },
-    });
+      {
+        relatedRequestId: call.requestId,
+        signal: call.signal,
+        timeout: PROMPT_TIMEOUT_MS,
+      },
+    );
     if (result.action !== 'accept') {
       return {
         confirmed: false,
