@@ -244,6 +244,11 @@ export interface PackageMatrixRow {
   readonly missingPermissions: readonly string[];
   /** Tools that cannot run under the granted scopes (populated for `partial`). */
   readonly blockedTools: readonly string[];
+  /**
+   * Page tasks the package's tools need (META-08). Documentation, not a check:
+   * the granted tasks are not read, so `status` never reflects them.
+   */
+  readonly pageTasks: readonly string[];
 }
 
 /** Metric-probe slice of the report. */

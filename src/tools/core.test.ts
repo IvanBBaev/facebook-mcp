@@ -7,6 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 
 import {
   createFakeClock,
@@ -19,7 +20,13 @@ import {
   type FakeFbRequest,
   type FakePageResolver,
 } from '../core/fakes/index.js';
-import { createFbRequest, GraphApiError } from '../core/index.js';
+import {
+  classifyGraphError,
+  createFbRequest,
+  createPagesRegistry,
+  GraphApiError,
+  loadSettings,
+} from '../core/index.js';
 import type {
   JsonRequest,
   Logger,
@@ -28,6 +35,7 @@ import type {
   ToolResult,
   ToolSpec,
 } from '../core/index.js';
+import { connect, makeHarness } from '../testing/harness/server.js';
 import { withFetch, type FetchMock } from '../testing/index.js';
 import { createCorePackage, createUsageTracker } from './core.js';
 
@@ -501,7 +509,8 @@ test('list_pages says the listing was CUT instead of passing one window off as t
   // cut", never "your Page does not exist".
   assert.equal(parsed.hasMore, true);
   assert.match(String(parsed.note), /MORE Pages/);
-  assert.match(String(parsed.note), /raw Page ID/);
+  // The registry takes no arbitrary Page ID, so the note must not promise it.
+  assert.match(String(parsed.note), /only the default Page and the Pages the operator/);
   assert.equal(parsed.count, 1, 'count is the size of this window, not of the set');
   // And the window is asked for explicitly — Graph's own default edge page is 25.
   assert.equal(lastJson(fb).params?.limit, 100);
@@ -1078,7 +1087,9 @@ test('whoami keeps the Graph identity of a debug_token failure (code, subcode, M
   // 190/463 (expired) and 190/460 (password changed) need different fixes; the
   // subcode and Meta's own sentence are the only things that tell them apart.
   assert.deepEqual(sc?.graphError, {
-    code: 190,
+    error: 'Error validating access token: Session has expired',
+    code: 'graph_error',
+    graphCode: 190,
     subcode: 463,
     type: 'OAuthException',
     httpStatus: 400,
@@ -1267,4 +1278,177 @@ test('usage leaves `recent` off when nothing has been observed', async () => {
     assert.ok(sc);
     assert.equal('recent' in sc, false);
   }
+});
+
+// ---------------------------------------------------------------------------
+// L2.core: every whoami / usage result against the advertised schema, through
+// the real server, and the Pages facebook_list_pages may send the caller to
+// ---------------------------------------------------------------------------
+
+/** A Graph failure with every optional field set, classified by the real matrix. */
+function fullGraphError(code: number, subcode?: number, httpStatus = 400): GraphApiError {
+  const message = `synthetic failure ${String(code)}`;
+  return new GraphApiError(message, {
+    code,
+    ...(subcode !== undefined ? { subcode } : {}),
+    type: 'OAuthException',
+    httpStatus,
+    fbtraceId: 'AtraceSynthetic',
+    userTitle: 'A title',
+    userMessage: 'A message',
+    action: classifyGraphError({
+      code,
+      ...(subcode !== undefined ? { subcode } : {}),
+      message,
+    }),
+  });
+}
+
+/** Call a no-argument tool over a real MCP session and validate as a strict client. */
+async function callChecked(
+  name: string,
+  script: (fb: FakeFbRequest) => void,
+  settings?: Settings,
+): Promise<{ isError: boolean; structured: Record<string, unknown> }> {
+  const { deps, fb } = makeHarness(settings !== undefined ? { settings } : {});
+  script(fb);
+  const { client, close } = await connect(deps);
+  try {
+    const { tools } = await client.listTools();
+    const schema = tools.find((t) => t.name === name)?.outputSchema;
+    assert.ok(schema, `${name} advertises an output schema`);
+    const result = (await client.callTool({ name, arguments: {} })) as {
+      isError?: boolean;
+      structuredContent?: Record<string, unknown>;
+    };
+    const structured = result.structuredContent;
+    assert.ok(structured, `${name} returned no structuredContent`);
+    // The SDK client skips validation of an error result, so it is done here.
+    const verdict = new AjvJsonSchemaValidator().getValidator(schema)(structured);
+    assert.ok(
+      verdict.valid,
+      `${verdict.errorMessage ?? ''} ${JSON.stringify(structured)}`,
+    );
+    return { isError: result.isError === true, structured };
+  } finally {
+    await close();
+  }
+}
+
+test('the advertised whoami schema accepts every result the tool can return', async () => {
+  const debug = (req: { path: string }) => req.path === '/debug_token';
+  const failures: readonly unknown[] = [
+    fullGraphError(190, 463),
+    fullGraphError(4),
+    fullGraphError(200, undefined, 403),
+    fullGraphError(1, undefined, 500),
+    // A transport fault: a local sentinel code, no Graph number.
+    fullGraphError(0, undefined, 0),
+    // Never classified: none of the optional fields.
+    new GraphApiError('bare', { code: 100, httpStatus: 400 }),
+    new Error('socket hang up'),
+  ];
+  for (const failure of failures) {
+    const { isError, structured } = await callChecked('facebook_whoami', (fb) => {
+      fb.on(debug, fbErr(failure as Error));
+    });
+    assert.equal(isError, true);
+    assert.equal(typeof structured.error, 'string');
+  }
+  const answers: readonly unknown[] = [
+    {
+      data: {
+        is_valid: true,
+        type: 'PAGE',
+        app_id: '1',
+        user_id: '2',
+        profile_id: '3',
+        scopes: ['pages_show_list'],
+        expires_at: 1_900_000_000,
+        data_access_expires_at: 1_900_000_000,
+      },
+    },
+    { data: { is_valid: true, scopes: [] } },
+    { data: { is_valid: true, scopes: [], expires_at: 0 } },
+    { data: { is_valid: false, error: { code: 190, message: 'expired' } } },
+  ];
+  for (const answer of answers) {
+    const { isError } = await callChecked('facebook_whoami', (fb) => {
+      fb.on(debug, fbOk(answer));
+    });
+    assert.equal(isError, false);
+  }
+  const { settings: tokenless } = loadSettings({
+    env: { FB_PACKAGES_DENY: 'posts,reader,insights,moderation,messages' },
+    loadEnvFile: false,
+  });
+  const none = await callChecked('facebook_whoami', () => undefined, tokenless);
+  assert.match(String(none.structured.error), /No access token configured/);
+});
+
+test('whoami reports a Graph failure as the unified envelope and never points at itself', async () => {
+  const expired = await callChecked('facebook_whoami', (fb) => {
+    fb.on((req) => req.path === '/debug_token', fbErr(fullGraphError(200)));
+  });
+  const refused = expired.structured.graphError as Record<string, unknown>;
+  assert.equal(refused.code, 'graph_error');
+  assert.equal(refused.graphCode, 200);
+  assert.equal(refused.category, 'permission');
+  assert.equal(refused.retryable, false);
+  assert.equal(typeof refused.action, 'string');
+  assert.equal(refused.nextTool, undefined, 'facebook_whoami is the call that failed');
+
+  const throttled = await callChecked('facebook_whoami', (fb) => {
+    fb.on((req) => req.path === '/debug_token', fbErr(fullGraphError(4)));
+  });
+  const limit = throttled.structured.graphError as Record<string, unknown>;
+  assert.equal(limit.retryable, true);
+  assert.equal(limit.nextTool, 'facebook_usage');
+});
+
+test('the advertised usage schema accepts a probe, a throttle and a failed probe', async () => {
+  const me = (req: { path: string }) => req.path === '/me';
+  for (const script of [
+    fbOk({ id: '1' }, { 'x-app-usage': '{"call_count":10}' }),
+    fbOk({ id: '1' }),
+    fbErr(fullGraphError(4)),
+    fbErr(new Error('socket hang up')),
+  ]) {
+    const { isError } = await callChecked('facebook_usage', (fb) => {
+      fb.on(me, script);
+    });
+    assert.equal(isError, false);
+  }
+});
+
+test('list_pages promises exactly the Pages the registry resolves', async () => {
+  const { settings } = loadSettings({
+    env: {
+      FB_ACCESS_TOKEN: 'EAA-runtime',
+      FB_PAGE_ID: '111',
+      FB_PROFILE_BRAND_PAGE_ID: '222',
+      FB_PROFILE_BRAND_TOKEN: 'EAA-brand',
+    },
+    loadEnvFile: false,
+  });
+  const fb = createFakeFbRequest();
+  fb.on((req) => req.path === '/111', fbOk({ id: '111', access_token: 'EAA-page' }));
+  const pages = createPagesRegistry({
+    settings,
+    fbRequest: fb.fn,
+    clock: createFakeClock(0),
+    redactor: createFakeRedactor(),
+  });
+  assert.equal((await pages.resolvePage('111')).pageId, '111');
+  assert.equal((await pages.resolvePage('222')).pageId, '222');
+  assert.equal((await pages.resolvePage('brand')).pageId, '222');
+  // Listed by /me/accounts or not, a Page nobody configured is refused.
+  await assert.rejects(() => pages.resolvePage('333'), /Unknown Page reference/);
+
+  const { description } = tool('facebook_list_pages');
+  assert.match(
+    description,
+    /only the default Page and the Pages the operator configured/,
+  );
+  assert.doesNotMatch(description, /raw Page ID/);
 });

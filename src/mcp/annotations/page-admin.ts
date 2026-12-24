@@ -7,5 +7,5 @@
 import type { AnnotationRow } from './row.js';
 
 export const ANNOTATIONS_PAGE_ADMIN: readonly AnnotationRow[] = [
-  ['facebook_update_page_profile', false, false, true, true, 'reversible'],
+  ['facebook_update_page_profile', false, true, true, true, 'irreversible'],
 ];
