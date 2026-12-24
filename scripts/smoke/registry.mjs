@@ -271,6 +271,7 @@ export function registerSmoke(spec) {
  *   id: 'posts',                       // required, unique
  *   title: 'Marked Page posts',        // required, one line
  *   packages: ['reader', 'posts'],     // FB_TOOL_PACKAGES the sweep needs
+ *   requires: [],                      // env vars without which it is left out
  *   sweep: async (ctx) => [ ... ],     // required → array of SweepItem
  * });
  * ```
@@ -303,6 +304,7 @@ export function registerSweeper(spec) {
     id,
     title: requireString(spec, 'title', where),
     packages: optionalStringArray(spec, 'packages', where),
+    requires: optionalStringArray(spec, 'requires', where),
     sweep: spec.sweep,
   });
   sweepers.set(id, entry);
@@ -319,6 +321,16 @@ export function listSmokes() {
 /** Every registered sweeper, in id order. */
 export function listSweepers() {
   return [...sweepers.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * The sweepers this environment can run. One whose `requires` is not met is left
+ * out: without the variable no smoke can have created what it sweeps.
+ */
+export function activeSweepers(env = process.env, all = listSweepers()) {
+  return all.filter((sweeper) =>
+    (sweeper.requires ?? []).every((name) => (env[name] ?? '').trim() !== ''),
+  );
 }
 
 /** Test seam: forget every registration (the runner never needs this). */

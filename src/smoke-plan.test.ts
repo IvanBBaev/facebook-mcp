@@ -367,6 +367,34 @@ test('the ad account id accepts act_<digits> and bare digits only', () => {
   }
 });
 
+test('a boost needs its own test ad account, the two limits and well-formed amounts', () => {
+  const only = ['boost/engagement'];
+  const boostEnv = {
+    FB_SMOKE_TEST_AD_ACCOUNT_ID: 'act_123456',
+    FB_ADS_BUDGET_CEILING: '100',
+    FB_ADS_CAMPAIGN_SPEND_CAP_MAX: '100',
+  };
+  const good = planFor(goodEnv(boostEnv), { only });
+  assert.deepEqual(good.problems, []);
+  assert.ok(good.leftBehind.some((entry) => /creative/.test(entry.item)));
+  assert.match(plan.formatPlan(good, goodEnv(boostEnv)), /archived, not deleted/);
+
+  // The account the read smokes use is no substitute.
+  const missing = planFor(goodEnv({ FB_AD_ACCOUNT_ID: 'act_123456' }), { only });
+  assert.equal(rowOf(missing, 'boost/engagement').status, 'blocked');
+  assert.match(rowOf(missing, 'boost/engagement').reason, /FB_SMOKE_TEST_AD_ACCOUNT_ID/);
+  assert.doesNotMatch(plan.formatPlan(missing, {}), /archived, not deleted/);
+
+  const badMoney = goodEnv({ ...boostEnv, FB_SMOKE_BOOST_SPEND_CAP_MINOR: '1.5' });
+  assert.ok(hasProblem(planFor(badMoney, { only }), /FB_SMOKE_BOOST_SPEND_CAP_MINOR/));
+  assert.equal(planFor(badMoney).runnable, true, 'an unselected boost only warns');
+
+  // Off by default.
+  const row = rowOf(planFor(goodEnv(boostEnv)), 'boost/engagement');
+  assert.equal(row.status, 'skip');
+  assert.match(row.reason, /include-budget/);
+});
+
 test('a Reel outside FB_MEDIA_DIR is a problem for a selected Reel smoke', (t) => {
   const { dir } = mediaFixture(t);
   const outside = mkdtempSync(join(tmpdir(), 'smoke-plan-out-'));

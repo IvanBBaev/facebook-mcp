@@ -21,6 +21,14 @@ import { realpathSync, statSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import {
+  ARCHIVE_TOOL,
+  BOOST_TOOL,
+  activationProblem,
+  adAccountProblem,
+  archivePreviewProblem,
+  boostPreviewProblem,
+} from './ads-guard.mjs';
 import { clip, scrub } from './log.mjs';
 import { findMarkerNonce } from './nonce.mjs';
 
@@ -40,6 +48,12 @@ export class SmokeToolError extends Error {
 /** A write was about to go somewhere it must never go. Always fatal. */
 export class SmokeSafetyError extends Error {
   name = 'SmokeSafetyError';
+
+  /** `payload` is the tool answer behind the error, when there is one. */
+  constructor(message, payload) {
+    super(message);
+    this.payload = payload;
+  }
 }
 
 /** The server build is missing or unusable. */
@@ -231,7 +245,7 @@ function parsePayload(tool, result) {
  * @param {string} opts.cwd  repository root
  * @param {number} opts.timeoutMs  per-request timeout handed to the SDK
  * @param {string} opts.nonce  this run's nonce (marker enforcement)
- * @param {{profile: string, pageId: string|undefined}} opts.writeTarget
+ * @param {{profile: string, pageId: string|undefined, adAccountId?: string}} opts.writeTarget
  * @param {ReturnType<import('./log.mjs').createLogger>} opts.log
  */
 /**
@@ -341,6 +355,9 @@ export async function startSmokeClient(opts) {
   const answered = createCallLog();
 
   const callToolRaw = async (tool, args = {}) => {
+    // The one place every call goes through, so nothing here can activate an ad.
+    const activation = activationProblem(tool, args);
+    if (activation !== undefined) throw new SmokeSafetyError(activation);
     const result = await client.callTool({ name: tool, arguments: args }, undefined, {
       timeout: timeoutMs,
     });
@@ -401,6 +418,11 @@ export async function startSmokeClient(opts) {
       );
     }
 
+    if (tool === BOOST_TOOL) {
+      const problem = adAccountProblem(tool, planArgs, writeTarget.adAccountId);
+      if (problem !== undefined) throw new SmokeSafetyError(problem);
+    }
+
     const preview = await callTool(tool, planArgs);
     if (preview.status !== 'preview' || preview.applied !== false) {
       throw new SmokeSafetyError(
@@ -416,6 +438,12 @@ export async function startSmokeClient(opts) {
     if (typeof preview.planId !== 'string' || preview.planId === '') {
       throw new SmokeSafetyError(`${tool}: preview carried no planId, cannot apply`);
     }
+    if (tool === BOOST_TOOL) {
+      const problem = boostPreviewProblem(preview, writeTarget.adAccountId);
+      if (problem !== undefined) {
+        throw new SmokeSafetyError(`${tool}: ${problem} — nothing was applied`);
+      }
+    }
 
     const applyArgs = { ...planArgs, apply: true, plan_id: preview.planId };
 
@@ -425,8 +453,10 @@ export async function startSmokeClient(opts) {
     //
     // `spend` is deliberately NOT included: no amount of harness configuration
     // may auto-approve a write that moves money. A spend-tier apply stays a
-    // separate, deliberate human act — which is also why the ads smokes read
-    // only and never reach this branch.
+    // separate, deliberate human act. `facebook_boost_post` IS irreversible and
+    // so gets the token, but only after `boostPreviewProblem` above proved that
+    // everything it creates is PAUSED; activating it is a spend write, on a tool
+    // `callToolRaw` refuses outright.
     //
     // An outbound `reversible` write needs the same approval once the session has
     // read untrusted content (SEC-01); the preview says so in its warnings.
@@ -456,9 +486,46 @@ export async function startSmokeClient(opts) {
     if (applied.status !== 'applied' || applied.applied !== true) {
       throw new SmokeSafetyError(
         `${tool}: apply did not report success: ${clip(JSON.stringify(applied), 300)}`,
+        applied,
       );
     }
     return { preview, applied };
+  };
+
+  /**
+   * Archive one ads object this run created, on the test ad account. Separate
+   * from `applyWrite` because an ads object belongs to no Page: the proof that it
+   * is ours is the account and the run marker in the name Meta just returned
+   * (`archivePreviewProblem`). Handed to sweepers only.
+   */
+  const archiveAdObject = async ({ objectId, level }) => {
+    const args = {
+      object_id: objectId,
+      level,
+      ad_account_id: writeTarget.adAccountId,
+    };
+    const target = adAccountProblem(ARCHIVE_TOOL, args, writeTarget.adAccountId);
+    if (target !== undefined) throw new SmokeSafetyError(target);
+    const preview = await callTool(ARCHIVE_TOOL, args);
+    const problem =
+      preview.status !== 'preview' || typeof preview.planId !== 'string'
+        ? 'expected a dry-run preview'
+        : archivePreviewProblem(preview, { objectId, level, nonce });
+    if (problem !== undefined) {
+      throw new SmokeSafetyError(`${ARCHIVE_TOOL}: ${problem} — nothing was archived`);
+    }
+    const applied = await callTool(ARCHIVE_TOOL, {
+      ...args,
+      apply: true,
+      plan_id: preview.planId,
+      ...(confirmToken !== undefined ? { confirm_token: confirmToken } : {}),
+    });
+    if (applied.status !== 'applied' || applied.applied !== true) {
+      throw new SmokeSafetyError(
+        `${ARCHIVE_TOOL}: apply did not report success: ${clip(JSON.stringify(applied), 300)}`,
+        applied,
+      );
+    }
   };
 
   return {
@@ -466,6 +533,7 @@ export async function startSmokeClient(opts) {
     callTool,
     callToolRaw,
     applyWrite,
+    archiveAdObject,
     listTools: () => client.listTools(undefined, { timeout: timeoutMs }),
     /**
      * Tool names this session has had an answer from, sorted — all of them, or

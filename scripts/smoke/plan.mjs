@@ -32,7 +32,7 @@ import {
   resolveSmokeEnv,
 } from './env.mjs';
 import { clip, scrub } from './log.mjs';
-import { selectFrom } from './registry.mjs';
+import { activeSweepers, selectFrom } from './registry.mjs';
 
 /** The server's floor for FB_CONFIRM_TOKEN (MIN_CONFIRM_TOKEN_CHARS, src/core/settings.ts). */
 export const MIN_CONFIRM_TOKEN_CHARS = 16;
@@ -43,8 +43,18 @@ export const REHEARSAL_VARS = Object.freeze([
   'FB_SMOKE_REHEARSAL_GRAPH',
 ]);
 
+/** Optional money overrides of the boost smokes, in minor units. */
+const BOOST_MONEY_VARS = Object.freeze([
+  'FB_SMOKE_BOOST_SPEND_CAP_MINOR',
+  'FB_SMOKE_BOOST_DAILY_BUDGET_MINOR',
+]);
+
 /** Variables the harness reads beyond `SMOKE_ENV`, declared by smokes in `requires`. */
-const SMOKE_OPTION_VARS = Object.freeze(['FB_SMOKE_PHOTO_URL', 'FB_SMOKE_REEL_PATH']);
+const SMOKE_OPTION_VARS = Object.freeze([
+  'FB_SMOKE_PHOTO_URL',
+  'FB_SMOKE_REEL_PATH',
+  ...BOOST_MONEY_VARS,
+]);
 
 /**
  * Non-FB_SMOKE names a misspelt FB_SMOKE_* variable most likely meant. Only used
@@ -72,6 +82,7 @@ const ALIASES = Object.freeze({
   FB_SMOKE_READ_TOKEN: SMOKE_ENV.readPageToken,
   FB_SMOKE_TEST_TOKEN: SMOKE_ENV.testPageToken,
   FB_SMOKE_TEST_PAGE: SMOKE_ENV.testPageId,
+  FB_SMOKE_AD_ACCOUNT_ID: SMOKE_ENV.testAdAccountId,
   FB_SMOKE_PAGE: SMOKE_ENV.readPageId,
 });
 
@@ -311,16 +322,28 @@ function valueProblems(env, { relevant, sweepEnabled }) {
     }
   }
 
-  const adAccount = nonEmpty(env, 'FB_AD_ACCOUNT_ID');
-  if (adAccount !== undefined && !/^(act_)?\d+$/.test(adAccount)) {
+  for (const name of ['FB_AD_ACCOUNT_ID', SMOKE_ENV.testAdAccountId]) {
+    const adAccount = nonEmpty(env, name);
+    if (adAccount === undefined || /^(act_)?\d+$/.test(adAccount)) continue;
     const hint = /^act[-_ ]?\d+$/i.test(adAccount)
       ? ` — write it as act_${adAccount.replace(/^act[-_ ]?/i, '')}`
       : '';
     report(
-      'FB_AD_ACCOUNT_ID',
-      `FB_AD_ACCOUNT_ID must be act_<digits> or the bare digits (got ` +
+      name,
+      `${name} must be act_<digits> or the bare digits (got ` +
         `${JSON.stringify(clip(adAccount, 40))})${hint}`,
     );
+  }
+  for (const name of BOOST_MONEY_VARS) {
+    const amount = nonEmpty(env, name);
+    if (amount !== undefined && !/^[1-9]\d*$/.test(amount)) {
+      // Nothing requires these, so the variable that selects the boost decides.
+      report(
+        SMOKE_ENV.testAdAccountId,
+        `${name} must be a whole number of minor units above zero (got ` +
+          `${JSON.stringify(clip(amount, 40))})`,
+      );
+    }
   }
 
   const mediaDir = nonEmpty(env, 'FB_MEDIA_DIR');
@@ -394,7 +417,8 @@ function skipReason(smoke, { only, phases, sweepOnly, budgetSkips }) {
  *   sweepers: object[],
  * }} input
  */
-export function buildPlan({ env, args, smokes, sweepers }) {
+export function buildPlan({ env, args, smokes, sweepers: registered }) {
+  const sweepers = activeSweepers(env, registered);
   const problems = [];
   const warnings = [];
   const notes = [];
@@ -571,6 +595,7 @@ export function formatPlan(plan, env = process.env) {
     ['FB_MEDIA_DIR', describeValue(env, 'FB_MEDIA_DIR')],
     ['FB_SMOKE_REEL_PATH', describeValue(env, 'FB_SMOKE_REEL_PATH')],
     ['FB_AD_ACCOUNT_ID', describeValue(env, 'FB_AD_ACCOUNT_ID')],
+    [SMOKE_ENV.testAdAccountId, describeValue(env, SMOKE_ENV.testAdAccountId)],
   ];
   for (const [label, value] of config) {
     lines.push(`  ${label.padEnd(26)} ${value}`);
@@ -601,7 +626,7 @@ export function formatPlan(plan, env = process.env) {
   }
 
   lines.push('');
-  lines.push('Sweep (test Page only; deletes marked artifacts from ANY run)');
+  lines.push('Sweep (test Page: deletes marked artifacts from ANY run)');
   if (!plan.sweep.enabled) {
     lines.push(`  none — ${SMOKE_ENV.testPageId} is not set`);
   } else {

@@ -67,6 +67,9 @@ export function rehearsalEnv({ origin, fake, dirs }) {
     FB_SMOKE_REEL_PATH: dirs.reel,
     FB_MEDIA_DIR: dirs.media,
     FB_AD_ACCOUNT_ID: fake.ids.adAccountId,
+    FB_SMOKE_TEST_AD_ACCOUNT_ID: fake.ids.testAdAccountId,
+    FB_ADS_BUDGET_CEILING: '100',
+    FB_ADS_CAMPAIGN_SPEND_CAP_MAX: '100',
     // Isolation: the server reads its .env and journal from these, never from
     // the operator's real ~/.config or ~/.local/state.
     HOME: dirs.home,
@@ -103,15 +106,19 @@ export function rehearsalEnv({ origin, fake, dirs }) {
  * ad-account answer (see `startFakeGraph`), so a test can prove the ads smokes
  * flag a deprecated Marketing API pin.
  *
- * @param {{ args?: string[], timeoutMs?: number, echo?: boolean, adVersionWarning?: string }} [opts]
+ * `ads` makes the fake ad account refuse or alter parts of a boost (see
+ * `startFakeGraph`), so a test can rehearse a chain that fails half way.
+ *
+ * @param {{ args?: string[], timeoutMs?: number, echo?: boolean, adVersionWarning?: string, ads?: object }} [opts]
  */
 export async function rehearse({
   args = [],
   timeoutMs = 120_000,
   echo = false,
   adVersionWarning,
+  ads,
 } = {}) {
-  const fake = await startFakeGraph({ adVersionWarning });
+  const fake = await startFakeGraph({ adVersionWarning, ads });
   const root = mkdtempSync(join(tmpdir(), 'fb-smoke-rehearsal-'));
   const dirs = {
     home: join(root, 'home'),
@@ -165,6 +172,7 @@ export async function rehearse({
       ...result,
       requests: [...fake.requests],
       unhandled: [...fake.unhandled],
+      adWrites: [...fake.adWrites],
       ids: fake.ids,
     };
   } finally {

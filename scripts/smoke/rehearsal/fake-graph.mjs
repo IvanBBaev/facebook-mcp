@@ -38,6 +38,7 @@ export const REHEARSAL_IDS = Object.freeze({
   userId: '900000000000303',
   appId: '900000000000404',
   adAccountId: 'act_900000000000505',
+  testAdAccountId: 'act_900000000000707',
   visitorId: '900000000000606',
 });
 
@@ -222,9 +223,26 @@ function parseBody(buffer, contentType = '') {
  * on every ad-account (`/act_…`) answer: the test switch for the signal Meta
  * sends when it auto-upgrades a call on a deprecated Marketing API version.
  *
- * @param {{ now?: () => number, adVersionWarning?: string }} [opts]
+ * `ads` changes how the ad account answers a boost:
+ *  - `failStep`: refuse the POST that creates this step ('campaign' … 'ad');
+ *  - `failRollback`: refuse every delete, so a failed chain leaves objects;
+ *  - `adsetBidStrategy`: the ad set's `bid_strategy` read-back ('' = absent). By
+ *    default it is the campaign's: what D3 hopes for, not what Meta is known to do;
+ *  - `leftover`: a marked PAUSED campaign of another run (its nonce);
+ *  - `leftoverStatus`: that campaign's status.
+ *
+ * Every create and status change on an ads object is kept in `adWrites`.
+ *
+ * @param {{ now?: () => number, adVersionWarning?: string, ads?: {
+ *   failStep?: string, failRollback?: boolean, adsetBidStrategy?: string,
+ *   leftover?: string, leftoverStatus?: string } }} [opts]
  */
-export async function startFakeGraph({ now = () => Date.now(), adVersionWarning } = {}) {
+export async function startFakeGraph({
+  now = () => Date.now(),
+  adVersionWarning,
+  ads = {},
+} = {}) {
+  const adWrites = [];
   const ids = REHEARSAL_IDS;
   const requests = [];
   const unhandled = [];
@@ -453,6 +471,38 @@ export async function startFakeGraph({ now = () => Date.now(), adVersionWarning 
     });
   }
 
+  // ---- seed: the test ad account, empty unless a leftover is asked for -------
+  const testDigits = ids.testAdAccountId.replace(/^act_/, '');
+  put({
+    kind: 'adaccount',
+    id: ids.testAdAccountId,
+    fields: {
+      id: ids.testAdAccountId,
+      account_id: testDigits,
+      name: 'Rehearsal Test Ad Account',
+      account_status: 1,
+      currency: 'USD',
+      timezone_name: 'Etc/UTC',
+    },
+  });
+  if (ads.leftover !== undefined) {
+    const id = nextId();
+    const status = ads.leftoverStatus ?? 'PAUSED';
+    put({
+      kind: 'adobject',
+      level: 'campaign',
+      id,
+      fields: {
+        id,
+        name: `smoke boost [FBMCP-SMOKE ${ads.leftover}]`,
+        status,
+        effective_status: status,
+        account_id: testDigits,
+        ...adTimes,
+      },
+    });
+  }
+
   // ---- request handling ----------------------------------------------------
 
   const commentsOf = (parentId) =>
@@ -546,6 +596,9 @@ export async function startFakeGraph({ now = () => Date.now(), adVersionWarning 
         return notFound(first);
       }
       if (method === 'GET') return ok(nodeView(node, query));
+      if (node.kind === 'adobject' && method !== 'GET') {
+        return changeAdObject(node, method === 'DELETE' ? 'DELETED' : form.get('status'));
+      }
       if (method === 'DELETE') {
         node.deleted = true;
         return ok({ success: true });
@@ -616,7 +669,15 @@ export async function startFakeGraph({ now = () => Date.now(), adVersionWarning 
       if (level !== undefined) {
         return listPage(
           [...nodes.values()]
-            .filter((obj) => obj.kind === 'adobject' && obj.level === level)
+            .filter(
+              (obj) =>
+                obj.kind === 'adobject' &&
+                obj.level === level &&
+                obj.deleted !== true &&
+                obj.fields.account_id === node.fields.account_id &&
+                // Graph hides archived objects unless the filter asks for them.
+                (query.has('effective_status') || obj.fields.status !== 'ARCHIVED'),
+            )
             .map((obj) => pick(obj.fields, query)),
           query,
         );
@@ -637,6 +698,21 @@ export async function startFakeGraph({ now = () => Date.now(), adVersionWarning 
             },
           ],
         });
+      }
+    }
+
+    if (node.kind === 'adaccount' && segments.length === 2 && method === 'POST') {
+      return createAdObject(node, edge, form);
+    }
+    if (node.kind === 'adobject' && segments.length === 2 && method === 'GET') {
+      const level = { adsets: 'adset', ads: 'ad' }[edge];
+      if (level !== undefined) {
+        const rows = childrenOf(node).filter((child) => child.level === level);
+        return ok({ data: [], summary: { total_count: rows.length } });
+      }
+      if (edge === 'previews') {
+        const src = `https://www.facebook.com/ads/api/preview_iframe.php?d=${node.id}`;
+        return ok({ data: [{ body: `<iframe src="${src}"></iframe>` }] });
       }
     }
 
@@ -698,6 +774,12 @@ export async function startFakeGraph({ now = () => Date.now(), adVersionWarning 
     return {
       ...post.fields,
       is_published: post.published === true,
+      is_eligible_for_promotion: post.published === true,
+      ...(post.fields.link === undefined
+        ? {}
+        : {
+            attachments: { data: [{ type: 'share', unshimmed_url: post.fields.link }] },
+          }),
       comments: { data: [], summary: { total_count: commentsOf(post.id).length } },
       reactions: { data: [], summary: { total_count: 3 } },
     };
@@ -737,6 +819,80 @@ export async function startFakeGraph({ now = () => Date.now(), adVersionWarning 
   }
 
   // ---- writes --------------------------------------------------------------
+
+  /** Live ads objects under `node`, at any depth. */
+  function childrenOf(node) {
+    return [...nodes.values()].filter(
+      (child) =>
+        child.kind === 'adobject' &&
+        child.deleted !== true &&
+        (child.fields.campaign_id === node.id || child.fields.adset_id === node.id),
+    );
+  }
+
+  /** A body field: Graph takes nested values as JSON text. */
+  function formFields(form) {
+    return Object.fromEntries(
+      [...form].map(([key, value]) => [
+        key,
+        /^[[{]/.test(value) ? JSON.parse(value) : value,
+      ]),
+    );
+  }
+
+  function createAdObject(account, edge, form) {
+    const step = {
+      campaigns: 'campaign',
+      adsets: 'adset',
+      adcreatives: 'creative',
+      ads: 'ad',
+    }[edge];
+    if (step === undefined) return undefined;
+    const body = formFields(form);
+    adWrites.push({ account: account.id, step, status: body.status, body });
+    if (ads.failStep === step) {
+      return graphError(400, 100, `Rehearsal: the ${step} was refused`);
+    }
+    const id = nextId();
+    if (step === 'creative') {
+      put({ kind: 'adcreative', id, fields: { ...body, id } });
+      return ok({ id });
+    }
+    const adset = step === 'ad' ? live(body.adset_id) : undefined;
+    const campaign = step === 'adset' ? live(body.campaign_id) : undefined;
+    const bid = ads.adsetBidStrategy ?? campaign?.fields.bid_strategy;
+    put({
+      kind: 'adobject',
+      level: step,
+      id,
+      fields: {
+        ...body,
+        id,
+        account_id: account.fields.account_id,
+        effective_status: body.status,
+        ...(adset === undefined ? {} : { campaign_id: adset.fields.campaign_id }),
+        ...(step === 'ad' ? { creative: live(body.creative.creative_id).fields } : {}),
+        ...(step === 'adset' && bid ? { bid_strategy: bid } : {}),
+        created_time: graphTime(now()),
+        updated_time: graphTime(now()),
+      },
+    });
+    return ok({ id });
+  }
+
+  /** A status write; archive and delete take the children along, as Meta does. */
+  function changeAdObject(node, status) {
+    adWrites.push({ account: `act_${node.fields.account_id}`, step: node.level, status });
+    if (!['ARCHIVED', 'DELETED', 'PAUSED'].includes(status)) return undefined;
+    if (status === 'DELETED' && ads.failRollback === true) {
+      return graphError(400, 100, 'Rehearsal: the delete was refused');
+    }
+    for (const target of [node, ...childrenOf(node)]) {
+      target.fields = { ...target.fields, status, effective_status: status };
+      if (status === 'DELETED') target.deleted = true;
+    }
+    return ok({ success: true });
+  }
 
   function createPost(page, form) {
     const postId = `${page.id}_${nextId()}`;
@@ -1030,6 +1186,7 @@ export async function startFakeGraph({ now = () => Date.now(), adVersionWarning 
     tokens: REHEARSAL_TOKENS,
     requests,
     unhandled,
+    adWrites,
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections?.();

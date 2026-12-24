@@ -15,7 +15,9 @@
 //   - writes only ever target the Page in `FB_SMOKE_TEST_PAGE_ID`;
 //   - that variable has NO fallback — not `FB_PAGE_ID`, not the first profile.
 //     If it is missing, write smokes and the sweeper refuse to run;
-//   - the test Page and the read Page must be different Pages.
+//   - the test Page and the read Page must be different Pages;
+//   - ads writes only ever target `FB_SMOKE_TEST_AD_ACCOUNT_ID`, which has no
+//     fallback to FB_AD_ACCOUNT_ID for the same reason.
 
 /** The gate variable. Anything other than exactly "1" means "do not run". */
 export const SMOKE_GATE_VAR = 'FB_SMOKE';
@@ -42,6 +44,7 @@ export const SMOKE_ENV = Object.freeze({
   readPageToken: 'FB_SMOKE_PAGE_TOKEN',
   testPageId: 'FB_SMOKE_TEST_PAGE_ID',
   testPageToken: 'FB_SMOKE_TEST_PAGE_TOKEN',
+  testAdAccountId: 'FB_SMOKE_TEST_AD_ACCOUNT_ID',
 });
 
 /** Raised when the harness refuses to run. Carries every problem found. */
@@ -52,6 +55,12 @@ export class SmokeConfigError extends Error {
     super(`refusing to run:\n  - ${problems.join('\n  - ')}`);
     this.problems = problems;
   }
+}
+
+/** The test ad account as `act_<digits>`, or undefined when it is not set. */
+export function testAdAccountId(env = process.env) {
+  const digits = nonEmpty(env, SMOKE_ENV.testAdAccountId)?.replace(/^act_/, '');
+  return digits === undefined ? undefined : `act_${digits}`;
 }
 
 /** True only for `FB_SMOKE=1`. Deliberately not "truthy". */
@@ -105,6 +114,7 @@ function tokenPathFor(env, pageId, overrideVar) {
  * @returns {{
  *   readPageId: string|undefined,
  *   testPageId: string|undefined,
+ *   testAdAccountId: string|undefined,
  *   sweepEnabled: boolean,
  *   packages: string[],
  *   childEnv: Record<string,string>,
@@ -295,6 +305,7 @@ export function resolveSmokeEnv({
   return {
     readPageId,
     testPageId,
+    testAdAccountId: testAdAccountId(env),
     sweepEnabled,
     packages: [...packages],
     warnings,

@@ -68,6 +68,7 @@ import {
   SmokeRegistrationError,
   listSmokes,
   listSweepers,
+  activeSweepers,
   loadModules,
   selectSmokes,
 } from './registry.mjs';
@@ -107,7 +108,7 @@ Options
                          leftovers. This is the "clean up after a crash" mode.
   --keep                 Skip the END sweep and leave this run's artifacts on
                          the test Page for inspection. The NEXT run's start
-                         sweep will delete them.
+                         sweep will delete them, except ads objects.
   --server <path>        Server entry point (default: build/index.js).
   --timeout <ms>         Per-smoke wall clock and per-request timeout
                          (default: ${DEFAULT_TIMEOUT_MS}).
@@ -122,6 +123,7 @@ Environment
                              No fallback: unset ⇒ write smokes refuse to run.
   ${SMOKE_ENV.readPageToken}      optional explicit Page token for the read Page
   ${SMOKE_ENV.testPageToken} optional explicit Page token for the test Page
+  ${SMOKE_ENV.testAdAccountId} ad account the boost smokes write to. No fallback.
 `;
 
 /** Parse `process.argv.slice(2)`. Exported so it can be exercised in isolation. */
@@ -347,6 +349,7 @@ async function runOneSmoke(smoke, { session, cfg, nonce, log, timeoutMs, control
     pages: {
       testProfile: TEST_PROFILE,
       testPageId: cfg.testPageId,
+      testAdAccountId: cfg.testAdAccountId,
       readProfile: READ_PROFILE,
       readPageId: cfg.readPageId,
     },
@@ -495,7 +498,8 @@ function printSummary({
   if (keep) {
     log.warn(
       `--keep: this run's artifacts were left on the test Page. The next run's start sweep ` +
-        'will delete them (or run with --sweep-only now).',
+        'will delete them (or run with --sweep-only now), except ads objects: ' +
+        'archive those by hand.',
     );
   }
 
@@ -629,7 +633,7 @@ async function main() {
     cfg = resolveSmokeEnv({
       smokes: selected,
       requireTestPage: args.sweepOnly,
-      sweepPackages: listSweepers().flatMap((sweeper) => sweeper.packages),
+      sweepPackages: activeSweepers().flatMap((sweeper) => sweeper.packages),
     });
   } catch (err) {
     if (err instanceof SmokeConfigError) {
@@ -667,7 +671,11 @@ async function main() {
       cwd: REPO_ROOT,
       timeoutMs: args.timeoutMs,
       nonce,
-      writeTarget: { profile: TEST_PROFILE, pageId: cfg.testPageId },
+      writeTarget: {
+        profile: TEST_PROFILE,
+        pageId: cfg.testPageId,
+        adAccountId: cfg.testAdAccountId,
+      },
       log,
     });
   } catch (err) {
@@ -697,7 +705,11 @@ async function main() {
     return EXIT.failed;
   }
 
-  const pages = { testProfile: TEST_PROFILE, testPageId: cfg.testPageId };
+  const pages = {
+    testProfile: TEST_PROFILE,
+    testPageId: cfg.testPageId,
+    testAdAccountId: cfg.testAdAccountId,
+  };
   const controllers = new Set();
   let interrupted = false;
   const onSignal = () => {
