@@ -56,8 +56,8 @@ export const TOOL_NAMES = {
   archiveAdObject: 'facebook_archive_ad_object',
   deleteAdObject: 'facebook_delete_ad_object',
   getAdSetTargeting: 'facebook_get_ad_set_targeting',
-  adsInsights: 'facebook_ads_insights',
-  adsReportStatus: 'facebook_ads_report_status',
+  adsInsights: 'facebook_get_ads_insights',
+  adsReportStatus: 'facebook_get_ads_report_status',
 } as const;
 
 /** A tool name that `core` or `api` code may point the model at. */

@@ -278,7 +278,7 @@ export function boostStoryId(pageId: string, postId: string): string {
   }
   if (match[1] !== pageId) {
     throw validationError(
-      `Refused: post ${trimmed} belongs to Page ${String(match[1])}, not ${pageId}. Nothing was created. Pass the post's own Page as page_id.`,
+      `Refused: post ${trimmed} belongs to Page ${String(match[1])}, not ${pageId}. Nothing was created. Pass the post's own Page as "profile".`,
     );
   }
   return trimmed;

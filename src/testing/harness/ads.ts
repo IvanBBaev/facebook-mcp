@@ -58,6 +58,12 @@ export const OTHER_ACCOUNT_ID = 'act_9876543210';
 export const CAMPAIGN_ID = '23851234567890123';
 export const ADSET_ID = '23859876543210987';
 
+/**
+ * Every spend-tier write needs FB_ADS_BUDGET_CEILING, so the harness sets one. A test
+ * of the refusal removes it with {@link withoutCeiling}.
+ */
+export const DEFAULT_BUDGET_CEILING = 1_000_000;
+
 /** Fixed "now" — the run-age and stall verdicts must never read the wall clock. */
 export const NOW_MS = Date.parse('2026-08-07T09:00:00Z');
 
@@ -106,7 +112,11 @@ export function makeHarness(settingsOverrides: Partial<Settings> = {}): Harness 
   const journal = createMemoryJournal(clock);
   let planSeq = 0;
   const ctx: WriteToolContext = {
-    settings: makeSettings({ adAccountId: ACCOUNT_ID, ...settingsOverrides }),
+    settings: makeSettings({
+      adAccountId: ACCOUNT_ID,
+      adsBudgetCeiling: DEFAULT_BUDGET_CEILING,
+      ...settingsOverrides,
+    }),
     fbRequest: fb.fn,
     pages: createFakePageResolver({
       default: { pageId: '111222333', name: 'Default', token: 'EAA-PAGE-TOKEN-01234' },
@@ -124,6 +134,14 @@ export function makeHarness(settingsOverrides: Partial<Settings> = {}): Harness 
     }),
   };
   return { fb, journal, ctx };
+}
+
+/** The same harness as an operator who never set FB_ADS_BUDGET_CEILING. */
+export function withoutCeiling(settingsOverrides: Partial<Settings> = {}): Harness {
+  const harness = makeHarness(settingsOverrides);
+  const settings: Settings = { ...harness.ctx.settings };
+  delete (settings as { adsBudgetCeiling?: number }).adsBudgetCeiling;
+  return { ...harness, ctx: { ...harness.ctx, settings } };
 }
 
 export const PACKAGE = createAdsPackage();

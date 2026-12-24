@@ -6,7 +6,12 @@
 // currency as Meta defines them (its currency offset), end to end (CC-ADS-3),
 // and every limit refuses rather than clamps (CC-ADS-7).
 
-import { GraphApiError, classifyGraphError } from '../core/index.js';
+import {
+  GraphApiError,
+  adsSpendCeilingProblem,
+  classifyGraphError,
+} from '../core/index.js';
+import type { ErrorAction } from '../core/index.js';
 
 function validationError(message: string): GraphApiError {
   return new GraphApiError(message, {
@@ -14,6 +19,54 @@ function validationError(message: string): GraphApiError {
     httpStatus: 400,
     action: classifyGraphError({ code: 100, message }),
   });
+}
+
+/**
+ * A refusal by this server, not by Graph. Code 0 is the local sentinel, so the
+ * envelope says `request_failed` with no `graphCode`; `category` says why.
+ */
+export function adsRefusal(
+  category: ErrorAction['category'],
+  message: string,
+  operatorText: string,
+): GraphApiError {
+  return new GraphApiError(message, {
+    code: 0,
+    httpStatus: 400,
+    action: { category, retryable: false, operatorText },
+  });
+}
+
+/** The same Graph error with another classification. */
+export function withAction(err: GraphApiError, action: ErrorAction): GraphApiError {
+  return new GraphApiError(err.message, {
+    code: err.code,
+    ...(err.subcode !== undefined ? { subcode: err.subcode } : {}),
+    ...(err.type !== undefined ? { type: err.type } : {}),
+    ...(err.fbtraceId !== undefined ? { fbtraceId: err.fbtraceId } : {}),
+    httpStatus: err.httpStatus,
+    action,
+    ...(err.userTitle !== undefined ? { userTitle: err.userTitle } : {}),
+    ...(err.userMessage !== undefined ? { userMessage: err.userMessage } : {}),
+    cause: err,
+  });
+}
+
+/**
+ * SD-4: a write that can spend, or that creates an object with a budget, needs
+ * FB_ADS_BUDGET_CEILING. Refuses the preview too, so "would this work?" gets an
+ * honest answer.
+ */
+export function assertSpendCeilingSet(ceiling: number | undefined): void {
+  const problem = adsSpendCeilingProblem({ adsBudgetCeiling: ceiling });
+  if (problem === undefined) return;
+  throw adsRefusal(
+    'unsupported',
+    `Refused: ${problem.message} Nothing was changed.`,
+    'Ask the operator to set FB_ADS_BUDGET_CEILING (minor units of the ad account currency) ' +
+      'and restart the server. Pausing, archiving, deleting and lowering a budget work ' +
+      'without it; pass `level` when lowering one, so the current budget can be read.',
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -116,6 +169,22 @@ export function formatMinor(value: number, currency: string | undefined): string
     return `${String(value)} hundredths of ${currency} (${hundredthsAsMajor(value)} ${currency})`;
   }
   return `${String(value)} minor units of ${currency}`;
+}
+
+/**
+ * An amount for a person to approve: the major amount first, then the number that
+ * is sent. A currency whose offset is not certain keeps the {@link formatMinor} form.
+ */
+export function formatMoney(value: number, currency: string | undefined): string {
+  const code = currency?.trim().toUpperCase();
+  if (code === undefined || ZERO_DECIMAL_CURRENCIES.has(code)) {
+    return formatMinor(value, currency);
+  }
+  // Three-decimal currencies that Meta's table does not list.
+  if (['IQD', 'KWD', 'LYD', 'OMR', 'TND'].includes(code)) {
+    return formatMinor(value, currency);
+  }
+  return `${hundredthsAsMajor(value)} ${code} (${String(value)} minor units)`;
 }
 
 /** An integer count of hundredths as a two-decimal major amount, without float math. */

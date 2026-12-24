@@ -30,6 +30,7 @@ import { advantageAudienceState, readAdSetTargeting } from './ads-targeting.js';
 import type { AdvantageAudienceState } from './ads-targeting.js';
 import {
   SPEND_CAP_REMOVAL_SENTINEL,
+  adsRefusal,
   describeEnvelope,
   enforceCeiling,
   enforceSpendCapMax,
@@ -63,7 +64,7 @@ export const COPY_INHERITS_AI_NOTE =
   "The copy inherits the source's Advantage+ / creative-enhancement settings; this server does not change them. Check them in Ads Manager before activating the copy.";
 
 export const COPY_NO_RETRY_NOTE =
-  'A copy cannot be retried safely: every retry creates another copy. If the outcome is unknown, look for the rename suffix in facebook_list_campaigns / _adsets / _ads before trying again.';
+  'A copy cannot be retried safely: every retry creates another copy. If the outcome is unknown, look for the rename suffix in facebook_list_campaigns / _ad_sets / _ads before trying again.';
 
 /** Fields the copy checks read, per level. */
 export const COPY_FIELDS: Readonly<Record<AdLevel, string>> = {
@@ -116,6 +117,13 @@ export interface CopyPlan {
   readonly copiedCount: number;
   readonly summary: string;
   readonly warnings: readonly string[];
+  /** Worst case once activated, for the approval; absent when it has no single bound. */
+  readonly worstCaseMinor?: number;
+  /** True when the copy carries a budget of its own. */
+  readonly carriesBudget: boolean;
+  /** The budgets it spends from: its own, else its campaign's. */
+  readonly budgetLines: readonly string[];
+  readonly spendCapMinor: number;
 }
 
 function validationError(message: string): GraphApiError {
@@ -269,8 +277,10 @@ export function planCopy(input: CopyPlanInput): CopyPlan {
   }
   const advantage = advantageStateOf(campaign);
   if (advantage !== undefined && OUT_OF_SCOPE_ADVANTAGE_STATES.has(advantage)) {
-    throw validationError(
-      `Campaign ${campaignId} is an Advantage+ ${advantage === 'ADVANTAGE_PLUS_APP' ? 'app' : 'shopping'} campaign (${advantage}): Advantage+ shopping/app campaigns are out of scope for this server. Nothing was created. Copy it in Ads Manager.`,
+    throw adsRefusal(
+      'unsupported',
+      `Campaign ${campaignId} is an Advantage+ ${advantage === 'ADVANTAGE_PLUS_APP' ? 'app' : 'shopping'} campaign (${advantage}): Advantage+ shopping/app campaigns are out of scope for this server. Nothing was created.`,
+      'Copy it in Ads Manager.',
     );
   }
 
@@ -364,6 +374,7 @@ export function planCopy(input: CopyPlanInput): CopyPlan {
       'The source schedule has already ended and the copy inherits it: change its dates in Ads Manager before activating the copy.',
     );
   }
+  let worstCaseMinor: number | undefined;
   if (
     envelopeBudget.dailyBudgetMinor === undefined ||
     envelopeBudget.lifetimeBudgetMinor === undefined
@@ -379,6 +390,7 @@ export function planCopy(input: CopyPlanInput): CopyPlan {
       ...(endMs !== undefined && !scheduleEnded ? { endTime: endMs } : {}),
       spendCapMinor: spendCap,
     });
+    worstCaseMinor = envelope.totalMaxMinor;
     warnings.push(
       ...describeEnvelope(envelope, input.currency).map(
         (line) => `If activated: ${line}`,
@@ -427,6 +439,14 @@ export function planCopy(input: CopyPlanInput): CopyPlan {
         : 0),
     summary,
     warnings,
+    ...(worstCaseMinor !== undefined ? { worstCaseMinor } : {}),
+    carriesBudget:
+      level === 'campaign'
+        ? budgetLines.length > 0
+        : sourceBudgets?.dailyBudgetMinor !== undefined ||
+          sourceBudgets?.lifetimeBudgetMinor !== undefined,
+    budgetLines,
+    spendCapMinor: spendCap,
   };
 }
 
@@ -480,7 +500,7 @@ function minorField(value: unknown): number | undefined {
  * could not be parsed, or the campaign has more ad sets than one page holds —
  * an unchecked budget is not a checked one.
  */
-async function readAdSetBudgets(
+export async function readAdSetBudgets(
   fbRequest: FbRequestFn,
   campaignId: string,
   signal?: AbortSignal,

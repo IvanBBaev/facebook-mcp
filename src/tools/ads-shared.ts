@@ -20,7 +20,7 @@ export const adAccountIdArg = z
   .min(1)
   .optional()
   .describe(
-    'Ad account to read, as "act_1234567890" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.',
+    'Ad account: "act_1234567890" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.',
   );
 
 /**

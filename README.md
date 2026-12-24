@@ -572,12 +572,12 @@ is a setup-only permission that should never ride on a runtime token.
 | `facebook_assign_label`              | `pages_manage_metadata`                                               |
 | `facebook_delete_label`              | `pages_manage_metadata`                                               |
 | `facebook_list_campaigns`            | `ads_read`                                                            |
-| `facebook_list_adsets`               | `ads_read`                                                            |
+| `facebook_list_ad_sets`              | `ads_read`                                                            |
 | `facebook_list_ads`                  | `ads_read`                                                            |
 | `facebook_get_ad_object`             | `ads_read`                                                            |
 | `facebook_get_ad_preview`            | `ads_read`                                                            |
-| `facebook_ads_insights`              | `ads_read`                                                            |
-| `facebook_ads_report_status`         | `ads_read`                                                            |
+| `facebook_get_ads_insights`          | `ads_read`                                                            |
+| `facebook_get_ads_report_status`     | `ads_read`                                                            |
 | `facebook_update_ad_object`          | `ads_management`                                                      |
 | `facebook_archive_ad_object`         | `ads_management`                                                      |
 | `facebook_delete_ad_object`          | `ads_management`                                                      |
@@ -687,13 +687,13 @@ A name none of them recognize fails at startup rather than being ignored.
 | `messages`   | `facebook_create_label`              |  `reversible`  | Create a custom Messenger label on the Page (for example "vip" or "refund-pending") and return its id, to put on people with facebook_assign_label.                        |
 | `messages`   | `facebook_assign_label`              |  `reversible`  | Put a custom label on one person (their PSID from a conversation), so the thread shows in the Page inbox label view; remove:true takes it off.                             |
 | `messages`   | `facebook_delete_label`              | `irreversible` | PERMANENTLY delete a custom label from the Page.                                                                                                                           |
-| `ads`        | `facebook_list_campaigns`            |     `read`     | List campaigns under one ad account, a cursor page at a time.                                                                                                              |
-| `ads`        | `facebook_list_adsets`               |     `read`     | List ad sets under one ad account, a cursor page at a time.                                                                                                                |
-| `ads`        | `facebook_list_ads`                  |     `read`     | List individual ads under one ad account, a cursor page at a time.                                                                                                         |
+| `ads`        | `facebook_list_campaigns`            |     `read`     | List campaigns under one ad account.                                                                                                                                       |
+| `ads`        | `facebook_list_ad_sets`              |     `read`     | List ad sets under one ad account.                                                                                                                                         |
+| `ads`        | `facebook_list_ads`                  |     `read`     | List individual ads under one ad account.                                                                                                                                  |
 | `ads`        | `facebook_get_ad_object`             |     `read`     | Read one campaign, ad set or ad by id.                                                                                                                                     |
 | `ads`        | `facebook_get_ad_preview`            |     `read`     | Show how an existing ad, an existing ad creative, or a Page post used as an ad would render in one placement (`ad_format`, default MOBILE_FEED_STANDARD).                  |
-| `ads`        | `facebook_ads_insights`              |     `read`     | Read performance numbers (impressions, clicks, spend, reach, cpc, ctr) for an ad account, campaign, ad set or ad.                                                          |
-| `ads`        | `facebook_ads_report_status`         |     `read`     | Probe one async insights report run and, with fetch_results:true, read its rows once it has completed.                                                                     |
+| `ads`        | `facebook_get_ads_insights`          |     `read`     | Read performance numbers (impressions, clicks, spend, reach, cpc, ctr) for an ad account, campaign, ad set or ad.                                                          |
+| `ads`        | `facebook_get_ads_report_status`     |     `read`     | Probe one async insights report run and, with fetch_results:true, read its rows once it has completed.                                                                     |
 | `ads`        | `facebook_update_ad_object`          |    `spend`     | Pause or resume an ads object, change its budget, or set a campaign spend cap.                                                                                             |
 | `ads`        | `facebook_archive_ad_object`         | `irreversible` | Archive one campaign, ad set or ad by id.                                                                                                                                  |
 | `ads`        | `facebook_delete_ad_object`          | `irreversible` | Delete one campaign, ad set or ad by id — permanently.                                                                                                                     |

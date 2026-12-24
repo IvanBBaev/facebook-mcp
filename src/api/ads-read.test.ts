@@ -1084,7 +1084,7 @@ test('CC-ADS-5: an oversized sync query falls back to an async run and returns t
   assert.equal(result.reportRunId, RUN_ID);
   assert.equal(result.rows, undefined);
   assert.ok(result.notes.some((note) => /NO rows were read yet/.test(note)));
-  assert.ok(result.notes.some((note) => /facebook_ads_report_status/.test(note)));
+  assert.ok(result.notes.some((note) => /facebook_get_ads_report_status/.test(note)));
   assert.equal(fake.calls.length, 2);
   assert.equal(fake.calls[1]?.method, 'POST');
 });

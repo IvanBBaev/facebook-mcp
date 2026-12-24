@@ -46,12 +46,12 @@ test('every tool carries the annotation quadruple doc 06 pins', () => {
   const expected: Record<string, [boolean, boolean, boolean, boolean]> = {
     // name: [readOnly, destructive, idempotent, openWorld]
     facebook_list_campaigns: [true, false, true, true],
-    facebook_list_adsets: [true, false, true, true],
+    facebook_list_ad_sets: [true, false, true, true],
     facebook_list_ads: [true, false, true, true],
     facebook_get_ad_object: [true, false, true, true],
     facebook_get_ad_preview: [true, false, true, true],
-    facebook_ads_insights: [true, false, true, true],
-    facebook_ads_report_status: [true, false, true, true],
+    facebook_get_ads_insights: [true, false, true, true],
+    facebook_get_ads_report_status: [true, false, true, true],
     facebook_update_ad_object: [false, true, true, true],
     facebook_archive_ad_object: [false, true, true, true],
     facebook_delete_ad_object: [false, true, true, true],
@@ -59,7 +59,7 @@ test('every tool carries the annotation quadruple doc 06 pins', () => {
     facebook_get_ad_set_targeting: [true, false, true, true],
     facebook_update_ad_set_targeting: [false, true, true, true],
     facebook_duplicate_ad_object: [false, false, false, true],
-    facebook_boost_post: [false, false, false, true],
+    facebook_boost_post: [false, true, false, true],
   };
 
   assert.equal(PACKAGE.tools.length, Object.keys(expected).length);
@@ -112,7 +112,7 @@ test('only the update, lifecycle, image upload, targeting, duplicate and boost t
 const SAFE_TO_LOG: ReadonlySet<string> = new Set([
   'ad_account_id',
   'object_id',
-  'adset_id',
+  'ad_set_id',
   'level',
   'deep_copy',
   'status',
@@ -122,7 +122,7 @@ const SAFE_TO_LOG: ReadonlySet<string> = new Set([
   'since',
   'until',
   'force_async',
-  'page_id',
+  'profile',
   'post_id',
   'objective',
   'special_ad_category',
@@ -136,7 +136,7 @@ test('every log allowlist in the package names real, non-secret arguments', () =
   // reading like a control, and a key outside SAFE_TO_LOG has not been reviewed
   // at all.
   const expected: Record<string, readonly string[]> = {
-    facebook_ads_insights: [
+    facebook_get_ads_insights: [
       'ad_account_id',
       'object_id',
       'level',
@@ -149,10 +149,10 @@ test('every log allowlist in the package names real, non-secret arguments', () =
     facebook_archive_ad_object: ['object_id', 'level', 'apply', 'plan_id'],
     facebook_delete_ad_object: ['object_id', 'level', 'apply', 'plan_id'],
     facebook_upload_ad_image: ['ad_account_id', 'apply', 'plan_id'],
-    facebook_update_ad_set_targeting: ['adset_id', 'apply', 'plan_id'],
+    facebook_update_ad_set_targeting: ['ad_set_id', 'apply', 'plan_id'],
     facebook_duplicate_ad_object: ['object_id', 'level', 'deep_copy', 'apply', 'plan_id'],
     facebook_boost_post: [
-      'page_id',
+      'profile',
       'post_id',
       'objective',
       'special_ad_category',
@@ -240,7 +240,7 @@ test('the declared write tier is the worst tier the planner can actually reach',
 test('each listing tool reads its own edge under the configured ad account', async () => {
   for (const [name, edge] of [
     ['facebook_list_campaigns', 'campaigns'],
-    ['facebook_list_adsets', 'adsets'],
+    ['facebook_list_ad_sets', 'adsets'],
     ['facebook_list_ads', 'ads'],
   ] as const) {
     const { fb, ctx } = makeHarness();
@@ -292,7 +292,7 @@ test('paging and the server-side effective_status filter reach Graph verbatim', 
   const { fb, ctx } = makeHarness();
   fb.on(() => true, fbOk({ data: [] }));
 
-  await tool('facebook_list_adsets').handler(
+  await tool('facebook_list_ad_sets').handler(
     {
       limit: 5,
       after: 'CURSOR-1',
@@ -471,7 +471,7 @@ test('insights default to the ad account and come back in sync mode', async () =
   const { fb, ctx } = makeHarness();
   fb.on(() => true, fbOk({ data: [{ impressions: '120', spend: '3.40' }] }));
 
-  const result = body(await tool('facebook_ads_insights').handler({}, ctx));
+  const result = body(await tool('facebook_get_ads_insights').handler({}, ctx));
 
   const req = fb.lastRequest();
   assert.ok(req && isJson(req));
@@ -486,7 +486,7 @@ test('an empty insights page reached with a cursor is not explained as "never de
   fb.on(() => true, fbOk({ data: [] }));
 
   const result = body(
-    await tool('facebook_ads_insights').handler(
+    await tool('facebook_get_ads_insights').handler(
       { date_preset: 'last_7d', after: 'CURSOR_2' },
       ctx,
     ),
@@ -511,7 +511,7 @@ test('the since/until window and breakdowns reach Graph in its own encoding', as
   const { fb, ctx } = makeHarness();
   fb.on(() => true, fbOk({ data: [] }));
 
-  await tool('facebook_ads_insights').handler(
+  await tool('facebook_get_ads_insights').handler(
     {
       object_id: CAMPAIGN_ID,
       level: 'adset',
@@ -536,7 +536,7 @@ test('a lone `until` is refused before the request instead of confusing Graph', 
   const { fb, ctx } = makeHarness();
 
   await assert.rejects(
-    () => tool('facebook_ads_insights').handler({ until: '2026-07-31' }, ctx),
+    () => tool('facebook_get_ads_insights').handler({ until: '2026-07-31' }, ctx),
     /pass BOTH/,
   );
   assert.equal(fb.calls.length, 0);
@@ -547,7 +547,7 @@ test('a reversed since/until window is refused before the request, on both paths
 
   await assert.rejects(
     () =>
-      tool('facebook_ads_insights').handler(
+      tool('facebook_get_ads_insights').handler(
         { since: '2026-02-01', until: '2026-01-01' },
         ctx,
       ),
@@ -555,7 +555,7 @@ test('a reversed since/until window is refused before the request, on both paths
   );
   await assert.rejects(
     () =>
-      tool('facebook_ads_insights').handler(
+      tool('facebook_get_ads_insights').handler(
         { since: '2026-02-01', until: '2026-01-01', force_async: true },
         ctx,
       ),
@@ -563,7 +563,7 @@ test('a reversed since/until window is refused before the request, on both paths
   );
   await assert.rejects(
     () =>
-      tool('facebook_ads_insights').handler(
+      tool('facebook_get_ads_insights').handler(
         { since: '01/02/2026', until: '2026-02-01' },
         ctx,
       ),
@@ -588,14 +588,14 @@ test('an oversized sync query falls back to an async run and reads no rows', asy
   fb.on((r) => r.method === 'POST', fbOk({ report_run_id: REPORT_RUN_ID }));
 
   const result = body(
-    await tool('facebook_ads_insights').handler({ breakdowns: ['age'] }, ctx),
+    await tool('facebook_get_ads_insights').handler({ breakdowns: ['age'] }, ctx),
   );
 
   assert.equal(result.mode, 'async');
   assert.equal(result.reportRunId, REPORT_RUN_ID);
   assert.equal(result.rows, undefined, 'an async run has read nothing yet');
   assert.ok(
-    arr(result.notes).some((n) => str(n).includes('facebook_ads_report_status')),
+    arr(result.notes).some((n) => str(n).includes('facebook_get_ads_report_status')),
     'the result must name the tool that finishes the job',
   );
 });
@@ -605,7 +605,7 @@ test('force_async skips the sync attempt entirely', async () => {
   fb.on((r) => r.method === 'POST', fbOk({ report_run_id: REPORT_RUN_ID }));
 
   const result = body(
-    await tool('facebook_ads_insights').handler({ force_async: true }, ctx),
+    await tool('facebook_get_ads_insights').handler({ force_async: true }, ctx),
   );
 
   assert.equal(result.mode, 'async');
@@ -629,7 +629,7 @@ test('a running report is reported with advice and without fetching rows', async
   );
 
   const result = body(
-    await tool('facebook_ads_report_status').handler(
+    await tool('facebook_get_ads_report_status').handler(
       { report_run_id: REPORT_RUN_ID },
       ctx,
     ),
@@ -648,7 +648,7 @@ test('fetch_results on an unfinished run reads nothing and says why', async () =
   fb.on(() => true, fbOk({ async_status: 'Job Started', time_ref: NOW_MS / 1000 }));
 
   const result = body(
-    await tool('facebook_ads_report_status').handler(
+    await tool('facebook_get_ads_report_status').handler(
       { report_run_id: REPORT_RUN_ID, fetch_results: true },
       ctx,
     ),
@@ -675,7 +675,7 @@ test('fetch_results on a complete run reads the rows from the run edge', async (
   );
 
   const result = body(
-    await tool('facebook_ads_report_status').handler(
+    await tool('facebook_get_ads_report_status').handler(
       { report_run_id: REPORT_RUN_ID, fetch_results: true, max_rows: 5 },
       ctx,
     ),
@@ -698,7 +698,7 @@ test('fetch_results forwards limit and after to the run edge', async () => {
     fbOk({ data: [{ impressions: '30' }] }),
   );
 
-  await tool('facebook_ads_report_status').handler(
+  await tool('facebook_get_ads_report_status').handler(
     { report_run_id: REPORT_RUN_ID, fetch_results: true, limit: 7, after: 'CURSOR_2' },
     ctx,
   );
@@ -725,7 +725,7 @@ test("a failed run returns Meta's redacted reason, code and subcode", async () =
   );
 
   const result = body(
-    await tool('facebook_ads_report_status').handler(
+    await tool('facebook_get_ads_report_status').handler(
       { report_run_id: REPORT_RUN_ID },
       redactingCtx,
     ),
@@ -756,7 +756,7 @@ test('a stalled run is flagged as stalled rather than reported as progressing', 
   );
 
   const result = body(
-    await tool('facebook_ads_report_status').handler(
+    await tool('facebook_get_ads_report_status').handler(
       { report_run_id: REPORT_RUN_ID },
       ctx,
     ),

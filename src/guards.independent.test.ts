@@ -106,7 +106,7 @@ function makeHarness(
   const journal = createMemoryJournal(clock);
   let planSeq = 0;
   const ctx: WriteToolContext = {
-    settings: makeSettings({ adAccountId: ACCOUNT_ID }),
+    settings: makeSettings({ adAccountId: ACCOUNT_ID, adsBudgetCeiling: 1_000_000 }),
     fbRequest: fb.fn,
     pages: opts.pages ?? createFakePageResolver({ default: PAGE_A }),
     logger: makeLogger(),
@@ -436,7 +436,7 @@ test('guard M17: FB_WRITE_MODE=apply does not push a targeting edit past the spe
     }),
   );
   const update = adsTool('facebook_update_ad_set_targeting');
-  const args = { adset_id: ADSET_ID, age_max: 65 };
+  const args = { ad_set_id: ADSET_ID, age_max: 65 };
 
   const preview = body(await update.handler(update.inputSchema.parse(args), ctx));
   assert.equal(preview['status'], 'preview');

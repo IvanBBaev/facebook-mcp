@@ -20,7 +20,11 @@ import { createHash } from 'node:crypto';
 import { GraphApiError, classifyGraphError } from '../core/index.js';
 import type { ErrorAction, FbRequestFn, JsonRequest } from '../core/index.js';
 import { MARKETING_API } from './ads-read.js';
-import { confirmsAdUpdate, mapUpdateError } from './ads-control.js';
+import {
+  confirmsAdUpdate,
+  isAdvantagePlusRefusal,
+  mapUpdateError,
+} from './ads-control.js';
 
 // ---------------------------------------------------------------------------
 // 1. Constants and shapes
@@ -392,6 +396,11 @@ function ageRange(min: number | null, max: number | null): string {
   return `${min === null ? '?' : String(min)}–${max === null ? '?' : String(max)}`;
 }
 
+/** One line of the audience, for the approval. */
+export function describeAudience(audience: TargetingEditPlan['before']): string {
+  return `${audience.countries.join(', ') || 'no countries'}; age ${ageRange(audience.ageMin, audience.ageMax)}`;
+}
+
 export function targetingEditSummary(adsetId: string, plan: TargetingEditPlan): string {
   const parts: string[] = [];
   if (plan.changedFields.includes('countries')) {
@@ -520,7 +529,6 @@ export function updateTargetingRequest(
 }
 
 const DSA_MESSAGE_RE = /\b(dsa|beneficiary|payor)\b/i;
-const ADVANTAGE_PLUS_RE = /advantage\+|advantage plus|\basc\b|\baac\b/i;
 
 /**
  * Restate the targeting refusals Graph is known to give. Anything else keeps
@@ -529,10 +537,11 @@ const ADVANTAGE_PLUS_RE = /advantage\+|advantage plus|\basc\b|\baac\b/i;
 export function mapTargetingError(err: unknown, adsetId: string): unknown {
   if (!(err instanceof GraphApiError)) return err;
   let guidance: string | undefined;
+  const advantagePlus = isAdvantagePlusRefusal(err);
   if (DSA_MESSAGE_RE.test(err.message)) {
     guidance =
       'Meta wants DSA payor / beneficiary info for this audience. Set it on the ad set or as the ad account default in Ads Manager, then try again.';
-  } else if (ADVANTAGE_PLUS_RE.test(err.message)) {
+  } else if (advantagePlus) {
     guidance =
       'This ad set belongs to an Advantage+ campaign, whose audience Meta manages; this server does not edit it. Change it in Ads Manager.';
   } else if (err.code === 613 || err.subcode === 4841018) {
@@ -547,6 +556,9 @@ export function mapTargetingError(err: unknown, adsetId: string): unknown {
         ...(err.subcode !== undefined ? { error_subcode: err.subcode } : {}),
         message: err.message,
       })),
+    ...(advantagePlus && !DSA_MESSAGE_RE.test(err.message)
+      ? { category: 'unsupported' as const, retryable: false }
+      : {}),
     operatorText: `${err.message} ${guidance}`,
   };
   return new GraphApiError(`${err.message} ${guidance} Nothing was changed.`, {

@@ -268,15 +268,15 @@
     },
     {
       "name": "facebook_list_campaigns",
-      "description": "List campaigns under one ad account, a cursor page at a time."
+      "description": "List campaigns under one ad account."
     },
     {
-      "name": "facebook_list_adsets",
-      "description": "List ad sets under one ad account, a cursor page at a time."
+      "name": "facebook_list_ad_sets",
+      "description": "List ad sets under one ad account."
     },
     {
       "name": "facebook_list_ads",
-      "description": "List individual ads under one ad account, a cursor page at a time."
+      "description": "List individual ads under one ad account."
     },
     {
       "name": "facebook_get_ad_object",
@@ -287,11 +287,11 @@
       "description": "Show how an existing ad, an existing ad creative, or a Page post used as an ad would render in one placement (`ad_format`, default MOBILE_FEED_STANDARD)."
     },
     {
-      "name": "facebook_ads_insights",
+      "name": "facebook_get_ads_insights",
       "description": "Read performance numbers (impressions, clicks, spend, reach, cpc, ctr) for an ad account, campaign, ad set or ad."
     },
     {
-      "name": "facebook_ads_report_status",
+      "name": "facebook_get_ads_report_status",
       "description": "Probe one async insights report run and, with fetch_results:true, read its rows once it has completed."
     },
     {

@@ -6,12 +6,12 @@
 // `./ads-create.ts`): always PAUSED and only when the campaign is capped within
 // the configured maximums. A general ad create-chain stays out of scope.
 //
-//   * facebook_list_campaigns / _adsets / _ads — one cursor page of objects under
+//   * facebook_list_campaigns / _ad_sets / _ads — one cursor page of objects under
 //     an ad account, at the level the tool name names.
 //   * facebook_get_ad_object      — any campaign / ad set / ad by id.
-//   * facebook_ads_insights       — sync insights with an automatic async
+//   * facebook_get_ads_insights       — sync insights with an automatic async
 //     fallback for queries Graph refuses to answer synchronously.
-//   * facebook_ads_report_status  — probe one async run and, on request, read its
+//   * facebook_get_ads_report_status  — probe one async run and, on request, read its
 //     rows once it is complete.
 //   * facebook_get_ad_preview     — how an ad, a creative or a Page post as an
 //     ad renders in one placement; creates nothing.
