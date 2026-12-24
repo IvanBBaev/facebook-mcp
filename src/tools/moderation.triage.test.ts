@@ -10,7 +10,7 @@ import { fbErr, fbOk, type FakeFbRequest } from '../core/fakes/index.js';
 import { GraphApiError } from '../core/index.js';
 import type { FbRequest, JsonRequest } from '../core/index.js';
 import { EMPTY_PAGE_TOKEN_HINT } from '../api/comments.js';
-import { TAINT_BEGIN, TAINT_END, TAINT_WARNING } from '../mcp/index.js';
+import { TAINT_WARNING } from '../mcp/index.js';
 import type { WriteToolContext } from './shared.js';
 import {
   CREATED,
@@ -81,7 +81,7 @@ test('facebook_triage_comments lists only threads the Page has not answered', as
   assert.equal(payload.pageId, PAGE.pageId);
   assert.equal(payload.scannedPosts, 1);
   assert.equal(payload.truncated, false);
-  const items = arr(payload.items).map(obj);
+  const items = arr(obj(payload.items).content).map(obj);
   assert.deepEqual(
     items.map((i) => i.commentId),
     ['c2'],
@@ -92,10 +92,10 @@ test('facebook_triage_comments lists only threads the Page has not answered', as
   assert.equal(items[0]?.authorId, 'u1');
 
   // The comment text exists only inside the taint envelope.
-  const content = str(items[0]?.content);
-  assert.ok(content.startsWith(TAINT_WARNING));
-  assert.ok(content.indexOf(TAINT_BEGIN) < content.indexOf(INJECTION));
-  assert.ok(content.indexOf(INJECTION) < content.indexOf(TAINT_END));
+  const envelope = obj(payload.items);
+  assert.equal(envelope.__tainted, true);
+  assert.ok(str(envelope.warning).startsWith(TAINT_WARNING));
+  assert.equal(items[0]?.message, INJECTION);
   assert.equal(text(result).split(INJECTION).length - 1, 1);
   assert.ok(!text(result).includes(PAGE.token));
 
@@ -122,7 +122,7 @@ test('facebook_triage_comments matches keywords case- and width-insensitively', 
     ),
   );
 
-  const items = arr(payload.items).map(obj);
+  const items = arr(obj(payload.items).content).map(obj);
   assert.deepEqual(
     items.map((i) => i.commentId),
     ['c1'],
@@ -146,7 +146,7 @@ test('facebook_triage_comments turns one unreadable post into a note, not a fail
 
   assert.equal(payload.truncated, true);
   assert.deepEqual(
-    arr(payload.items).map((i) => obj(i).commentId),
+    arr(obj(payload.items).content).map((i) => obj(i).commentId),
     ['c9'],
   );
   assert.ok(
@@ -163,13 +163,44 @@ test('facebook_triage_comments explains a Page with no published posts', async (
 
   assert.equal(payload.count, 0);
   assert.ok(arr(payload.notes).some((n) => str(n).includes(EMPTY_PAGE_TOKEN_HINT)));
+  assert.equal(payload.note, arr(payload.notes).join('; '));
 });
 
 test('facebook_triage_comments rejects a since without a timezone offset', () => {
   const schema = tool('facebook_triage_comments').inputSchema;
   assert.equal(schema.safeParse({ since: '2026-07-01T10:00:00' }).success, false);
   assert.equal(schema.safeParse({ since: '2026-07-01T10:00:00+03:00' }).success, true);
+  assert.equal(schema.safeParse({ since: '2026-07-01' }).success, true);
   assert.equal(schema.safeParse({ keywords: [''] }).success, false);
+});
+
+test('facebook_triage_comments echoes the window it read, a bare date as midnight UTC', async () => {
+  const { fb, ctx } = makeHarness();
+  serveTriagePosts(fb, [TRIAGE_POST]);
+  fb.on(
+    (r) => r.method === 'GET' && r.path === `/${TRIAGE_POST}/comments`,
+    fbOk({
+      data: [
+        rawComment({ id: 'c2', created_time: '2026-07-01T00:00:00+0000' }),
+        rawComment({ id: 'c1', created_time: '2026-06-30T23:59:59+0000' }),
+      ],
+    }),
+  );
+  const payload = body(
+    await tool('facebook_triage_comments').handler(
+      { since: '2026-07-01', status: 'all' },
+      ctx,
+    ),
+  );
+  assert.deepEqual(payload.window, {
+    since: '2026-07-01T00:00:00.000Z',
+    timezone: 'UTC',
+    until_inclusive: false,
+  });
+  assert.deepEqual(
+    arr(obj(payload.items).content).map((i) => obj(i).commentId),
+    ['c2'],
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -272,7 +303,7 @@ test('reply_and_hide reports a failed hide as attempted with the follow-up call'
   assert.equal(obj(result.hide).outcome, 'failed');
   assert.equal(
     result.nextStep,
-    'facebook_hide_comment {"comment_ids":["c1"],"hidden":true}',
+    'facebook_set_comment_visibility {"comment_ids":["c1"],"hidden":true}',
   );
   assert.equal(journal.entries.at(-1)?.outcome, 'attempted');
 });

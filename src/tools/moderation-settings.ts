@@ -25,7 +25,7 @@
 import { z } from 'zod';
 
 import type { ToolAnnotations, ToolContext, ToolSpec } from '../core/index.js';
-import { GraphApiError, classifyGraphError, errorMessageOf } from '../core/index.js';
+import { GraphApiError, errorMessageOf } from '../core/index.js';
 import {
   PROFANITY_LEVELS,
   applyBlockedWordsDelta,
@@ -62,10 +62,13 @@ const READ_ONLY: ToolAnnotations = {
   openWorldHint: true,
 };
 
-/** Reversible (the before-state restores it) and idempotent (same delta, same list). */
+/**
+ * Destructive because it overwrites the stored list and level (AUX-04), although the
+ * before-state restores them; idempotent (same delta, same list).
+ */
 const SET_ANNOTATIONS: ToolAnnotations = {
   readOnlyHint: false,
-  destructiveHint: false,
+  destructiveHint: true,
   idempotentHint: true,
   openWorldHint: true,
 };
@@ -83,11 +86,12 @@ const wordArg = z
 
 const wordListArg = z.array(wordArg).min(1).max(MAX_WORDS_PER_CALL).optional();
 
+/** A local refusal: code 0, because no answer from Graph is behind it. */
 function validationError(message: string): GraphApiError {
   return new GraphApiError(message, {
-    code: 100,
+    code: 0,
     httpStatus: 400,
-    action: classifyGraphError({ code: 100, message }),
+    action: { category: 'validation', retryable: false, operatorText: message },
   });
 }
 

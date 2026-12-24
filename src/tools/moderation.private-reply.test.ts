@@ -1,4 +1,4 @@
-// Tests for the `moderation` tool package: facebook_private_reply and blocked users.
+// Tests for the `moderation` tool package: facebook_send_private_reply and blocked users.
 //
 // Split out of `moderation.test.ts` (R17). Shared fixtures, fakes and
 // helpers live in `src/testing/harness/moderation.ts`; the suite-level notes are at its top.
@@ -41,7 +41,7 @@ test('a private reply outside the 7-day window is refused before the attempt is 
 
   await assert.rejects(
     () =>
-      tool('facebook_private_reply').handler(
+      tool('facebook_send_private_reply').handler(
         { ...PRIVATE_REPLY_ARGS, apply: true, plan_id: 'plan-forged' },
         ctx,
       ),
@@ -66,7 +66,7 @@ test('an unreadable created_time fails closed rather than gambling the one attem
 
   await assert.rejects(
     () =>
-      tool('facebook_private_reply').handler(
+      tool('facebook_send_private_reply').handler(
         { ...PRIVATE_REPLY_ARGS, apply: true, plan_id: 'plan-forged' },
         ctx,
       ),
@@ -80,7 +80,7 @@ test('a private reply previews the window and the one-shot cost before applying'
   fb.on((r) => r.method === 'GET', fbOk(rawComment({ can_reply_privately: false })));
 
   const payload = body(
-    await tool('facebook_private_reply').handler(PRIVATE_REPLY_ARGS, ctx),
+    await tool('facebook_send_private_reply').handler(PRIVATE_REPLY_ARGS, ctx),
   );
 
   assert.equal(payload.status, 'preview');
@@ -104,7 +104,7 @@ test('an applied private reply posts to the Page messages edge and journals the 
     (r) => r.method === 'POST' && r.path === `/${PAGE.pageId}/messages`,
     fbOk({ message_id: 'm_1', recipient_id: 'psid_1' }),
   );
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
 
   const preview = body(await pr.handler(PRIVATE_REPLY_ARGS, ctx));
   const payload = body(
@@ -137,7 +137,7 @@ test('a private reply acknowledged without a message id is not applied and journ
   // tells the model the send is done; stamping `failed` invites a retry. The
   // honest verdict is ATTEMPTED — verify in the inbox before anything else.
   fb.on((r) => r.method === 'POST' && r.path === `/${PAGE.pageId}/messages`, fbOk({}));
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
 
   const preview = body(await pr.handler(PRIVATE_REPLY_ARGS, ctx));
   const payload = body(
@@ -172,7 +172,7 @@ test('an exhausted one-shot maps to a terminal do-not-retry refusal journaled as
       ),
     ),
   );
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
 
   const preview = body(await pr.handler(PRIVATE_REPLY_ARGS, ctx));
 
@@ -204,7 +204,7 @@ test('a private reply whose answer was lost is journaled attempted', async () =>
   const { fb, ctx, journal } = makeHarness();
   fb.on((r) => r.method === 'GET', fbOk(rawComment()));
   fb.on((r) => r.method === 'POST', fbErr(ambiguousWriteError()));
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
 
   const preview = body(await pr.handler(PRIVATE_REPLY_ARGS, ctx));
   await assert.rejects(() =>
@@ -226,7 +226,7 @@ test("a private reply to the Page's own comment is refused before anything is se
   );
 
   await assert.rejects(
-    () => tool('facebook_private_reply').handler(PRIVATE_REPLY_ARGS, ctx),
+    () => tool('facebook_send_private_reply').handler(PRIVATE_REPLY_ARGS, ctx),
     (err: unknown) => {
       assert.ok(err instanceof GraphApiError);
       assert.ok(err.message.includes('written by the Page itself'), err.message);
@@ -263,7 +263,7 @@ test('a private reply to a visitor post sends recipient.post_id and journals the
     (r) => r.method === 'POST' && r.path === `/${PAGE.pageId}/messages`,
     fbOk({ message_id: 'm_2', recipient_id: 'psid_2' }),
   );
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
 
   const preview = body(await pr.handler(POST_REPLY_ARGS, ctx));
   assert.equal(preview.status, 'preview');
@@ -290,7 +290,7 @@ test('a private reply to a visitor post sends recipient.post_id and journals the
 
 test('a private reply needs exactly one of comment_id or post_id', async () => {
   const { fb, ctx } = makeHarness();
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
 
   await assert.rejects(
     () => pr.handler({ ...PRIVATE_REPLY_ARGS, post_id: '123_456' }, ctx),
@@ -308,7 +308,7 @@ test("a private reply to the Page's own post is refused before anything is sent"
   fb.on((r) => r.method === 'GET', fbOk(rawVisitorPost({ from: { id: PAGE.pageId } })));
 
   await assert.rejects(
-    () => tool('facebook_private_reply').handler(POST_REPLY_ARGS, ctx),
+    () => tool('facebook_send_private_reply').handler(POST_REPLY_ARGS, ctx),
     (err: unknown) => {
       assert.ok(err instanceof GraphApiError);
       assert.ok(err.message.includes('post 123_456'), err.message);
@@ -325,7 +325,7 @@ test('a visitor post outside the 7-day window is refused with a post-specific me
   fb.on((r) => r.method === 'GET', fbOk(rawVisitorPost()));
 
   await assert.rejects(
-    () => tool('facebook_private_reply').handler(POST_REPLY_ARGS, ctx),
+    () => tool('facebook_send_private_reply').handler(POST_REPLY_ARGS, ctx),
     (err: unknown) => {
       assert.ok(err instanceof GraphApiError);
       assert.ok(err.message.includes('7-day private-reply window'), err.message);
@@ -343,7 +343,7 @@ async function seedPriorPrivateReply(
   metadata: Record<string, unknown> = { commentId: 'c1' },
 ): Promise<void> {
   await h.journal.append({
-    tool: 'facebook_private_reply',
+    tool: 'facebook_send_private_reply',
     tier: 'irreversible',
     pageId: PAGE.pageId,
     outcome,
@@ -362,7 +362,7 @@ test('a private reply the journal records as delivered is refused, even with all
     { ...PRIVATE_REPLY_ARGS, allow_repeat: true },
   ]) {
     await assert.rejects(
-      () => tool('facebook_private_reply').handler(args, h.ctx),
+      () => tool('facebook_send_private_reply').handler(args, h.ctx),
       (err: unknown) => {
         assert.ok(err instanceof GraphApiError);
         assert.ok(err.message.includes('already sent (or attempted)'), err.message);
@@ -380,7 +380,7 @@ test('an attempted private reply in the journal needs allow_repeat to try again'
   const h = makeHarness();
   h.fb.on((r) => r.method === 'GET', fbOk(rawComment()));
   await seedPriorPrivateReply(h, 'attempted');
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
 
   await assert.rejects(() => pr.handler(PRIVATE_REPLY_ARGS, h.ctx), /allow_repeat:true/);
 
@@ -402,7 +402,7 @@ test('journal entries for other targets, other Pages or failed sends do not bloc
   await seedPriorPrivateReply(h, 'applied', { postId: 'c1' });
   await seedPriorPrivateReply(h, 'failed');
   await h.journal.append({
-    tool: 'facebook_private_reply',
+    tool: 'facebook_send_private_reply',
     tier: 'irreversible',
     pageId: SECOND_PAGE.pageId,
     outcome: 'applied',
@@ -411,7 +411,7 @@ test('journal entries for other targets, other Pages or failed sends do not bloc
   });
 
   const preview = body(
-    await tool('facebook_private_reply').handler(PRIVATE_REPLY_ARGS, h.ctx),
+    await tool('facebook_send_private_reply').handler(PRIVATE_REPLY_ARGS, h.ctx),
   );
   assert.equal(preview.status, 'preview');
 });
@@ -422,7 +422,7 @@ test('an unreadable journal warns instead of refusing', async () => {
   journal.failHistory();
 
   const preview = body(
-    await tool('facebook_private_reply').handler(PRIVATE_REPLY_ARGS, ctx),
+    await tool('facebook_send_private_reply').handler(PRIVATE_REPLY_ARGS, ctx),
   );
   assert.equal(preview.status, 'preview');
   assert.ok(
@@ -439,7 +439,7 @@ test('a private reply can carry one attachment instead of text', async () => {
     (r) => r.method === 'POST' && r.path === `/${PAGE.pageId}/messages`,
     fbOk({ message_id: 'm_3', recipient_id: 'psid_1' }),
   );
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
   const args = {
     comment_id: 'c1',
     attachment: { type: 'image', attachment_id: '1857777774821032' },
@@ -467,7 +467,7 @@ test('a private reply refuses an attachment combined with a message', async () =
   const { fb, ctx } = makeHarness();
   await assert.rejects(
     () =>
-      tool('facebook_private_reply').handler(
+      tool('facebook_send_private_reply').handler(
         { ...PRIVATE_REPLY_ARGS, attachment: { type: 'image', attachment_id: '1' } },
         ctx,
       ),

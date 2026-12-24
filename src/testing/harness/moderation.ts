@@ -358,7 +358,7 @@ export function isStateRead(req: FbRequest): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// 7. facebook_private_reply — one shot, 7 days (CC-MOD-2)
+// 7. facebook_send_private_reply — one shot, 7 days (CC-MOD-2)
 // ---------------------------------------------------------------------------
 
 export const PRIVATE_REPLY_ARGS = {

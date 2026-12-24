@@ -40,7 +40,7 @@ export const TOOL_NAMES = {
   listComments: 'facebook_list_comments',
   getComment: 'facebook_get_comment',
   replyToComment: 'facebook_reply_to_comment',
-  privateReply: 'facebook_private_reply',
+  privateReply: 'facebook_send_private_reply',
   listSavedReplies: 'facebook_list_saved_replies',
   deleteSavedReply: 'facebook_delete_saved_reply',
 

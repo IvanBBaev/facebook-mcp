@@ -148,7 +148,7 @@ export function createSavedReplyTools(): readonly ToolSpec[] {
     description:
       "List the Page's local saved replies: operator-approved reply templates kept on " +
       'this machine (no Facebook call). Use one by passing its id as `saved_reply_id` ' +
-      'to facebook_send_message, facebook_reply_to_comment or facebook_private_reply, ' +
+      'to facebook_send_message, facebook_reply_to_comment or facebook_send_private_reply, ' +
       `which fills ${PLACEHOLDER_LIST} and sends the text verbatim. Filter by \`tag\`.`,
     inputSchema: z.object({
       profile: profileArg,

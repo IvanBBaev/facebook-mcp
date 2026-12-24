@@ -7,10 +7,11 @@
 //   * facebook_triage_comments  — unanswered / hidden / keyword queue.
 //   * facebook_reply_to_comment — public reply            (tier: reversible).
 //   * facebook_comment_on_post  — top-level Page comment  (tier: reversible).
-//   * facebook_hide_comment     — is_hidden true/false    (tier: reversible).
+//   * facebook_set_comment_visibility — is_hidden true/false (tier: reversible).
+//   * facebook_reply_and_hide_comment — both, one approval   (tier: reversible).
 //   * facebook_like_comment     — like / unlike as Page   (tier: reversible).
 //   * facebook_delete_comment   — permanent delete        (tier: irreversible).
-//   * facebook_private_reply    — the ONE private reply   (tier: irreversible).
+//   * facebook_send_private_reply — the ONE private reply    (tier: irreversible).
 //   * facebook_block_user       — add PSIDs to /blocked   (tier: reversible).
 //   * facebook_unblock_user     — remove PSIDs            (tier: reversible).
 //
@@ -18,17 +19,17 @@
 //
 // 1. UNTRUSTED CONTENT (B1 / CC-MOD-8). A comment body and an author's display
 //    name are written by strangers. Every one of them leaves this module inside a
-//    taint envelope (`taint('comment', …)` rendered by `renderTainted`), and no
-//    raw body ever reaches a plain string field: not the payload, not a preview
-//    `summary`, not a divergence diff, not the journal. Ids, counts and flags are
-//    machine-generated, so they stay outside the envelope where the model can
-//    actually use them.
+//    taint envelope: one around each list of comments (`taintedList`, OD-5), one
+//    around a single comment's text (`renderTainted`), one around the evidence of
+//    a preview (SEC-03). No raw body reaches a plain string field: not a preview
+//    `summary`, not a divergence diff, not the journal. The text the Page sends
+//    stays out of the summary and the journal too (LEG-02).
 //
 // 2. APPLY-BY-DEFAULT, EXCEPT WHERE IT MATTERS (A6 / UX #6). Moderation is
 //    high-volume: a 20-comment sweep behind a plan preview plus a client confirm
 //    is dozens of prompts, so the package declares `writeModeDefault: 'apply'`
-//    and keeps `destructiveHint:false` on the reversible verbs. That default can
-//    never reach `facebook_delete_comment` or `facebook_private_reply` — the
+//    and keeps `destructiveHint:false` on the verbs that overwrite no text. That default can
+//    never reach `facebook_delete_comment` or `facebook_send_private_reply` — the
 //    `irreversible` tier demands `apply:true` AND a `plan_id` from a preview,
 //    whatever the mode says (C4). Nor does it reach the free-text verbs
 //    (`facebook_reply_to_comment`, `facebook_comment_on_post`,
@@ -36,7 +37,8 @@
 //    as the Page is usually drafted while reading a stranger's comment, so one
 //    injected comment could otherwise publish anything in one call (SEC-01).
 //    Each passes `requirePlanId: true` to the gate, so its apply is bound to a
-//    previewed plan. The default stays for the verbs that carry no text — hide,
+//    previewed plan, and is `outbound`: once the session has read untrusted
+//    content, a person must confirm it out of band. The default stays for the verbs that carry no text — hide,
 //    unhide, like, unlike, block, unblock.
 //
 // 3. NEVER ALL-OR-NOTHING (CC-MOD-5). The bulk verbs take up to 50 ids, run them
@@ -56,6 +58,7 @@
 //   * comments.ts      — list / get / triage (read-only).
 //   * replies.ts       — public reply + the reply plumbing others reuse.
 //   * authoring.ts     — comment on a post, edit, delete.
+//   * evidence.ts      — what a preview shows the person approving it.
 //   * visibility.ts    — hide, reply-and-hide, like.
 //   * private-reply.ts — the one private reply.
 //   * blocking.ts      — block / unblock users.
@@ -87,7 +90,7 @@ import {
  * Build the `moderation` package. `writeModeDefault: 'apply'` covers only the
  * `reversible` verbs that carry no free text (hide / like / block / unblock).
  * The free-text verbs (reply, comment on a post, edit, reply-and-hide) are
- * plan-bound, and `facebook_delete_comment` and `facebook_private_reply` are
+ * plan-bound, and `facebook_delete_comment` and `facebook_send_private_reply` are
  * `irreversible`; all of them always require an explicit `apply:true` plus a
  * `plan_id` from a preview.
  */

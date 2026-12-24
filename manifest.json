@@ -179,7 +179,7 @@
       "description": "Replace the text of a comment the Page itself wrote — e.g. fix a typo in a reply."
     },
     {
-      "name": "facebook_hide_comment",
+      "name": "facebook_set_comment_visibility",
       "description": "Hide or unhide up to 50 comments in one call (`hidden:true` hides, `hidden:false` restores)."
     },
     {
@@ -195,7 +195,7 @@
       "description": "PERMANENTLY delete up to 50 comments."
     },
     {
-      "name": "facebook_private_reply",
+      "name": "facebook_send_private_reply",
       "description": "Send a private message to the author of a comment, or of a visitor post on the Page (post_id)."
     },
     {

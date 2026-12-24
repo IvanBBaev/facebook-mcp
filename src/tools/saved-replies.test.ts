@@ -366,7 +366,7 @@ test('message and saved_reply_id are exclusive, and one of them is required', as
       /`message`, `saved_reply_id` or `attachment`/,
     );
     await assert.rejects(
-      call('facebook_private_reply', { comment_id: COMMENT_ID }, h.ctx),
+      call('facebook_send_private_reply', { comment_id: COMMENT_ID }, h.ctx),
       /`message`, `saved_reply_id` or `attachment`/,
     );
     await assert.rejects(
@@ -388,7 +388,7 @@ test('an unknown saved_reply_id is refused before the private reply reads the co
   try {
     await assert.rejects(
       call(
-        'facebook_private_reply',
+        'facebook_send_private_reply',
         { comment_id: COMMENT_ID, saved_reply_id: 'nope' },
         h.ctx,
       ),
@@ -414,7 +414,8 @@ test('reply_to_comment previews and binds the filled template text', async () =>
       h.ctx,
     );
     assert.equal(preview.status, 'preview');
-    assert.ok(String(preview.summary).includes('Thanks from Corner Bakery!'));
+    assert.ok(JSON.stringify(preview.evidence).includes('Thanks from Corner Bakery!'));
+    assert.ok(!String(preview.summary).includes('Corner Bakery!'));
   } finally {
     await h.cleanup();
   }

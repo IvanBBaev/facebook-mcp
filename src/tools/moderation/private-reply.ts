@@ -1,4 +1,4 @@
-// facebook_private_reply — the ONE private reply a comment allows, with the
+// facebook_send_private_reply — the ONE private reply a comment allows, with the
 // local journal checks that refuse a repeat or a reply to the Page itself.
 
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { GraphApiError } from '../../core/index.js';
 import {
   getComment,
   getPrivateReplyPostFacts,
+  messageFingerprint,
   privateReplyRefusalError,
   privateReplyTargetLabel,
   privateReplyWindow,
@@ -15,8 +16,14 @@ import {
   type PrivateReplyReceipt,
   type PrivateReplyRecipient,
 } from '../../api/comments.js';
+import { readTargetExcerpts, type TargetExcerpt } from '../../api/comment-evidence.js';
 import { attachmentSourceOf, type OutboundContent } from '../../api/messaging.js';
-import { APPLIED_VERDICT, ATTEMPTED_VERDICT, defineTool } from '../../mcp/index.js';
+import {
+  APPLIED_VERDICT,
+  ATTEMPTED_VERDICT,
+  defineTool,
+  writeResultSchema,
+} from '../../mcp/index.js';
 
 import {
   confirmableWriteArgs,
@@ -38,12 +45,21 @@ import {
   MAX_COMMENT_MESSAGE_CHARS,
   messageArg,
   classifyWriteFailure,
-  truncate,
   scopeOf,
 } from './common.js';
+import { isPreviewCall, outgoingText, outgoingUrl, targetEvidence } from './evidence.js';
 
 /**
- * What `facebook_private_reply` returns: the receipt as the API read it, plus a
+ * The names this tool has been journaled under. Entries written before the 1.0
+ * rename must still count, or the one-shot check would allow a second attempt.
+ */
+const JOURNAL_NAMES: ReadonlySet<string> = new Set([
+  'facebook_send_private_reply',
+  'facebook_private_reply',
+]);
+
+/**
+ * What `facebook_send_private_reply` returns: the receipt as the API read it, plus a
  * `note` when it carried no message id — the one-shot may be spent and the
  * message may be in the inbox, but nothing on the wire says so.
  */
@@ -61,11 +77,16 @@ function privateReplyVerdict(outcome: PrivateReplyOutcome) {
 }
 
 /** A client-side (code 0), non-retryable private-reply refusal. */
-function privateReplyLocalRefusal(text: string, nextTool: string): GraphApiError {
+function privateReplyLocalRefusal(text: string, nextTool?: string): GraphApiError {
   return new GraphApiError(text, {
     code: 0,
     httpStatus: 400,
-    action: { category: 'validation', retryable: false, nextTool, operatorText: text },
+    action: {
+      category: 'validation',
+      retryable: false,
+      ...(nextTool !== undefined ? { nextTool } : {}),
+      operatorText: text,
+    },
   });
 }
 
@@ -110,7 +131,7 @@ async function priorPrivateReplies(
     known: true,
     entries: history.filter(
       (entry) =>
-        entry.tool === 'facebook_private_reply' &&
+        JOURNAL_NAMES.has(entry.tool) &&
         entry.pageId === pageId &&
         (entry.outcome === 'applied' || entry.outcome === 'attempted') &&
         entry.metadata?.[key] === id,
@@ -147,11 +168,12 @@ function repeatRefusalError(
 }
 
 // -------------------------------------------------------------------------
-// facebook_private_reply (irreversible, one shot)
+// facebook_send_private_reply (irreversible, one shot)
 // -------------------------------------------------------------------------
 export function createPrivateReplyTool() {
   return defineTool({
-    name: 'facebook_private_reply',
+    name: 'facebook_send_private_reply',
+    aliases: ['facebook_private_reply'],
     title: 'Private reply to comment',
     description:
       'Send a private message to the author of a comment, or of a visitor post on ' +
@@ -160,18 +182,22 @@ export function createPrivateReplyTool() {
       'attempt, ever — the local journal is checked too) and only within 7 DAYS of ' +
       'it. The message carries text or ONE attachment (a public https URL or a ' +
       'reusable attachment id). It appears in the Page inbox and cannot be unsent, so ' +
-      'it always requires apply:true plus the plan_id from a dry run. Do not retry a ' +
+      'it is always plan-first: apply needs `plan_id`. Do not retry a ' +
       'failed call blindly — a lost response may already have delivered the ' +
       'message. Sending needs a PAGE token with pages_messaging and the MESSAGING ' +
       'task; the comment or post is read first to check the window, which also needs ' +
       "pages_read_engagement (plus pages_read_user_content for a visitor's comment).",
     inputSchema: z.object({
       ...confirmableWriteArgs,
-      comment_id: commentIdArg.optional(),
+      comment_id: commentIdArg
+        .describe(
+          'Comment to answer privately. Pass exactly one of `comment_id` or `post_id`.',
+        )
+        .optional(),
       post_id: graphNodeIdArg({
         hint: 'facebook_list_posts returns it as `id`.',
         description:
-          'Visitor post id (pageid_postid) to answer privately. Use instead of comment_id.',
+          'Visitor post (pageid_postid) to answer privately, instead of `comment_id`.',
       }).optional(),
       message: messageArg.optional(),
       saved_reply_id: savedReplyIdArg.optional(),
@@ -186,7 +212,8 @@ export function createPrivateReplyTool() {
         ),
     }),
     annotations: PRIVATE_REPLY_ANNOTATIONS,
-    writeTier: TIERS.facebook_private_reply,
+    writeTier: TIERS.facebook_send_private_reply,
+    outputSchema: writeResultSchema,
     // The comment or post id is the one identity in this call that is not the
     // recipient's: Graph puts it in the URL either way, and it is what answers
     // the "has this target already had its one private reply" question later.
@@ -194,7 +221,7 @@ export function createPrivateReplyTool() {
     logFields: ['profile', 'apply', 'plan_id', 'comment_id', 'post_id', 'allow_repeat'],
     handler: async (input, ctx) => {
       if ((input.comment_id === undefined) === (input.post_id === undefined)) {
-        throw new Error(
+        throw privateReplyLocalRefusal(
           'Nothing was sent: pass exactly one of `comment_id` or `post_id`.',
         );
       }
@@ -202,10 +229,12 @@ export function createPrivateReplyTool() {
         (arg) => arg !== undefined,
       ).length;
       if (contentArgs === 0) {
-        throw new Error('Pass `message`, `saved_reply_id` or `attachment`.');
+        throw privateReplyLocalRefusal(
+          'Pass `message`, `saved_reply_id` or `attachment`.',
+        );
       }
       if (input.attachment !== undefined && contentArgs > 1) {
-        throw new Error(
+        throw privateReplyLocalRefusal(
           'Nothing was sent: pass exactly one of `message`, `saved_reply_id` or ' +
             '`attachment` (a message carries text or one attachment, never both).',
         );
@@ -293,12 +322,24 @@ export function createPrivateReplyTool() {
       const target = privateReplyTargetLabel(recipient);
       const what =
         'text' in content
-          ? `"${truncate(content.text, 300)}"`
+          ? `${String(content.text.length)} characters`
           : `a ${content.attachment.type} attachment (by ` +
             `${attachmentSourceOf(content.attachment) === 'url' ? 'URL' : 'attachment id'})`;
+      // Shown to the approver only. The facts of a comment already hold its text;
+      // a post needs one more read, which may fail without stopping the preview.
+      let excerpt: TargetExcerpt | undefined;
+      if (isComment) excerpt = facts;
+      else if (isPreviewCall(input)) {
+        const read = await readTargetExcerpts(ctx.fbRequest, {
+          ...scope,
+          ids: [targetId],
+        });
+        excerpt = read.get(targetId);
+      }
       return executeWrite(ctx, {
-        tool: 'facebook_private_reply',
-        tier: TIERS.facebook_private_reply,
+        tool: 'facebook_send_private_reply',
+        tier: TIERS.facebook_send_private_reply,
+        outbound: true,
         pageId: resolved.pageId,
         resolvedPage: resolved,
         params: {
@@ -322,6 +363,12 @@ export function createPrivateReplyTool() {
             : []),
         ],
         notPerformedNotice: 'This was a dry run — no private message was sent.',
+        evidence: [
+          ...targetEvidence(isComment ? 'Comment' : 'Post', excerpt),
+          ...('text' in content
+            ? outgoingText(ctx.redactor, 'Message text', content.text)
+            : outgoingUrl(input.attachment?.url)),
+        ],
         perform: async (): Promise<PrivateReplyOutcome> => {
           const receipt = await sendPrivateReply(ctx.fbRequest, {
             ...scope,
@@ -346,7 +393,10 @@ export function createPrivateReplyTool() {
             ? { commentId: targetId, commentAgeMs: window.ageMs }
             : { postId: targetId, postAgeMs: window.ageMs }),
           ...('text' in content
-            ? { messageChars: content.text.length }
+            ? {
+                messageChars: content.text.length,
+                messageFingerprint: messageFingerprint(content.text),
+              }
             : {
                 attachmentType: content.attachment.type,
                 attachmentSource: attachmentSourceOf(content.attachment),

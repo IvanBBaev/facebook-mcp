@@ -39,12 +39,14 @@ export function createBlockedTool(blocked: boolean) {
       ? "Add up to 50 PSIDs to the Page's blocked list: they can no longer comment " +
         'on the Page or message it. Fully reversible with facebook_unblock_user, and ' +
         'blocking an already-blocked user changes nothing, so this is safe to repeat. ' +
-        'Each PSID gets its own outcome. Needs a PAGE token with ' +
+        'Each PSID gets its own outcome. Without `apply` this runs at once; ' +
+        'apply:false previews. Needs a PAGE token with ' +
         'pages_manage_engagement (blocking also affects messaging) and the MODERATE task.'
       : "Remove up to 50 PSIDs from the Page's blocked list, restoring their ability " +
         'to comment and message. The inverse of facebook_block_user; unblocking a user ' +
         'who was never blocked is reported as done rather than as an error. Each PSID ' +
-        'gets its own outcome. Needs a PAGE token with pages_manage_engagement and the ' +
+        'gets its own outcome. Without `apply` this runs at once; apply:false ' +
+        'previews. Needs a PAGE token with pages_manage_engagement and the ' +
         'MODERATE task.',
     inputSchema: z.object({ ...writeArgs, psids: psidsArg }),
     annotations: REVERSIBLE_ANNOTATIONS,
