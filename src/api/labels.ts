@@ -19,6 +19,7 @@
 
 import { GraphApiError } from '../core/index.js';
 import type { ErrorAction, FbRequestFn, Page, PageRequest } from '../core/index.js';
+import { isRecord } from '../core/json.js';
 import { fetchPage, malformedRowsNote, type EdgeRequest } from './shared.js';
 
 /** The fields every label read asks for. */
@@ -45,10 +46,6 @@ interface LabelScope {
   readonly pageId: string;
   readonly token?: string;
   readonly signal?: AbortSignal;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function nonEmptyString(value: unknown): string | undefined {

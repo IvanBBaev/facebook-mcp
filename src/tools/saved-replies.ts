@@ -47,7 +47,7 @@ const LIST_ANNOTATIONS: ToolAnnotations = {
  */
 const SAVE_ANNOTATIONS: ToolAnnotations = {
   readOnlyHint: false,
-  destructiveHint: false,
+  destructiveHint: true,
   idempotentHint: true,
   openWorldHint: false,
 };
@@ -55,7 +55,7 @@ const SAVE_ANNOTATIONS: ToolAnnotations = {
 /** Deletion returns the record, so it can be re-saved: not destructive. */
 const DELETE_ANNOTATIONS: ToolAnnotations = {
   readOnlyHint: false,
-  destructiveHint: false,
+  destructiveHint: true,
   idempotentHint: true,
   openWorldHint: false,
 };

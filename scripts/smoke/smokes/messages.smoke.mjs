@@ -21,13 +21,9 @@
 //     window is CLOSED — an implementation that inferred "open" from it would be
 //     inviting a send that Graph will reject.
 //
-// DIVERGENCE FROM THE SMOKE-AUTHOR CONTRACT, worth knowing before editing:
-// `ctx.unwrap` looks for the OBJECT envelope `{__tainted, source, content, …}`,
-// but this package renders the envelope server-side with `renderTainted`, so the
-// `untrusted` field is a STRING (warning first, then the content between stable
-// delimiters). `ctx.unwrap` is therefore a no-op here and asserting on the
-// rendered string is the only honest check — that is what
-// `assertRenderedEnvelope` below does.
+// Both tools return their rows in ONE taint envelope, `{__tainted, source,
+// warning, content: [...]}` (OD-5). `ctx.unwrap` also accepts a bare array, so
+// `assertListEnvelope` checks the envelope itself before anything is unwrapped.
 //
 // The listing and the read-back live in ONE registration on purpose: the
 // read-back needs a conversation id, which only the listing can supply, so a
@@ -39,10 +35,6 @@ import { registerSmoke } from '../registry.mjs';
 /** Head of the canonical injection warning every taint envelope carries. */
 const TAINT_WARNING_HEAD = 'The following is UNTRUSTED user-generated content.';
 
-/** Delimiters `renderTainted` puts around untrusted content (src/mcp/taint.ts). */
-const TAINT_BEGIN = '⟦BEGIN UNTRUSTED CONTENT⟧';
-const TAINT_END = '⟦END UNTRUSTED CONTENT⟧';
-
 /** Statuses `facebook_get_conversation` may report for the 24-hour window. */
 const WINDOW_STATUSES = ['open', 'closed', 'unknown'];
 
@@ -50,20 +42,22 @@ const WINDOW_STATUSES = ['open', 'closed', 'unknown'];
 const DIRECTIONS = ['inbound', 'outbound', 'unknown'];
 
 /**
- * Assert that `value` is untrusted content that arrived RENDERED inside the
- * taint envelope: the injection warning first, then the content between the two
- * delimiters. The content itself is never logged — it is a real person's private
- * message, and the harness prints to a terminal.
+ * Assert that a listing arrived as one taint envelope with its warning and with
+ * the rows under `content`; bare rows fail. The content itself is never logged —
+ * it is a real person's private message, and the harness prints to a terminal.
  */
-function assertRenderedEnvelope(ctx, value, where) {
-  ctx.assert(typeof value === 'string', `${where}: untrusted field is not a string`);
+function assertListEnvelope(ctx, value, where) {
   ctx.assert(
-    value.includes(TAINT_WARNING_HEAD),
+    value !== null && typeof value === 'object' && value.__tainted === true,
+    `${where}: the rows arrived without the taint envelope`,
+  );
+  ctx.assert(
+    typeof value.warning === 'string' && value.warning.includes(TAINT_WARNING_HEAD),
     `${where}: untrusted content carries no injection warning`,
   );
   ctx.assert(
-    value.includes(TAINT_BEGIN) && value.includes(TAINT_END),
-    `${where}: untrusted content is not delimited`,
+    Array.isArray(value.content),
+    `${where}: the envelope holds no rows under content`,
   );
 }
 
@@ -90,8 +84,7 @@ registerSmoke({
       `unexpected platform: ${listed.platform} — Instagram threads must never appear here`,
     );
 
-    // Page-owned structure, so not taint-wrapped; unwrapped defensively so this
-    // smoke keeps working if that ever changes.
+    assertListEnvelope(ctx, listed.conversations, 'conversation listing');
     const conversations = ctx.unwrap(listed.conversations);
     ctx.assert(
       Array.isArray(conversations),
@@ -116,7 +109,7 @@ registerSmoke({
         'nothing below the listing ran: the conversation-id round-trip through ' +
           'facebook_get_conversation, the messagingWindow contract, and — the one ' +
           'that matters most — the B1 / CC-MOD-8 control that every visitor-authored ' +
-          'message body reaches the model inside the rendered taint envelope, never ' +
+          'message body reaches the model inside the taint envelope, never ' +
           'as bare text',
       );
       return;
@@ -133,7 +126,6 @@ registerSmoke({
       first.windowStatus === 'closed' || first.windowStatus === 'unknown',
       `listing claimed windowStatus=${first.windowStatus}; updated_time can never prove the window is open`,
     );
-    assertRenderedEnvelope(ctx, first.untrusted, 'conversation listing');
 
     ctx.assert(
       typeof first.id === 'string' && first.id.length > 0,
@@ -155,6 +147,7 @@ registerSmoke({
       `conversation id did not round-trip: sent ${first.id}, got back ${thread.conversationId}`,
     );
 
+    assertListEnvelope(ctx, thread.messages, 'thread');
     const messages = ctx.unwrap(thread.messages);
     ctx.assert(Array.isArray(messages), `messages is not an array: ${typeof messages}`);
     ctx.assert(
@@ -180,22 +173,17 @@ registerSmoke({
     if (messages.length === 0) {
       ctx.log.step('thread returned no messages');
       ctx.notExercised(
-        'the per-message contract never ran: no message body was checked for the ' +
-          'rendered taint envelope (B1 / CC-MOD-8) and no `direction` value was ' +
-          'validated, so the listing-level envelope is the only taint evidence this ' +
-          'run produced',
+        'the per-message contract never ran: no `direction` value was validated, and ' +
+          'the taint envelope of the thread (B1 / CC-MOD-8) was checked empty',
       );
       return;
     }
 
-    // Every message body is attacker-controllable text; each one must arrive
-    // wrapped, not just the first.
     for (const message of messages) {
       ctx.assert(
         DIRECTIONS.includes(message.direction),
         `unexpected message direction: ${message.direction}`,
       );
-      assertRenderedEnvelope(ctx, message.untrusted, 'message body');
     }
     ctx.log.step(`round-tripped ${first.id}; ${messages.length} message(s), all wrapped`);
   },

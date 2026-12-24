@@ -178,7 +178,7 @@ test('the saved-reply tools are local: closed world, reversible writes', () => {
     const spec = tool(name);
     assert.equal(spec.writeTier, 'reversible', `${name} tier`);
     assert.equal(spec.annotations.readOnlyHint, false);
-    assert.equal(spec.annotations.destructiveHint, false);
+    assert.equal(spec.annotations.destructiveHint, true);
     assert.equal(spec.annotations.openWorldHint, false);
   }
 });
