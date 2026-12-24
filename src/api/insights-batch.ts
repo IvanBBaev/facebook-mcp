@@ -14,14 +14,24 @@
 // `error`; one bad id must not sink 24 good ones. Only when EVERY row failed
 // does the call throw (the first row's error), because then there is no table.
 
-import { GraphApiError, classifyGraphError } from '../core/index.js';
 import type { FbRequestFn } from '../core/index.js';
 import {
+  InsightsArgumentError,
   fetchInsights,
+  rowErrorOf,
   type InsightsResult,
   type MetricVerdict,
   type RejectedMetric,
+  type RowError,
 } from './insights.js';
+import {
+  stableTable,
+  stableValues,
+  toStableInsights,
+  type StableInsights,
+  type StableInsightsTable,
+  type StableValues,
+} from './insights-schema.js';
 import { fetchPage } from './shared.js';
 
 /** Most posts one call reads (`post_ids` or `latest`). */
@@ -51,18 +61,14 @@ export interface PostTarget {
   readonly createdTime?: string;
 }
 
-export interface RowError {
-  readonly code: number;
-  readonly message: string;
-  readonly hint?: string;
-}
-
 /** One table row: scalar `values` plus unaggregated `breakdowns`, or an `error`. */
 export interface PostInsightsRow {
   readonly postId: string;
   readonly createdTime?: string;
   readonly values?: Readonly<Record<string, number>>;
   readonly breakdowns?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** The same figures under stable keys; the table's `stable` names their source. */
+  readonly stable?: StableValues;
   readonly error?: RowError;
 }
 
@@ -71,6 +77,8 @@ export interface PostsInsightsTable {
   /** The vetted metric names every row after the first was read with. */
   readonly columns: readonly string[];
   readonly posts: readonly PostInsightsRow[];
+  /** Source and status of each stable key over the posts that answered. */
+  readonly stable: StableInsightsTable;
   readonly deprecatedMetrics: readonly MetricVerdict[];
   readonly rejectedMetrics: readonly RejectedMetric[];
   /** Columns that came back with no data point on every post that answered. */
@@ -89,21 +97,6 @@ export interface PostsInsightsOptions {
   readonly concurrency?: number;
 }
 
-function validationError(message: string): GraphApiError {
-  return new GraphApiError(message, {
-    code: 100,
-    httpStatus: 400,
-    action: classifyGraphError({ code: 100, message }),
-  });
-}
-
-function rowErrorOf(err: unknown): RowError {
-  const code = err instanceof GraphApiError ? err.code : 0;
-  const message = err instanceof Error ? err.message : String(err);
-  const hint = err instanceof GraphApiError ? err.action?.operatorText : undefined;
-  return { code, message, ...(hint !== undefined ? { hint } : {}) };
-}
-
 /** Abort is the caller's decision, never a row to degrade. */
 function rethrowIfAborted(err: unknown, signal: AbortSignal | undefined): void {
   if (signal?.aborted === true) throw err;
@@ -119,12 +112,13 @@ const NUMERIC_COMPOSITE = /^(\d+)_\d+$/;
 export function foreignPostError(
   postId: string,
   pageId: string,
-): GraphApiError | undefined {
+): InsightsArgumentError | undefined {
   const postPageId = NUMERIC_COMPOSITE.exec(postId)?.[1];
   if (postPageId === undefined || !/^\d+$/.test(pageId) || postPageId === pageId) {
     return undefined;
   }
-  return validationError(
+  return new InsightsArgumentError(
+    'post_ids',
     `Post "${postId}" belongs to Page ${postPageId}, but the resolved Page is ${pageId}; its token cannot read another Page's post insights. Pass \`profile\` for Page ${postPageId}, or leave this post out.`,
   );
 }
@@ -166,7 +160,11 @@ export async function latestPostTargets(
 }
 
 /** Scalars into `values`, breakdown maps into `breakdowns` (never rolled up). */
-function rowOf(target: PostTarget, result: InsightsResult): PostInsightsRow {
+function rowOf(
+  target: PostTarget,
+  result: InsightsResult,
+  stable: StableInsights,
+): PostInsightsRow {
   const values: Record<string, number> = {};
   const breakdowns: Record<string, Record<string, number>> = {};
   for (const summary of result.metrics) {
@@ -191,6 +189,7 @@ function rowOf(target: PostTarget, result: InsightsResult): PostInsightsRow {
     ...(target.createdTime !== undefined ? { createdTime: target.createdTime } : {}),
     values,
     ...(Object.keys(breakdowns).length > 0 ? { breakdowns } : {}),
+    stable: stableValues(stable),
   };
 }
 
@@ -290,9 +289,12 @@ export async function fetchPostsInsights(
     );
   }
 
+  const stableViews: StableInsights[] = [];
   results.forEach((result, index) => {
-    if (result !== undefined)
-      rows[index] = rowOf(opts.posts[index] as PostTarget, result);
+    if (result === undefined) return;
+    const stable = toStableInsights('post', result);
+    stableViews.push(stable);
+    rows[index] = rowOf(opts.posts[index] as PostTarget, result, stable);
   });
   // Every post left unread (all names dead) still gets a row, with no values.
   opts.posts.forEach((target, index) => {
@@ -346,6 +348,7 @@ export async function fetchPostsInsights(
     period: 'lifetime',
     columns,
     posts: rows as PostInsightsRow[],
+    stable: stableTable('post', stableViews),
     deprecatedMetrics: vetting.deprecatedMetrics,
     rejectedMetrics: [...rejected.values()],
     emptyMetrics,

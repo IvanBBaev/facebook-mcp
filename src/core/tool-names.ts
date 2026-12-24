@@ -32,9 +32,9 @@ export const TOOL_NAMES = {
   getVideoStatus: 'facebook_get_video_status',
 
   // insights
-  pageInsights: 'facebook_page_insights',
-  postInsights: 'facebook_post_insights',
-  reelInsights: 'facebook_reel_insights',
+  pageInsights: 'facebook_get_page_insights',
+  postInsights: 'facebook_get_posts_insights',
+  reelInsights: 'facebook_get_reel_insights',
 
   // comments and saved replies
   listComments: 'facebook_list_comments',

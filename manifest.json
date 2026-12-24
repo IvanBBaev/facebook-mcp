@@ -135,16 +135,16 @@
       "description": "Poll where one video stands in Meta's pipeline: uploading, processing, ready or error."
     },
     {
-      "name": "facebook_page_insights",
+      "name": "facebook_get_page_insights",
       "description": "Read Graph insights for one Page in a compact flat shape: one row per metric per data point ({metric, date, value}, plus `breakdown` for by-action-type metrics) and one…"
     },
     {
       "name": "facebook_post_insights",
-      "description": "Read Graph insights for one published post (post_media_view, post_clicks, post_reactions_by_type_total, video metrics, ...) in the same compact flat shape as…"
+      "description": "Deprecated, removed in 1.0: use facebook_get_posts_insights with post_ids:[id]."
     },
     {
-      "name": "facebook_reel_insights",
-      "description": "Read Graph insights for one Reel from /{video-id}/video_insights — the edge Reel metrics actually live on, which facebook_post_insights cannot reach."
+      "name": "facebook_get_reel_insights",
+      "description": "Read Graph insights for one Reel from /{video-id}/video_insights — the edge Reel metrics actually live on, which the post insights tools cannot reach."
     },
     {
       "name": "facebook_get_page_report",

@@ -25,6 +25,8 @@ export interface InsightsWindow {
   readonly boundary: typeof INSIGHTS_WINDOW_BOUNDARY;
   /** Pacific Time for a Page's daily buckets; UTC for posts and Reels. */
   readonly timezone: string;
+  /** The shared time-window contract of every tool (OD-3). */
+  readonly until_inclusive: false;
 }
 
 /** The timezone a scope's date boundaries are read in. */
@@ -50,18 +52,32 @@ export function scopeToday(scope: InsightsScope, nowMs: number): string {
   return scope === 'page' ? insightsDate(nowMs) : utcDate(nowMs);
 }
 
-/** A client-side parameter error, classified through the F06 matrix (code 100). */
-function validationError(message: string): GraphApiError {
-  return new GraphApiError(message, {
-    code: 100,
-    httpStatus: 400,
-    action: classifyGraphError({ code: 100, message }),
-  });
+/**
+ * An argument this server refused before any request. It is classified like
+ * Graph's own code 100 for callers in this layer; the tools report it as
+ * `invalid_arguments`, because Facebook was never asked.
+ */
+export class InsightsArgumentError extends GraphApiError {
+  /** The tool argument at fault, e.g. `since`. */
+  readonly argument: string;
+
+  constructor(argument: string, message: string) {
+    super(message, {
+      code: 100,
+      httpStatus: 400,
+      action: classifyGraphError({ code: 100, message }),
+    });
+    this.name = 'InsightsArgumentError';
+    this.argument = argument;
+    // The base constructor resets the prototype to GraphApiError's.
+    Object.setPrototypeOf(this, InsightsArgumentError.prototype);
+  }
 }
 
 function parseDate(label: string, value: string): number {
   if (!DATE_ONLY.test(value)) {
-    throw validationError(
+    throw new InsightsArgumentError(
+      label,
       `Invalid \`${label}\`: "${value}". Use a calendar date in YYYY-MM-DD form.`,
     );
   }
@@ -71,7 +87,10 @@ function parseDate(label: string, value: string): number {
   // same — so without the round-trip the caller is told the window starts on a
   // date that does not exist while the data starts on the next one.
   if (Number.isNaN(ms) || utcDate(ms) !== value) {
-    throw validationError(`Invalid \`${label}\`: "${value}" is not a real date.`);
+    throw new InsightsArgumentError(
+      label,
+      `Invalid \`${label}\`: "${value}" is not a real date.`,
+    );
   }
   return ms;
 }
@@ -113,18 +132,21 @@ export function checkWindow(input: {
         input.until !== undefined
           ? `\`until\` (${input.until})`
           : `today (${today}, the default \`until\`)`;
-      throw validationError(
+      throw new InsightsArgumentError(
+        'since',
         `Invalid window: \`since\` (${String(input.since)}) is after ${end}.`,
       );
     }
     if (untilMs === sinceMs) {
-      throw validationError(
+      throw new InsightsArgumentError(
+        'until',
         `Invalid window: empty window: until is exclusive, so since = until (${String(input.until)}) covers no day. Pass the day after as \`until\`.`,
       );
     }
     days = Math.round((endMs - sinceMs) / MS_PER_DAY);
     if (days > maxDays) {
-      throw validationError(
+      throw new InsightsArgumentError(
+        'since',
         `Window too wide: a boundary span of ${String(days)} days was requested but this server reads at most ${String(maxDays)} days of insights per query (inside Graph's 93-day maximum; 2-year retention overall). Narrow since/until, or read the window in ${String(maxDays)}-day slices.`,
       );
     }
@@ -136,6 +158,7 @@ export function checkWindow(input: {
     ...(days !== undefined ? { days } : {}),
     boundary: INSIGHTS_WINDOW_BOUNDARY,
     timezone: insightsTimezone(input.scope),
+    until_inclusive: false,
   };
 }
 
@@ -155,5 +178,6 @@ export function previousWindow(window: InsightsWindow): InsightsWindow | undefin
     days: window.days,
     boundary: window.boundary,
     timezone: window.timezone,
+    until_inclusive: false,
   };
 }

@@ -538,9 +538,9 @@ is a setup-only permission that should never ride on a runtime token.
 | `facebook_delete_post`               | `pages_manage_posts`                                                  |
 | `facebook_list_scheduled_posts`      | `pages_read_engagement`                                               |
 | `facebook_get_video_status`          | `pages_read_engagement`                                               |
-| `facebook_page_insights`             | `read_insights`                                                       |
+| `facebook_get_page_insights`         | `read_insights`                                                       |
 | `facebook_post_insights`             | `read_insights`                                                       |
-| `facebook_reel_insights`             | `read_insights`                                                       |
+| `facebook_get_reel_insights`         | `read_insights`                                                       |
 | `facebook_get_page_report`           | `read_insights`, `pages_read_engagement`                              |
 | `facebook_get_posts_insights`        | `read_insights`, `pages_read_engagement`                              |
 | `facebook_list_comments`             | `pages_read_engagement`, `pages_read_user_content`                    |
@@ -654,9 +654,9 @@ A name none of them recognize fails at startup rather than being ignored.
 | `posts`      | `facebook_delete_post`               | `irreversible` | Permanently delete a Page post the app itself created — including a scheduled one, which is the only way to cancel it.                                                     |
 | `posts`      | `facebook_list_scheduled_posts`      |     `read`     | List the Page posts that are queued to publish later, each with its publish time echoed in UTC and in Page-local time.                                                     |
 | `posts`      | `facebook_get_video_status`          |     `read`     | Poll where one video stands in Meta's pipeline: uploading, processing, ready or error.                                                                                     |
-| `insights`   | `facebook_page_insights`             |     `read`     | Read Graph insights for one Page in a compact flat shape: one row per metric per data point ({metric, date, value}, plus `breakdown` for by-action-type metrics) and one…  |
-| `insights`   | `facebook_post_insights`             |     `read`     | Read Graph insights for one published post (post_media_view, post_clicks, post_reactions_by_type_total, video metrics, ...) in the same compact flat shape as…             |
-| `insights`   | `facebook_reel_insights`             |     `read`     | Read Graph insights for one Reel from /{video-id}/video_insights — the edge Reel metrics actually live on, which facebook_post_insights cannot reach.                      |
+| `insights`   | `facebook_get_page_insights`         |     `read`     | Read Graph insights for one Page in a compact flat shape: one row per metric per data point ({metric, date, value}, plus `breakdown` for by-action-type metrics) and one…  |
+| `insights`   | `facebook_post_insights`             |     `read`     | Deprecated, removed in 1.0: use facebook_get_posts_insights with post_ids:[id].                                                                                            |
+| `insights`   | `facebook_get_reel_insights`         |     `read`     | Read Graph insights for one Reel from /{video-id}/video_insights — the edge Reel metrics actually live on, which the post insights tools cannot reach.                     |
 | `insights`   | `facebook_get_page_report`           |     `read`     | One-call Page performance report over a window (default last 28 days, [since, until) in Pacific Time) compared with the preceding window of equal length: followers…       |
 | `insights`   | `facebook_get_posts_insights`        |     `read`     | Lifetime insights for several posts in one call, as a compact table: one row per post with `values` (one scalar per metric) and unaggregated `breakdowns` (e.g. reactions… |
 | `moderation` | `facebook_list_comments`             |     `read`     | List the comments on a post, photo, video or another comment, newest-first by default.                                                                                     |

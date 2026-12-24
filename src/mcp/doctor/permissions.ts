@@ -82,9 +82,9 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
   facebook_get_video_status: ['pages_read_engagement'],
 
   // insights (V02)
-  facebook_page_insights: ['read_insights'],
+  facebook_get_page_insights: ['read_insights'],
   facebook_post_insights: ['read_insights'],
-  facebook_reel_insights: ['read_insights'],
+  facebook_get_reel_insights: ['read_insights'],
   // v2 F2: Page insights plus the published_posts scan for the top posts.
   facebook_get_page_report: ['read_insights', 'pages_read_engagement'],
   // v2 F4: post insights, plus the published_posts read behind `latest`.

@@ -1,5 +1,6 @@
 // The insights Graph read (X09 split of `insights.ts`).
 
+import { TOOL_NAMES } from '../../core/tool-names.js';
 import { GraphApiError } from '../../core/index.js';
 import type { FbRequestFn, ParamValue } from '../../core/index.js';
 import { canonicalMetricName, classifyMetrics } from './deprecations.js';
@@ -153,10 +154,10 @@ function locatedRejection(
  */
 function scopeMismatch(scope: InsightsScope, metric: string): string | undefined {
   if (scope !== 'page' && metric.startsWith('page_')) {
-    return `"${metric}" is a Page-level metric, which the ${insightsEdge(scope)} edge of a ${scope === 'post' ? 'post' : 'Reel'} does not serve — read it with facebook_page_insights.`;
+    return `"${metric}" is a Page-level metric, which the ${insightsEdge(scope)} edge of a ${scope === 'post' ? 'post' : 'Reel'} does not serve — read it with ${TOOL_NAMES.pageInsights}.`;
   }
   if (scope === 'page' && metric.startsWith('post_')) {
-    return `"${metric}" is a post-level metric, which the Page edge does not serve — read it with facebook_post_insights and a post ID (or facebook_reel_insights and a video ID for a Reel).`;
+    return `"${metric}" is a post-level metric, which the Page edge does not serve — read it with ${TOOL_NAMES.postInsights} and a post ID (or ${TOOL_NAMES.reelInsights} and a video ID for a Reel).`;
   }
   return undefined;
 }

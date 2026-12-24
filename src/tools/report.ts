@@ -9,9 +9,8 @@
 
 import { z } from 'zod';
 
-import { GraphApiError, classifyGraphError } from '../core/index.js';
 import type { ToolAnnotations, ToolSpec } from '../core/index.js';
-import { INSIGHTS_CONTRACT_VERSION } from '../api/insights.js';
+import { INSIGHTS_CONTRACT_VERSION, InsightsArgumentError } from '../api/insights.js';
 import {
   DEFAULT_POSTS_INSIGHTS_METRICS,
   POSTS_INSIGHTS_MAX,
@@ -29,8 +28,15 @@ import {
   buildPageReport,
   resolveReportWindow,
 } from '../api/page-report.js';
-import { defineTool, exportOutputArg } from '../mcp/index.js';
+import { defineTool, exportOutputArg, readResultSchema } from '../mcp/index.js';
 import { exportPostsInsights } from './insights-export.js';
+import {
+  reportArgumentErrors,
+  stableSchema,
+  stableTableSchema,
+  stableValuesSchema,
+  windowSchema,
+} from './insights-shared.js';
 import { profileArg, shapeFor } from './shared.js';
 
 const READ_ONLY: ToolAnnotations = {
@@ -79,6 +85,16 @@ const pageReportArgs = {
     .describe('engagement = reactions + comments + shares.'),
 };
 
+/**
+ * The figures are typed once, as `stable`; the older named sections (`views`, `reach`,
+ * `followers`, ...) and `topPosts` are in the result undeclared, for their size.
+ */
+const pageReportSchema = readResultSchema({
+  window: windowSchema,
+  stable: stableSchema,
+  eligible: z.boolean(),
+});
+
 /** Build the facebook_get_page_report tool (added to the `insights` package). */
 export function createPageReportTool(): ToolSpec {
   return defineTool({
@@ -96,36 +112,38 @@ export function createPageReportTool(): ToolSpec {
       'unavailable instead of summing daily uniques. `eligible:false` means ' +
       'every insights metric came back empty (usually a Page under 100 ' +
       'followers or a token without read_insights), not zero activity. For raw ' +
-      'series use facebook_page_insights.',
+      'series use facebook_get_page_insights.',
     inputSchema: z.object(pageReportArgs),
+    outputSchema: pageReportSchema,
     annotations: READ_ONLY,
-    handler: async (input, ctx) => {
-      // Before the Page is resolved: a bad window needs no token.
-      const nowMs = ctx.clock.now();
-      const window = resolveReportWindow({
-        window: input.window,
-        ...(input.since !== undefined ? { since: input.since } : {}),
-        ...(input.until !== undefined ? { until: input.until } : {}),
-        nowMs,
-      });
-      const resolved = await ctx.pages.resolvePage(input.profile);
-      const report = await buildPageReport(ctx.fbRequest, {
-        pageId: resolved.pageId,
-        token: resolved.token,
-        window,
-        compare: input.compare,
-        topPosts: input.top_posts,
-        topBy: input.top_by,
-        nowMs,
-        ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
-      });
-      return shapeFor(ctx, {
-        profile: input.profile ?? null,
-        pageId: resolved.pageId,
-        contractVersion: INSIGHTS_CONTRACT_VERSION,
-        ...report,
-      });
-    },
+    handler: async (input, ctx) =>
+      reportArgumentErrors(async () => {
+        // Before the Page is resolved: a bad window needs no token.
+        const nowMs = ctx.clock.now();
+        const window = resolveReportWindow({
+          window: input.window,
+          ...(input.since !== undefined ? { since: input.since } : {}),
+          ...(input.until !== undefined ? { until: input.until } : {}),
+          nowMs,
+        });
+        const resolved = await ctx.pages.resolvePage(input.profile);
+        const report = await buildPageReport(ctx.fbRequest, {
+          pageId: resolved.pageId,
+          token: resolved.token,
+          window,
+          compare: input.compare,
+          topPosts: input.top_posts,
+          topBy: input.top_by,
+          nowMs,
+          ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
+        });
+        return shapeFor(ctx, {
+          profile: input.profile ?? null,
+          pageId: resolved.pageId,
+          contractVersion: INSIGHTS_CONTRACT_VERSION,
+          ...report,
+        });
+      }),
   });
 }
 
@@ -164,15 +182,19 @@ const postsInsightsArgs = {
   output: exportOutputArg,
 };
 
-function exactlyOneSourceError(): GraphApiError {
-  const message =
-    'Pass exactly one of `post_ids` (the posts to compare) or `latest` (the N most recent published posts).';
-  return new GraphApiError(message, {
-    code: 100,
-    httpStatus: 400,
-    action: classifyGraphError({ code: 100, message }),
-  });
+function exactlyOneSourceError(): InsightsArgumentError {
+  return new InsightsArgumentError(
+    'post_ids',
+    'Pass exactly one of `post_ids` (the posts to compare) or `latest` (the N most recent published posts).',
+  );
 }
+
+const postsInsightsSchema = readResultSchema({
+  posts: z.array(
+    z.looseObject({ postId: z.string(), stable: stableValuesSchema.optional() }),
+  ),
+  stable: stableTableSchema,
+});
 
 /** Build the facebook_get_posts_insights tool (added to the `insights` package). */
 export function createPostsInsightsTool(): ToolSpec {
@@ -182,74 +204,76 @@ export function createPostsInsightsTool(): ToolSpec {
     description:
       'Lifetime insights for several posts in one call, as a compact table: one ' +
       'row per post with `values` (one scalar per metric) and unaggregated ' +
-      '`breakdowns` (e.g. reactions by type). Pass `post_ids` or `latest` (the N ' +
+      '`breakdowns` (e.g. reactions by type), plus `stable`: the values under keys ' +
+      'that keep their name when Meta renames a metric. Pass `post_ids` or `latest` (the N ' +
       'most recent published posts). Defaults to views, unique viewers, clicks ' +
       'and reactions by type. A post Graph refuses, or one on another Page, gets ' +
       'a row `error` instead of failing the call. output:{format} writes the ' +
       'table to a CSV (one line per post × metric) or JSON file in ' +
-      'FB_EXPORT_DIR and returns its path instead of the rows. For one post ' +
-      'with full summaries use facebook_post_insights.',
+      'FB_EXPORT_DIR and returns its path instead of the rows.',
     inputSchema: z.object(postsInsightsArgs),
+    outputSchema: postsInsightsSchema,
     annotations: READ_ONLY,
-    handler: async (input, ctx) => {
-      // Before the Page is resolved: a malformed request needs no token.
-      if ((input.post_ids === undefined) === (input.latest === undefined)) {
-        throw exactlyOneSourceError();
-      }
-      const resolved = await ctx.pages.resolvePage(input.profile);
-      const signal = ctx.signal !== undefined ? { signal: ctx.signal } : {};
-      const posts: PostTarget[] =
-        input.post_ids !== undefined
-          ? [...new Set(input.post_ids)].map((postId) => ({ postId }))
-          : await latestPostTargets(ctx.fbRequest, {
-              pageId: resolved.pageId,
-              token: resolved.token,
-              limit: input.latest as number,
-              ...signal,
-            });
-      if (posts.length === 0) {
+    handler: async (input, ctx) =>
+      reportArgumentErrors(async () => {
+        // Before the Page is resolved: a malformed request needs no token.
+        if ((input.post_ids === undefined) === (input.latest === undefined)) {
+          throw exactlyOneSourceError();
+        }
+        const resolved = await ctx.pages.resolvePage(input.profile);
+        const signal = ctx.signal !== undefined ? { signal: ctx.signal } : {};
+        const posts: PostTarget[] =
+          input.post_ids !== undefined
+            ? [...new Set(input.post_ids)].map((postId) => ({ postId }))
+            : await latestPostTargets(ctx.fbRequest, {
+                pageId: resolved.pageId,
+                token: resolved.token,
+                limit: input.latest as number,
+                ...signal,
+              });
+        if (posts.length === 0) {
+          return shapeFor(ctx, {
+            profile: input.profile ?? null,
+            pageId: resolved.pageId,
+            contractVersion: INSIGHTS_CONTRACT_VERSION,
+            period: 'lifetime',
+            columns: [],
+            posts: [],
+            notes: ['The Page has no published posts.'],
+          });
+        }
+        const table = await fetchPostsInsights(ctx.fbRequest, {
+          pageId: resolved.pageId,
+          token: resolved.token,
+          posts,
+          metrics: input.metrics,
+          nowMs: ctx.clock.now(),
+          ...signal,
+        });
+        if (input.output === undefined) {
+          return shapeFor(ctx, {
+            profile: input.profile ?? null,
+            pageId: resolved.pageId,
+            contractVersion: INSIGHTS_CONTRACT_VERSION,
+            ...table,
+          });
+        }
+        const receipt = await exportPostsInsights(
+          ctx,
+          input.output,
+          { contractVersion: INSIGHTS_CONTRACT_VERSION, pageId: resolved.pageId },
+          table,
+        );
+        const { posts: rows, ...summary } = table;
         return shapeFor(ctx, {
           profile: input.profile ?? null,
           pageId: resolved.pageId,
           contractVersion: INSIGHTS_CONTRACT_VERSION,
-          period: 'lifetime',
-          columns: [],
-          posts: [],
-          notes: ['The Page has no published posts.'],
+          ...summary,
+          postCount: rows.length,
+          postErrors: rows.filter((row) => row.error !== undefined).length,
+          export: receipt,
         });
-      }
-      const table = await fetchPostsInsights(ctx.fbRequest, {
-        pageId: resolved.pageId,
-        token: resolved.token,
-        posts,
-        metrics: input.metrics,
-        nowMs: ctx.clock.now(),
-        ...signal,
-      });
-      if (input.output === undefined) {
-        return shapeFor(ctx, {
-          profile: input.profile ?? null,
-          pageId: resolved.pageId,
-          contractVersion: INSIGHTS_CONTRACT_VERSION,
-          ...table,
-        });
-      }
-      const receipt = await exportPostsInsights(
-        ctx,
-        input.output,
-        { contractVersion: INSIGHTS_CONTRACT_VERSION, pageId: resolved.pageId },
-        table,
-      );
-      const { posts: rows, ...summary } = table;
-      return shapeFor(ctx, {
-        profile: input.profile ?? null,
-        pageId: resolved.pageId,
-        contractVersion: INSIGHTS_CONTRACT_VERSION,
-        ...summary,
-        postCount: rows.length,
-        postErrors: rows.filter((row) => row.error !== undefined).length,
-        export: receipt,
-      });
-    },
+      }),
   });
 }

@@ -75,6 +75,7 @@ export type {
 export { capRows, reshapeInsights } from './reshape.js';
 export type { CappedRows, InsightExportRow } from './reshape.js';
 export {
+  InsightsArgumentError,
   checkWindow,
   insightsDate,
   insightsTimezone,
@@ -82,6 +83,8 @@ export {
   scopeToday,
 } from './window.js';
 export type { InsightsWindow } from './window.js';
+export { rowErrorOf } from './row-error.js';
+export type { RowError } from './row-error.js';
 export { deriveFollowerReconciliation } from './followers.js';
 export type { FollowerReconciliation, InsightsDerived } from './followers.js';
 export { fetchInsights } from './read.js';

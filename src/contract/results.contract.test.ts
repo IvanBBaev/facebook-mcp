@@ -141,7 +141,7 @@ const CASES: readonly ContractCase[] = [
   },
   {
     name: 'read-insights-page',
-    tool: 'facebook_page_insights',
+    tool: 'facebook_get_page_insights',
     args: { metrics: ['page_media_view'], since: '2026-01-01', until: '2026-01-03' },
     graph: serve({
       data: [
@@ -245,7 +245,7 @@ const CASES: readonly ContractCase[] = [
   },
   {
     name: 'export-insights-csv',
-    tool: 'facebook_page_insights',
+    tool: 'facebook_get_page_insights',
     args: {
       metrics: ['page_media_view'],
       since: '2026-01-01',
