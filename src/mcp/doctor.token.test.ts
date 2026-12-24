@@ -884,7 +884,10 @@ test('renderDoctorReport surfaces the token, matrix and over-scope sections', as
   assert.match(text, /\[PARTIAL\] core/);
   assert.match(text, /over-scope .*: ads_management$/m);
   // META-11: a system-user token commonly carries it; it is no unexplained privilege.
-  assert.match(text, /setup-only .*system-user.*: business_management$/m);
+  assert.match(
+    text,
+    /setup-only .*leave it out of the runtime token\): business_management$/m,
+  );
   assert.match(text, /Metric probe/);
   assert.match(text, /Ad account/);
 });

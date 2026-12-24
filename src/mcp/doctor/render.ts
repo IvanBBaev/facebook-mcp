@@ -317,7 +317,7 @@ export function renderDoctorReport(report: DoctorReport): string {
   if (setupOnly.length > 0) {
     lines.push(
       '',
-      `  setup-only (normal on a system-user token; no tool uses it): ${setupOnly.join(', ')}`,
+      `  setup-only (no tool uses it; leave it out of the runtime token): ${setupOnly.join(', ')}`,
     );
   }
   lines.push('', 'Metric probe', `  ${report.metricProbe.summary}`);
