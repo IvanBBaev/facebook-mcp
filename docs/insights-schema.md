@@ -7,7 +7,7 @@ and [analysis/12-graph-changelog-check-2026-10.md](analysis/12-graph-changelog-c
 A caller that keys on a Graph name such as `page_impressions` breaks when Meta drops it.
 
 The stable insights schema is the server's answer (owner decision V3-D10: it ships
-in 1.0). The server owns a small map of **stable keys** (`views`, `viewers`,
+in 0.9). The server owns a small map of **stable keys** (`views`, `viewers`,
 `engagements`, `follows`, ...). Each key is read from one Graph metric, its
 `source_metric`. Every insights result can carry a stable view next to the raw
 metrics. In that view each key has a `status` of `ok`, `empty` or `removed`.
