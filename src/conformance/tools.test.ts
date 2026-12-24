@@ -13,7 +13,6 @@ import {
   TRANSPORTS,
   WRITE_TOOL,
   type Frame,
-  type HttpWireSession,
 } from '../testing/harness/conformance.js';
 import { ACCESS_TOKEN, bootstrapPackages } from '../testing/harness/server.js';
 import { createPageAdminPackage } from '../tools/index.js';
@@ -136,14 +135,6 @@ for (const transport of TRANSPORTS) {
       try {
         // The bare object means form mode (2025-11-25), and is all that 2025-06-18 has.
         await session.initialize(era, { elicitation: {} });
-        const listening =
-          'exchange' in session
-            ? await (session as HttpWireSession).exchange({
-                method: 'GET',
-              })
-            : undefined;
-        assert.equal(listening?.status ?? 200, 200);
-
         const args = { note: 'n' };
         const preview = recordOf(
           await session.request('tools/call', { name: WRITE_TOOL, arguments: args }),
@@ -168,20 +159,60 @@ for (const transport of TRANSPORTS) {
         });
         assert.equal(recordOf(await applied)['status'], 'applied');
 
-        if (transport === 'http') {
-          expectDeviation({
-            spec: `${era} basic/transports "Listening for Messages from the Server" (messages on the GET stream SHOULD be unrelated to a running request)`,
-            reason:
-              'elicitVia sends without the id of the tools/call, so a client that opened no GET stream is never asked',
-            required: () => assert.equal(via, 'POST'),
-            actual: () => assert.equal(via, 'GET'),
-          });
-        }
+        // basic/transports: the prompt belongs to the running call, so it comes on that
+        // call's stream. No GET stream is open here: a client need not have one.
+        assert.equal(via, transport === 'http' ? 'POST' : 'stdout');
       } finally {
         await session.close();
       }
     });
   }
+
+  test(`${transport} 2025-11-25 basic/utilities/cancellation "Behavior Requirements": cancelling a call withdraws its prompt, and nothing is written`, async () => {
+    const session = await openSession(transport);
+    try {
+      await session.initialize(ERAS[0], { elicitation: {} });
+      const args = { note: 'n' };
+      const preview = recordOf(
+        await session.request('tools/call', { name: WRITE_TOOL, arguments: args }),
+      );
+      await session.send({
+        jsonrpc: '2.0',
+        id: 'apply',
+        method: 'tools/call',
+        params: {
+          name: WRITE_TOOL,
+          arguments: { ...args, apply: true, plan_id: preview['planId'] },
+        },
+      });
+      const { frame: prompt } = await session.waitFor(({ frame }) =>
+        isElicitation(frame),
+      );
+      await session.send({
+        jsonrpc: '2.0',
+        method: 'notifications/cancelled',
+        params: { requestId: 'apply' },
+      });
+      await session.waitFor(
+        ({ frame }) =>
+          frame.method === 'notifications/cancelled' &&
+          frame.params?.['requestId'] === prompt.id,
+      );
+      // An answer that comes too late authorizes nothing.
+      await session.send({
+        jsonrpc: '2.0',
+        id: prompt.id,
+        result: { action: 'accept', content: { confirm: true } },
+      });
+      assert.deepEqual((await session.request('ping')).result, {});
+      assert.deepEqual(session.responsesTo('apply'), []);
+      assert.ok(
+        session.harness.journal.entries.every((entry) => entry.outcome !== 'applied'),
+      );
+    } finally {
+      await session.close();
+    }
+  });
 
   test(`DEVIATION ${transport} 2025-11-25 server/tools "Error Handling": arguments that are not an object are a result with isError, not -32602`, async () => {
     const session = await openSession(transport);

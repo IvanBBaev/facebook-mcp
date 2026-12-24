@@ -32,6 +32,7 @@ import {
   shapeResult,
   type ConnectableServer,
   type ErrorResult,
+  type SessionWriteGate,
   type WriteGate,
 } from '../mcp/index.js';
 import { elicitVia } from './elicitation.js';
@@ -120,9 +121,9 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
   // can prompt a human is only knowable AFTER the handshake, and this builder
   // runs before it. `elicitVia` therefore probes the capability per call and
   // throws when it is absent, which `createConfirmer` turns into a fall-through
-  // to the operator-token route (CC-MCP-6) — never into a silent allow.
-  const confirmer =
-    deps.confirmer ?? createConfirmer({ settings, elicit: elicitVia(server) });
+  // to the operator-token route (CC-MCP-6) — never into a silent allow. The
+  // confirmer itself is one per server, because it holds the one-time codes.
+  const sessionConfirmer = createConfirmer({ settings });
 
   // One gate per DISTINCT effective write mode, not one per call: the gate owns
   // the in-memory plan store, so rebuilding it would throw away every plan_id it
@@ -135,15 +136,15 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
   // one trust domain (V3-D22).
   const taintLatch = createTaintLatch();
 
-  const gates = new Map<WriteMode, WriteGate>();
-  const gateFor = (mode: WriteMode): WriteGate => {
+  const gates = new Map<WriteMode, SessionWriteGate>();
+  const gateFor = (mode: WriteMode): SessionWriteGate => {
     const existing = gates.get(mode);
     if (existing !== undefined) return existing;
     const gate = createWriteGate({
       clock: deps.clock,
       journal: deps.journal,
       defaultWriteMode: mode,
-      confirmer,
+      confirmer: sessionConfirmer,
       sessionTainted: () => taintLatch.tainted,
     });
     gates.set(mode, gate);
@@ -214,6 +215,8 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
     const profile = extractProfile(canonicalArgs);
     const reportProgress = progressReporterFor(extra, deps.logger);
     const tracked = trackResolvedPages(deps.pages);
+    const confirmer =
+      deps.confirmer ?? sessionConfirmer.withElicit(elicitVia(server, extra));
     const ctx: ToolCallContext = {
       settings,
       fbRequest: deps.fbRequest,
@@ -227,7 +230,7 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
       signal: extra.signal,
       ...(profile !== undefined ? { profile } : {}),
       ...(reportProgress !== undefined ? { reportProgress } : {}),
-      writeGate: gateFor(registry.writeModeFor(spec.name)),
+      writeGate: gateFor(registry.writeModeFor(spec.name)).confirmingWith(confirmer),
       confirmer,
     };
 

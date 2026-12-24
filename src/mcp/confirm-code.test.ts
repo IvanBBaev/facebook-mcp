@@ -365,6 +365,27 @@ test('SEC-02: twenty wrong codes switch the route off for the process', async ()
   assert.match(res.note ?? '', /until the server restarts/);
 });
 
+test('SEC-02: every call of a server shares one set of codes and attempts', async () => {
+  const server = createConfirmer({
+    settings: { confirmToken: SECRET, confirmTokenMode: 'code', confirmDir: dir },
+  });
+  // Each call brings its own prompt, here one that cannot be shown.
+  const confirm = (supplied?: string) =>
+    server
+      .withElicit(() => Promise.reject(new Error('no prompt')))
+      .confirm(
+        { tool: RECORD.tool, tier: 'irreversible', summary: RECORD.summary, reason: 'r' },
+        supplied,
+        binding(),
+      );
+  await confirm();
+  const code = await operatorCode('plan-1');
+  assert.match(String((await confirm(WRONG)).note), /4 attempts left/);
+  assert.match(String((await confirm(WRONG)).note), /3 attempts left/);
+  assert.equal((await confirm(code)).confirmed, true);
+  assert.equal((await confirm(code)).confirmed, false);
+});
+
 test('SEC-02: malformed codes, plans and settings fail closed', async () => {
   const confirm = codeConfirmer();
   await confirm(binding());
