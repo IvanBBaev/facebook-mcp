@@ -521,6 +521,9 @@ async function startHttp(
  * `Failed to send response` and `Unknown message type`, which are the other
  * ways a request can vanish between the wire and a handler.
  *
+ * A `SyntaxError` is replaced by a fixed text: its message quotes the start of the line,
+ * and a fragment of a secret would pass the logger's value-based redaction.
+ *
  * Wired BEFORE `connect` on purpose: `Protocol.connect` chains a hook already
  * on the transport (ours first, then its own) but replaces one set later.
  */
@@ -530,7 +533,8 @@ function reportTransportErrors(
   logger: Logger,
 ): void {
   transport.onerror = (err: Error): void => {
-    logger.warn(`${kind} transport error`, { error: errText(err) });
+    const error = err instanceof SyntaxError ? 'Parse error: Invalid JSON' : errText(err);
+    logger.warn(`${kind} transport error`, { error });
   };
 }
 
