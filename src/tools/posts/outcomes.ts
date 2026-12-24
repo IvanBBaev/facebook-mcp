@@ -272,6 +272,18 @@ export function publishesNow(state: PublishState): boolean {
   return state === 'published';
 }
 
+/**
+ * Whether a create speaks to the public (SEC-01), so that a session which has read
+ * untrusted content needs a human's approval for it. Publishing now does. So does a
+ * schedule: Facebook publishes the post by itself and nothing asks again. A draft
+ * does not: `publish_now` and `reschedule` are the steps that release it and both
+ * are outbound themselves. A draft that hands Meta a URL is the exception, because
+ * Meta fetches it at once and the URL can carry data out.
+ */
+export function isOutboundCreate(state: PublishState, handsMetaUrl: boolean): boolean {
+  return state !== 'draft' || handsMetaUrl;
+}
+
 /** Best-effort content type for a local video; Meta sniffs the container itself. */
 export function videoContentType(filename: string): string {
   switch (extname(filename).toLowerCase()) {

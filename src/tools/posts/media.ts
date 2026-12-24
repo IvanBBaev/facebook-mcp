@@ -35,10 +35,11 @@ import {
   storyPlanWarnings,
   validateStoryMedia,
 } from '../../api/stories.js';
-import { defineTool } from '../../mcp/index.js';
-import { confirmableWriteArgs, executeWrite, gateArgs, writeArgs } from '../shared.js';
+import { defineTool, writeResultSchema } from '../../mcp/index.js';
+import { confirmableWriteArgs, executeWrite, gateArgs } from '../shared.js';
 import {
   CREATE_ANNOTATIONS,
+  STORY_ANNOTATIONS,
   pageTimezoneArg,
   publishedArg,
   scheduledPublishTimeArg,
@@ -58,12 +59,14 @@ import {
   toTimeEcho,
 } from './context.js';
 import { ToolInputError, guarded } from './errors.js';
+import { publishEvidence, whenPublic } from './evidence.js';
 import {
   CreateVideoOutcome,
   ackId,
   ackOf,
   classifyPublishFailure,
   createVideoVerdict,
+  isOutboundCreate,
   publishesNow,
   videoContentType,
   videoProcessingNote,
@@ -81,9 +84,9 @@ export function buildCreateVideoPost() {
       'Upload a video to a Page. A local path inside FB_MEDIA_DIR is streamed ' +
       'chunk-by-chunk through the resumable protocol (progress is reported); an ' +
       'https:// URL is handed to Meta to fetch. A completed upload is a CREATED ' +
-      'video, not yet an encoded, published one. Dry run by default.',
+      'video, not yet an encoded, published one. Publishing now is plan-first.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       video: z
         .string()
         .min(1)
@@ -161,6 +164,21 @@ export function buildCreateVideoPost() {
           tool: 'facebook_create_video_post',
           tier: 'reversible',
           requirePlanId: publishesNow(plan.publishState),
+          outbound: isOutboundCreate(plan.publishState, source.kind === 'url'),
+          evidence: publishEvidence(ctx.redactor, {
+            page: base.page,
+            when: whenPublic(plan.publishState, echo),
+            texts: [
+              ['Description', input.description],
+              ['Title', input.title],
+            ],
+            media: [
+              {
+                label: 'Video',
+                value: `${sourceLabel}${digest === undefined ? '' : `, sha256 ${digest.sha256.slice(0, 12)}`}`,
+              },
+            ],
+          }),
           pageId: base.page.pageId,
           // The size and content hash join the bound params: if the file changes
           // between preview and apply, the plan no longer describes what would
@@ -171,8 +189,7 @@ export function buildCreateVideoPost() {
             ...(resolved !== undefined ? { byte_length: resolved.bytes } : {}),
             ...(digest !== undefined ? { sha256: digest.sha256 } : {}),
           },
-          ...(input.apply !== undefined ? { apply: input.apply } : {}),
-          ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
+          ...gateArgs(input),
           summary: plan.summary,
           warnings: planWarnings(plan, echo),
           resolvedPage: base.page,
@@ -298,9 +315,9 @@ export function buildCreateReel() {
       '→ finish) with an explicit video_state: PUBLISHED, DRAFT or SCHEDULED. ' +
       'The file must be local (the protocol streams the bytes from this server). ' +
       "Each publish consumes one of the Page's 30 API Reels per rolling 24 h. " +
-      'Dry run by default.',
+      'Publishing now is plan-first.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       video: z
         .string()
         .min(1)
@@ -384,6 +401,29 @@ export function buildCreateReel() {
           tool: 'facebook_create_reel',
           tier: 'reversible',
           requirePlanId: input.video_state === 'PUBLISHED',
+          // The file is always local, so a draft hands Meta no URL to fetch.
+          outbound: input.video_state !== 'DRAFT',
+          evidence: publishEvidence(ctx.redactor, {
+            page: base.page,
+            when: whenPublic(
+              input.video_state === 'PUBLISHED'
+                ? 'published'
+                : input.video_state === 'DRAFT'
+                  ? 'draft'
+                  : 'scheduled',
+              echo,
+            ),
+            texts: [
+              ['Caption', input.description],
+              ['Title', input.title],
+            ],
+            media: [
+              {
+                label: 'Video',
+                value: `${path}, sha256 ${digest.sha256.slice(0, 12)}`,
+              },
+            ],
+          }),
           pageId: base.page.pageId,
           params: {
             video: resolved.path,
@@ -398,8 +438,7 @@ export function buildCreateReel() {
               ? { scheduled_publish_time: epochSeconds }
               : {}),
           },
-          ...(input.apply !== undefined ? { apply: input.apply } : {}),
-          ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
+          ...gateArgs(input),
           summary: plan.summary,
           warnings: [
             ...plan.warnings,
@@ -488,9 +527,8 @@ export function buildCreateStory() {
     description:
       'Publish a photo or video story on the Page. A story is public at once for ' +
       '24 hours, cannot be scheduled, and this server cannot delete it, so it is ' +
-      'irreversible: applying needs apply:true and the plan_id of a preceding dry ' +
-      'run, whatever FB_WRITE_MODE says. Verify with facebook_list_stories. Dry run ' +
-      'by default.',
+      'irreversible: always plan-first, apply needs `plan_id`. Verify with ' +
+      'facebook_list_stories.',
     inputSchema: z.object({
       ...confirmableWriteArgs,
       media_type: z
@@ -507,7 +545,8 @@ export function buildCreateStory() {
         .optional()
         .describe('Video stories only: label the video as AI-generated.'),
     }),
-    annotations: CREATE_ANNOTATIONS,
+    outputSchema: writeResultSchema,
+    annotations: STORY_ANNOTATIONS,
     writeTier: 'irreversible',
     logFields: ['profile', 'apply', 'plan_id', 'media_type'],
     handler: (input, ctx) =>
@@ -552,6 +591,22 @@ export function buildCreateStory() {
           tool: 'facebook_create_story',
           tier: 'irreversible',
           requirePlanId: true,
+          outbound: true,
+          evidence: publishEvidence(ctx.redactor, {
+            page: base.page,
+            when: 'at once, for 24 hours; this server cannot delete it',
+            media: [
+              { label: input.media_type === 'photo' ? 'Photo' : 'Video', value: from },
+              ...(input.is_ai_generated !== undefined
+                ? [
+                    {
+                      label: 'Labelled AI-generated',
+                      value: String(input.is_ai_generated),
+                    },
+                  ]
+                : []),
+            ],
+          }),
           pageId: base.page.pageId,
           params: {
             media_type: input.media_type,

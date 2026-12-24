@@ -5,6 +5,15 @@
       {
         "json": {
           "applied": false,
+          "evidence": [
+            { "label": "Page", "trusted": true, "value": "Contract Page (1000000001)" },
+            { "label": "Public", "trusted": true, "value": "at once" },
+            {
+              "label": "Post text",
+              "trusted": true,
+              "value": "Hello from the contract suite"
+            }
+          ],
           "expiresAt": "2026-01-15T12:05:00.000Z",
           "nextStep": "To perform it, call facebook_create_post again with the same arguments plus apply:true and plan_id:\"<uuid>\".",
           "notPerformedNotice": "This was a dry run — nothing was posted and no photo was uploaded.",

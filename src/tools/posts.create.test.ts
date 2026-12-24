@@ -105,7 +105,7 @@ test('every posts tool carries the exact doc-06 annotation quadruple and tier', 
       'facebook_create_story',
       {
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
         writeTier: 'irreversible',

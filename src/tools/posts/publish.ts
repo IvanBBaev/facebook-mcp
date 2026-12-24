@@ -25,7 +25,12 @@ import {
   type PostPlan,
 } from '../../api/posts-write.js';
 import { defineTool } from '../../mcp/index.js';
-import { executeWrite, graphNodeIdArg, writeArgs } from '../shared.js';
+import {
+  confirmableWriteArgs,
+  executeWrite,
+  gateArgs,
+  graphNodeIdArg,
+} from '../shared.js';
 import {
   CREATE_ANNOTATIONS,
   altTextArg,
@@ -48,11 +53,13 @@ import {
   toTimeEcho,
 } from './context.js';
 import { CarouselPostUnconfirmedError, ToolInputError, guarded } from './errors.js';
+import { publishEvidence, whenPublic, type OutgoingMedia } from './evidence.js';
 import {
   CreatePostOutcome,
   classifyPublishFailure,
   createPostVerdict,
   createdPostId,
+  isOutboundCreate,
   publishesNow,
 } from './outcomes.js';
 
@@ -67,10 +74,9 @@ export function buildCreatePost() {
     description:
       'Create a Page post: plain text, a link, a multi-link card carousel, or a ' +
       'multi-photo carousel. Publishes now, keeps it as a draft (published:false), ' +
-      'or schedules it (scheduled_publish_time). Dry run by default — repeat the ' +
-      'call with apply:true to actually publish.',
+      'or schedules it (scheduled_publish_time). Publishing now is plan-first.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       message: z
         .string()
         .optional()
@@ -187,10 +193,35 @@ export function buildCreatePost() {
         );
 
         const echo = plan.schedule !== undefined ? toTimeEcho(plan.schedule) : undefined;
+        const outgoing: OutgoingMedia[] = [
+          ...(input.link !== undefined ? [{ label: 'Link', value: input.link }] : []),
+          ...photoEntries.map(({ source, alt_text: altText }, index) => ({
+            label: `Photo ${String(index + 1)}`,
+            value: altText === undefined ? source : `${source} | alt text: ${altText}`,
+          })),
+          ...(input.child_attachments ?? []).map((card, index) => ({
+            label: `Card ${String(index + 1)}`,
+            value: [card.link, card.name, card.description, card.picture]
+              .filter((part) => part !== undefined)
+              .join(' | '),
+          })),
+        ];
         return executeWrite(ctx, {
           tool: 'facebook_create_post',
           tier: 'reversible',
           requirePlanId: publishesNow(plan.publishState),
+          outbound: isOutboundCreate(
+            plan.publishState,
+            input.link !== undefined ||
+              input.child_attachments !== undefined ||
+              sources.some((source) => source.kind === 'url'),
+          ),
+          evidence: publishEvidence(ctx.redactor, {
+            page: base.page,
+            when: whenPublic(plan.publishState, echo),
+            texts: [['Post text', input.message]],
+            media: outgoing,
+          }),
           pageId: base.page.pageId,
           // The photo list joins the bound params so an apply that swaps the
           // sources is a plan mismatch rather than a different post.
@@ -201,8 +232,7 @@ export function buildCreatePost() {
               ? { photo_sha256: photoHashes }
               : {}),
           },
-          ...(input.apply !== undefined ? { apply: input.apply } : {}),
-          ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
+          ...gateArgs(input),
           summary: withAltTextLine(plan.summary, carouselAltTextLine(altTexts)),
           warnings: planWarnings(plan, echo),
           resolvedPage: base.page,
@@ -298,9 +328,9 @@ export function buildCreatePhotoPost() {
       'Publish ONE photo to a Page, optionally with a caption, as a draft, or ' +
       'scheduled, and optionally into one of the Page albums (album_id). The photo ' +
       'is either an https:// URL Meta fetches itself or a local file inside ' +
-      'FB_MEDIA_DIR. Dry run by default.',
+      'FB_MEDIA_DIR. Publishing now is plan-first.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       photo: z
         .string()
         .min(1)
@@ -406,6 +436,16 @@ export function buildCreatePhotoPost() {
           tool: 'facebook_create_photo_post',
           tier: 'reversible',
           requirePlanId: publishesNow(plan.publishState),
+          outbound: isOutboundCreate(plan.publishState, source.kind === 'url'),
+          evidence: publishEvidence(ctx.redactor, {
+            page: base.page,
+            when: whenPublic(plan.publishState, echo),
+            texts: [
+              ['Caption', input.caption],
+              ['Alt text', input.alt_text],
+            ],
+            media: [{ label: 'Photo', value: input.photo }],
+          }),
           pageId: base.page.pageId,
           params: {
             ...plan.params,
@@ -414,8 +454,7 @@ export function buildCreatePhotoPost() {
             ...(photoSha256 !== undefined ? { photo_sha256: photoSha256 } : {}),
             ...(album !== undefined ? { album_id: album.albumId } : {}),
           },
-          ...(input.apply !== undefined ? { apply: input.apply } : {}),
-          ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
+          ...gateArgs(input),
           summary: withAltTextLine(
             albumLabel === undefined
               ? plan.summary

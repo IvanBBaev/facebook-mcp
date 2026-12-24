@@ -22,11 +22,12 @@ import {
   type RequestScope,
   type UpdatePostAction,
 } from '../../api/posts-write.js';
-import { defineTool } from '../../mcp/index.js';
-import { confirmableWriteArgs, executeWrite, gateArgs, writeArgs } from '../shared.js';
+import { defineTool, writeResultSchema } from '../../mcp/index.js';
+import { confirmableWriteArgs, executeWrite, gateArgs } from '../shared.js';
 import { MUTATE_ANNOTATIONS, pageTimezoneArg, postIdArg } from './args.js';
 import { planWarnings, prepareBase, requestScope, toTimeEcho } from './context.js';
 import { ToolInputError, guarded } from './errors.js';
+import { deleteEvidence, updateEvidence } from './evidence.js';
 import {
   DeletePostOutcome,
   UpdatePostOutcome,
@@ -98,11 +99,11 @@ export function buildUpdatePost() {
       'lifecycle. action:"edit" changes message/is_hidden/is_pinned; "publish_now" ' +
       'publishes a draft or scheduled post immediately; "reschedule" moves the publish ' +
       'time; "cancel_schedule" is not a Graph transition and is answered with the ' +
-      'delete path to use instead. Dry run by default; an edit OVERWRITES the previous ' +
+      'delete path to use instead. publish_now is plan-first. An edit OVERWRITES the previous ' +
       'text, which Graph does not keep. Pinning is undocumented Graph behaviour and ' +
       'replaces the currently pinned post; the dry run names that post.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       post_id: postIdArg,
       action: z
         .enum(UPDATE_POST_ACTIONS)
@@ -232,10 +233,33 @@ export function buildUpdatePost() {
           // to a plan_id keeps the one rule in one place; edits, reschedules and
           // the cancel_schedule explainer reach nobody new and stay ungated.
           requirePlanId: action === 'publish_now',
+          // Outbound (SEC-01): new public text, and the two verbs that release a
+          // waiting post to the public, now or at a new time. A reschedule can
+          // give a draft its first publish time, so it counts like a schedule.
+          // Hiding and pinning carry no text.
+          outbound: action !== 'edit' || input.message !== undefined,
+          evidence: updateEvidence(
+            ctx.redactor,
+            base.page,
+            before,
+            action === 'publish_now'
+              ? { kind: 'publish_now' }
+              : action === 'reschedule'
+                ? { kind: 'reschedule', ...(echo !== undefined ? { time: echo } : {}) }
+                : {
+                    kind: 'edit',
+                    ...(input.message !== undefined ? { message: input.message } : {}),
+                    ...(input.is_hidden !== undefined
+                      ? { isHidden: input.is_hidden }
+                      : {}),
+                    ...(input.is_pinned !== undefined
+                      ? { isPinned: input.is_pinned }
+                      : {}),
+                  },
+          ),
           pageId: base.page.pageId,
           params: { post_id: input.post_id, action, ...plan.params },
-          ...(input.apply !== undefined ? { apply: input.apply } : {}),
-          ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
+          ...gateArgs(input),
           summary: plan.summary,
           warnings: [
             ...planWarnings(plan, echo),
@@ -309,15 +333,15 @@ export function buildDeletePost() {
     description:
       'Permanently delete a Page post the app itself created — including a ' +
       'scheduled one, which is the only way to cancel it. There is no undo and no ' +
-      'trash: the text, comments, reactions and shares are gone. Irreversible tier, ' +
-      'so applying ALWAYS needs both apply:true and the plan_id of a preceding dry ' +
-      'run, whatever FB_WRITE_MODE says. Reels: whether a Reel can be deleted here ' +
+      'trash: the text, comments, reactions and shares are gone. Irreversible, so ' +
+      'always plan-first: apply needs `plan_id`. Reels: whether a Reel can be deleted here ' +
       'by its video ID is UNVERIFIED against the live API — Reels are invisible on ' +
       'post endpoints, so assume neither outcome and re-read the Page afterwards.',
     inputSchema: z.object({
       ...confirmableWriteArgs,
       post_id: postIdArg,
     }),
+    outputSchema: writeResultSchema,
     annotations: MUTATE_ANNOTATIONS,
     writeTier: 'irreversible',
     // The one write with no undo gets the fullest record — and still not
@@ -335,6 +359,7 @@ export function buildDeletePost() {
         return executeWrite(ctx, {
           tool: 'facebook_delete_post',
           tier: 'irreversible',
+          evidence: deleteEvidence(base.page, before),
           pageId: base.page.pageId,
           params: plan.params,
           ...gateArgs(input),

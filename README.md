@@ -763,9 +763,9 @@ Current, factual, and deliberately unflattering:
     `FB_CONFIRM_TOKEN`. The first apply is refused; you run
     `facebook-mcp confirm <plan_id>` in your own terminal, check the write it
     shows, and give the agent the code, which it passes as `confirm_token`. A code
-    works once, for that plan only. If the agent previews again after the refusal
-    (the hint from the `posts` tools currently suggests it), the code no longer
-    matches: tell it to repeat the same call with the same `plan_id`.
+    works once, for that plan only. If the agent previews again after the refusal,
+    the code no longer matches. The refusal tells it to repeat the same call with
+    the same `plan_id`; if it does not, say so.
     <!-- version-note: remove when the next release is cut -->
     **Not in release 0.8.0:** `FB_CONFIRM_TOKEN_MODE` and the `confirm` command need
     a release after 0.8.0. 0.8.0 itself has only the static token below.
