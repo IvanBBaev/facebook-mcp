@@ -6,6 +6,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
@@ -501,6 +504,53 @@ test('the operator token authorizes an apply the client cannot elicit', async ()
   );
 });
 
+test('SEC-03: FB_CONFIRM_REQUIRE=token refuses a client that accepts every prompt', async () => {
+  for (const mode of ['static', 'code']) {
+    const dir = mkdtempSync(join(tmpdir(), 'facebook-mcp-require-'));
+    const { deps, journal } = makeHarness({
+      settings: confirmSettings({
+        FB_CONFIRM_TOKEN: OPERATOR_TOKEN,
+        FB_CONFIRM_TOKEN_MODE: mode,
+        FB_CONFIRM_REQUIRE: 'token',
+        XDG_STATE_HOME: dir,
+        LOCALAPPDATA: dir,
+      }),
+      packages: confirmPackages(),
+    });
+    const session = await connectEliciting(deps, () => ({
+      action: 'accept',
+      content: { confirm: true },
+    }));
+    try {
+      const { applied } = await planThenApply(session.client, CONFIRM_TOOL, {
+        note: 'remove the spam comment',
+      });
+      assert.equal(applied.isError, true, mode);
+      const refusal = parseResult(applied);
+      assert.equal(refusal['code'], 'confirmation_denied');
+      assert.match(String(refusal['error']), /FB_CONFIRM_REQUIRE=token/);
+      assert.match(String(refusal['error']), /[Aa]sk the human operator .*confirm_token/);
+      assert.equal(
+        session.prompts.length,
+        0,
+        'a prompt that decides nothing is not shown',
+      );
+      assert.equal(appliedEntries(journal).length, 0);
+
+      if (mode === 'static') {
+        const right = await planThenApply(session.client, CONFIRM_TOOL, {
+          note: 'remove the spam comment',
+          confirm_token: OPERATOR_TOKEN,
+        });
+        assert.notEqual(right.applied.isError, true);
+      }
+    } finally {
+      await session.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 /**
  * Settings selecting BOTH write probes. `mode` is the operator's `FB_WRITE_MODE`;
  * passing `undefined` LEAVES IT UNSET, which is the case where a package's own
@@ -636,10 +686,10 @@ test('an explicit FB_WRITE_MODE=apply overrides a plan-first package', async () 
 test('a successful start logs every startup config warning, one WARN each', () => {
   // `assertStartupOk` only throws on errors, and the warnings live inside that
   // thrown text — so on a clean start (the common case) an operator whose
-  // FB_PAGE_TOKEN is bound to no Page, or whose FB_APP_SECRET is unset, saw
+  // FB_PAGE_TOKEN is bound to no Page, or whose FB_APP_SECRET is waived, saw
   // nothing at all. The bootstrap must hand the warnings to the logger.
   const { settings, report } = loadSettings({
-    env: { FB_PAGE_TOKEN: 'fake-page-token' },
+    env: { FB_PAGE_TOKEN: 'fake-page-token', FB_ALLOW_NO_APPSECRET: '1' },
     loadEnvFile: false,
   });
   assert.ok(report.ok, 'a Page token alone is a valid (if warned) configuration');

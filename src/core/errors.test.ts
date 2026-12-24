@@ -259,13 +259,13 @@ const MATRIX_SNAPSHOT: Record<string, ErrorAction> = {
     category: 'validation',
     retryable: false,
     operatorText:
-      'An ad set that targets the EU needs a DSA payor (code 100/3858079). Set dsa_payor on the ad set, or default_dsa_payor on the ad account, and try again.',
+      'An ad set that targets the EU needs a DSA payor (subcode 3858079). Set dsa_payor on the ad set, or default_dsa_payor on the ad account, and try again.',
   },
   'ads-dsa-beneficiary-missing': {
     category: 'validation',
     retryable: false,
     operatorText:
-      'An ad set that targets the EU needs a DSA beneficiary (code 100/3858081). Set dsa_beneficiary on the ad set, or default_dsa_beneficiary on the ad account, and try again.',
+      'An ad set that targets the EU needs a DSA beneficiary (subcode 3858081). Set dsa_beneficiary on the ad set, or default_dsa_beneficiary on the ad account, and try again.',
   },
   'ads-ca-terms': {
     category: 'permission',
@@ -375,6 +375,34 @@ test('matchErrorRow prefers an exact subcode over the code-only fallback', () =>
   assert.equal(matchErrorRow(190, 99999)?.id, 'auth-190');
   // A code with no matching row at all returns undefined.
   assert.equal(matchErrorRow(424242), undefined);
+});
+
+test('META-13: the DSA subcodes match under any top-level code, before its code-only row', () => {
+  for (const [subcode, id] of [
+    [3858079, 'ads-dsa-payor-missing'],
+    [3858081, 'ads-dsa-beneficiary-missing'],
+  ] as const) {
+    // Codes with a code-only row, a range row and no row at all.
+    for (const code of [100, 200, 190, 80004, 424242]) {
+      assert.equal(matchErrorRow(code, subcode)?.id, id, `${code}/${subcode}`);
+    }
+    const action = classifyGraphError({ code: 200, error_subcode: subcode });
+    assert.equal(action.category, 'validation');
+    assert.equal(action.retryable, false);
+    assert.doesNotMatch(action.operatorText, /code 100/, 'the code is not known');
+  }
+});
+
+test('META-13: no other subcode crosses to another top-level code', () => {
+  const anyCode = ERROR_MATRIX.filter((row) => row.anyCode === true);
+  assert.deepEqual(
+    anyCode.map((row) => row.subcode),
+    [3858079, 3858081],
+  );
+  for (const row of ERROR_MATRIX) {
+    if (row.subcode === undefined || row.anyCode === true) continue;
+    assert.equal(matchErrorRow(424242, row.subcode), undefined, row.id);
+  }
 });
 
 // ---------------------------------------------------------------------------

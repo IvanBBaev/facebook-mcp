@@ -24,6 +24,7 @@
 
 import type { Clock, FbRequestFn, Redactor } from './types.js';
 import { GraphApiError } from './types.js';
+import { TOOL_NAMES } from './tool-names.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -404,7 +405,7 @@ function verdictOf(body: unknown, status: number): DebugTokenData {
       action: {
         category: 'unknown',
         retryable: false,
-        nextTool: 'facebook_whoami',
+        nextTool: TOOL_NAMES.whoami,
         operatorText:
           'The debug_token answer carried no is_valid verdict (an empty or non-Graph ' +
           'body, e.g. from a proxy). The token was not assessed: do not re-issue it on ' +
@@ -665,18 +666,18 @@ export function createPageTokenResolver(deps: PageTokenResolverDeps): PageTokenR
           `or bind a long-lived Page token to this Page: FB_PAGE_TOKEN with ` +
           `FB_PAGE_ID=${pageId}, or FB_PROFILE_<NAME>_TOKEN with ` +
           `FB_PROFILE_<NAME>_PAGE_ID=${pageId}. A Page token that is set without ` +
-          `its Page ID is bound to nothing. Then run the doctor (facebook_whoami).`,
+          `its Page ID is bound to nothing. Then run the doctor (${TOOL_NAMES.whoami}).`,
         {
           code: 0,
           httpStatus: 0,
           action: {
             category: 'auth',
             retryable: false,
-            nextTool: 'facebook_whoami',
+            nextTool: TOOL_NAMES.whoami,
             operatorText:
               'No credential can act for this Page: set FB_SYSTEM_TOKEN or ' +
               'FB_ACCESS_TOKEN, or bind a Page token to this Page ID, then run ' +
-              'facebook_whoami. Retrying without a configuration change fails the same way.',
+              `${TOOL_NAMES.whoami}. Retrying without a configuration change fails the same way.`,
           },
         },
       );
@@ -702,7 +703,7 @@ export function createPageTokenResolver(deps: PageTokenResolverDeps): PageTokenR
             `token for Page ${pageId}. Meta refuses every token issued for this ` +
             `account until a person clears it, so do not mint a new one yet: log ` +
             `in to facebook.com as that user, resolve it, then run the doctor ` +
-            `(facebook_whoami).`,
+            `(${TOOL_NAMES.whoami}).`,
           err,
         );
       }
@@ -712,7 +713,7 @@ export function createPageTokenResolver(deps: PageTokenResolverDeps): PageTokenR
             `(Graph error 190/492) — cannot derive a Page token for it. Refreshing ` +
             `FB_SYSTEM_TOKEN / FB_ACCESS_TOKEN will not help: the same user is ` +
             `refused again. Grant that user a Page role in Meta Business Suite, ` +
-            `then run the doctor (facebook_whoami).`,
+            `then run the doctor (${TOOL_NAMES.whoami}).`,
           err,
         );
       }
@@ -720,7 +721,7 @@ export function createPageTokenResolver(deps: PageTokenResolverDeps): PageTokenR
         throw tokenDeadError(
           `Base access token is invalid or expired (Graph error 190) — cannot ` +
             `derive a Page token for Page ${pageId}. Refresh FB_SYSTEM_TOKEN / ` +
-            `FB_ACCESS_TOKEN and run the doctor (facebook_whoami).`,
+            `FB_ACCESS_TOKEN and run the doctor (${TOOL_NAMES.whoami}).`,
           err,
         );
       }
@@ -739,18 +740,18 @@ export function createPageTokenResolver(deps: PageTokenResolverDeps): PageTokenR
         `Graph returned no Page access token for Page ${pageId}. The base token ` +
         `may lack a role on this Page or the ` +
         `pages_show_list / pages_manage_metadata permission — run the doctor ` +
-        `(facebook_whoami).`;
+        `(${TOOL_NAMES.whoami}).`;
       throw new GraphApiError(message, {
         code: 0,
         httpStatus: res.status,
         action: {
           category: 'permission',
           retryable: false,
-          nextTool: 'facebook_whoami',
+          nextTool: TOOL_NAMES.whoami,
           operatorText:
             'Graph answered the Page-token derivation without an access_token. Refreshing ' +
             'the base token will not help: grant its user a role on this Page (and the ' +
-            'pages_show_list / pages_manage_metadata permissions), then run facebook_whoami.',
+            `pages_show_list / pages_manage_metadata permissions), then run ${TOOL_NAMES.whoami}.`,
         },
       });
     }
@@ -813,7 +814,7 @@ export function createPageTokenResolver(deps: PageTokenResolverDeps): PageTokenR
           throw stalePageError(
             `Page ${pageId} no longer resolves (Graph error ` +
               `${String(staleCodeOf(err))}) — it was merged, ` +
-              `renamed or unpublished. Re-run facebook_list_pages for the current ` +
+              `renamed or unpublished. Re-run ${TOOL_NAMES.listPages} for the current ` +
               `Page ID and update FB_PAGE_ID / FB_PROFILE_<NAME>_PAGE_ID.`,
             err,
           );
@@ -822,7 +823,7 @@ export function createPageTokenResolver(deps: PageTokenResolverDeps): PageTokenR
           `Configured Page token for Page ${pageId} is invalid (Graph error ` +
             `${String(deadCodeOf(err))}). ` +
             `Refresh FB_PAGE_TOKEN / FB_PROFILE_<NAME>_TOKEN and run the doctor ` +
-            `(facebook_whoami).`,
+            `(${TOOL_NAMES.whoami}).`,
           err,
         );
       }
@@ -841,7 +842,7 @@ export function createPageTokenResolver(deps: PageTokenResolverDeps): PageTokenR
             `Page ${pageId} still does not resolve after one re-derivation (Graph ` +
               `error ${String(staleCodeOf(err2))}) — the Page was merged, renamed or ` +
               `unpublished. Re-run ` +
-              `facebook_list_pages for the current Page ID and update ` +
+              `${TOOL_NAMES.listPages} for the current Page ID and update ` +
               `FB_PAGE_ID / FB_PROFILE_<NAME>_PAGE_ID.`,
             err2,
           );
@@ -852,7 +853,7 @@ export function createPageTokenResolver(deps: PageTokenResolverDeps): PageTokenR
               `re-derivation (Graph error ${String(deadCodeOf(err2))}). The base token may have lost ` +
               `access to this Page, or the Page was merged / unpublished. Refresh ` +
               `FB_SYSTEM_TOKEN / FB_ACCESS_TOKEN, check your Page role, and run the ` +
-              `doctor (facebook_whoami).`,
+              `doctor (${TOOL_NAMES.whoami}).`,
             err2,
           );
         }

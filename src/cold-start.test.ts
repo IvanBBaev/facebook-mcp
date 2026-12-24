@@ -40,6 +40,7 @@ interface Dirs {
 
 interface ColdStart {
   readonly FAKE_TOKEN: string;
+  readonly FAKE_APP_SECRET: string;
   readonly FENCE_MARKER: string;
   readonly DEFAULT_TIMEOUT_MS: number;
   readonly parseCliArgs: (argv: readonly string[]) => {
@@ -185,6 +186,7 @@ test('the child env drops host credentials, npm run state and NODE_OPTIONS', () 
       PATH: '/usr/bin',
       FB_ACCESS_TOKEN: 'EAA-real-looking-token',
       FB_SYSTEM_TOKEN: 'EAA-another',
+      FB_APP_SECRET: 'real-looking-app-secret',
       FB_PAGE_ID: '123',
       npm_config_cache: '/home/dev/.npm',
       npm_lifecycle_event: 'cold-start',
@@ -198,6 +200,7 @@ test('the child env drops host credentials, npm run state and NODE_OPTIONS', () 
 
   assert.equal(env['PATH'], '/usr/bin');
   assert.equal(env['FB_ACCESS_TOKEN'], cs.FAKE_TOKEN);
+  assert.equal(env['FB_APP_SECRET'], cs.FAKE_APP_SECRET);
   assert.equal(env['FB_SYSTEM_TOKEN'], undefined);
   assert.equal(env['FB_PAGE_ID'], undefined);
   assert.equal(env['NPM_CONFIG_REGISTRY'], undefined);
@@ -226,6 +229,7 @@ test('on Windows the config/state dirs are redirected through APPDATA/LOCALAPPDA
 
 test('the fake token is visibly fake', () => {
   assert.match(cs.FAKE_TOKEN, /fake/);
+  assert.match(cs.FAKE_APP_SECRET, /fake/);
   assert.doesNotMatch(cs.FAKE_TOKEN, /^EAA/, 'must not look like a Meta access token');
 });
 

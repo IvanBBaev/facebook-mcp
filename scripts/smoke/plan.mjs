@@ -558,6 +558,7 @@ export function formatPlan(plan, env = process.env) {
   lines.push('Configuration');
   const config = [
     ['credential', describeCredential(env)],
+    ['app secret', describeSet(env, 'FB_APP_SECRET')],
     ['read Page', plan.readPageId ?? 'not set'],
     [
       'test Page (writes)',

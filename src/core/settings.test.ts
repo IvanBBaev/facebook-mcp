@@ -64,7 +64,7 @@ test('minimal valid config resolves with sane defaults and no errors', () => {
 test('system-user token alone (no FB_ACCESS_TOKEN) satisfies the credential check', () => {
   const { report } = loadSettings({
     ...POSIX,
-    env: { FB_SYSTEM_TOKEN: 'fake-sys', FB_PAGE_ID: '1' },
+    env: { FB_SYSTEM_TOKEN: 'fake-sys', FB_APP_SECRET: 's', FB_PAGE_ID: '1' },
   });
   assert.equal(report.ok, true);
 });
@@ -868,13 +868,40 @@ test('regression: a long-enough FB_CONFIRM_TOKEN is kept verbatim', () => {
   assert.equal(settings.confirmToken, 'operator-confirm-token-4d3c2b1a');
 });
 
-test('missing FB_APP_SECRET warns (appsecret_proof unavailable) but is not an error', () => {
+test('SEC-05: a missing FB_APP_SECRET is an error that names both fixes', () => {
+  // Blank is unset, and `0` is the documented way to say "not waived".
+  for (const extra of [{}, { FB_APP_SECRET: ' ' }, { FB_ALLOW_NO_APPSECRET: '0' }]) {
+    const { report } = loadSettings({
+      ...POSIX,
+      env: { FB_ACCESS_TOKEN: 'fake', FB_PAGE_ID: '1', ...extra },
+    });
+    assert.deepEqual(codes(report.errors), ['no-app-secret']);
+    assert.match(report.errors[0]?.message ?? '', /set FB_APP_SECRET/);
+    assert.match(report.errors[0]?.message ?? '', /FB_ALLOW_NO_APPSECRET=1/);
+    assert.throws(() => {
+      assertStartupOk(report);
+    }, StartupConfigError);
+  }
+});
+
+test('SEC-05: FB_ALLOW_NO_APPSECRET=1 turns the error into a warning that stays', () => {
   const { report } = loadSettings({
     ...POSIX,
-    env: { FB_ACCESS_TOKEN: 'fake', FB_PAGE_ID: '1' },
+    env: { FB_ACCESS_TOKEN: 'fake', FB_PAGE_ID: '1', FB_ALLOW_NO_APPSECRET: '1' },
   });
   assert.equal(report.ok, true);
-  assert.ok(codes(report.warnings).includes('no-app-secret'));
+  assert.deepEqual(codes(report.problems), ['no-app-secret']);
+  assert.equal(report.warnings[0]?.field, 'FB_APP_SECRET');
+});
+
+test('SEC-05: any other FB_ALLOW_NO_APPSECRET value waives nothing', () => {
+  for (const value of ['true', 'yes', '2']) {
+    const { report } = loadSettings({
+      ...POSIX,
+      env: { FB_ACCESS_TOKEN: 'fake', FB_PAGE_ID: '1', FB_ALLOW_NO_APPSECRET: value },
+    });
+    assert.deepEqual(codes(report.errors), ['invalid-enum', 'no-app-secret'], value);
+  }
 });
 
 // --- Env-first at the settings layer, reading a real env file via process.env ---
@@ -1111,7 +1138,10 @@ test('FB_JOURNAL_RETENTION_DAYS defaults to 90, accepts 0 and refuses anything b
 test('SEC-02: FB_CONFIRM_TOKEN without a mode stays static and is reported as deprecated', () => {
   const token = 'operator-confirm-token-4d3c2b1a';
   const load = (env: Record<string, string>) =>
-    loadSettings({ ...POSIX, env: { FB_ACCESS_TOKEN: 'fake', ...env } });
+    loadSettings({
+      ...POSIX,
+      env: { FB_ACCESS_TOKEN: 'fake', FB_APP_SECRET: 's', ...env },
+    });
   const deprecations = (report: ReturnType<typeof load>['report']) =>
     report.warnings.filter((p) => p.field === 'FB_CONFIRM_TOKEN_MODE');
 
@@ -1125,6 +1155,11 @@ test('SEC-02: FB_CONFIRM_TOKEN without a mode stays static and is reported as de
     assert.equal(warning?.code, 'deprecated-setting');
     assert.deepEqual(rest, []);
     assert.ok(!(warning?.message ?? '').includes(token));
+    // V3-D19: only an unset mode is affected by the new default.
+    assert.equal(
+      /default becomes code in 1\.0/.test(warning?.message ?? ''),
+      mode['FB_CONFIRM_TOKEN_MODE'] === undefined,
+    );
   }
 
   const code = load({ FB_CONFIRM_TOKEN: token, FB_CONFIRM_TOKEN_MODE: 'Code' });
@@ -1144,4 +1179,46 @@ test('SEC-02: an invalid FB_CONFIRM_TOKEN_MODE is an error and lands on the stri
   assert.equal(settings.confirmTokenMode, 'code');
   assert.equal(report.ok, false);
   assert.ok(report.errors.some((p) => p.field === 'FB_CONFIRM_TOKEN_MODE'));
+});
+
+// --- FB_CONFIRM_REQUIRE (SEC-03, I06) ---
+
+test('SEC-03: FB_CONFIRM_REQUIRE accepts only token, and an unknown value is the strict one', () => {
+  const load = (env: Record<string, string>) =>
+    loadSettings({
+      ...POSIX,
+      env: { ...BASE_ENV, FB_CONFIRM_TOKEN: 'operator-confirm-token-4d3c2b1a', ...env },
+    });
+
+  const unset = load({});
+  assert.equal(unset.settings.confirmRequire, undefined);
+  assert.equal(unset.report.ok, true);
+
+  const token = load({ FB_CONFIRM_REQUIRE: 'Token' });
+  assert.equal(token.settings.confirmRequire, 'token');
+  assert.equal(token.report.ok, true);
+
+  for (const value of ['elicitation', 'any', '1']) {
+    const bad = load({ FB_CONFIRM_REQUIRE: value });
+    assert.equal(bad.settings.confirmRequire, 'token', value);
+    assert.deepEqual(codes(bad.report.errors), ['invalid-enum'], value);
+    assert.equal(bad.report.errors[0]?.field, 'FB_CONFIRM_REQUIRE');
+  }
+});
+
+test('SEC-03: FB_CONFIRM_REQUIRE=token without a usable FB_CONFIRM_TOKEN fails startup', () => {
+  const missing = loadSettings({
+    ...POSIX,
+    env: { ...BASE_ENV, FB_CONFIRM_REQUIRE: 'token' },
+  });
+  assert.deepEqual(codes(missing.report.errors), ['confirm-require-without-token']);
+  assert.match(missing.report.errors[0]?.message ?? '', /Set FB_CONFIRM_TOKEN/);
+  assert.equal(missing.settings.confirmRequire, 'token', 'the gate stays strict');
+
+  // A short token is refused in its own words, once.
+  const short = loadSettings({
+    ...POSIX,
+    env: { ...BASE_ENV, FB_CONFIRM_REQUIRE: 'token', FB_CONFIRM_TOKEN: 'short' },
+  });
+  assert.deepEqual(codes(short.report.errors), ['weak-confirm-token']);
 });

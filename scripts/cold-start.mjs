@@ -25,8 +25,8 @@
 //      process tree is still alive after a grace period, kills it.
 //
 // Credentials and network
-//   None, ever. Startup fails closed without a token (`assertStartupOk`), so the
-//   child gets a clearly fake `FB_ACCESS_TOKEN`. Startup performs no Graph I/O:
+//   None, ever. Startup fails closed without them (`assertStartupOk`), so the
+//   child gets a clearly fake `FB_ACCESS_TOKEN` and `FB_APP_SECRET`. Startup performs no Graph I/O:
 //   the transport, the Page registry and the token resolver are all lazy, and
 //   `initialize` / `tools/list` never reach `fetch`. That is enforced, not
 //   assumed: a fence module is preloaded into every Node process of the spawned
@@ -78,6 +78,7 @@ export const EXIT = Object.freeze({ ok: 0, failed: 1, usage: 2 });
  * closed without one, and nothing on the checked path ever sends it anywhere.
  */
 export const FAKE_TOKEN = 'cold-start-fake-token-not-a-real-credential';
+export const FAKE_APP_SECRET = 'cold-start-fake-app-secret-not-a-real-credential';
 
 /** Printed to stderr by the preloaded fence whenever anything calls `fetch`. */
 export const FENCE_MARKER = '[cold-start network fence]';
@@ -240,6 +241,7 @@ export function buildChildEnv(baseEnv, dirs, platform = process.platform) {
     XDG_CONFIG_HOME: dirs.config,
     XDG_STATE_HOME: dirs.state,
     FB_ACCESS_TOKEN: FAKE_TOKEN,
+    FB_APP_SECRET: FAKE_APP_SECRET,
     FB_LOG_LEVEL: 'info',
     NODE_OPTIONS: `--import=${pathToFileURL(dirs.fence).href}`,
   });

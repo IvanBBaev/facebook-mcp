@@ -78,7 +78,7 @@ network call and no server — prints:
   (plus everything it creates, under `--keep`). For example `reels/create-and-status`
   leaves its DRAFT Reel: there is no Reel delete tool and no sweeper collects Reels.
 - **Problems**: every reason the live run would refuse, all at once. Besides what the
-  run itself checks (credential, test/read Page, token paths, `requires`), the plan
+  run itself checks (credential, app secret, test/read Page, token paths, `requires`), the plan
   also checks shapes the run would only discover later:
   - numeric `FB_SMOKE_PAGE_ID` / `FB_SMOKE_TEST_PAGE_ID` / `FB_PAGE_ID`;
   - tokens without a `Bearer ` prefix, quotes, whitespace or a `<placeholder>`, and no
@@ -151,6 +151,7 @@ A green rehearsal proves the harness's plumbing, not anything about the real Gra
 | `FB_SMOKE`                 | always                                                    | Must be exactly `1`. Anything else ⇒ refuse, exit 2, no network call.                                                                                                                                                                                                                                                                                |
 | `FB_SYSTEM_TOKEN`          | preferred credential                                      | System-user token; the server derives Page tokens from it.                                                                                                                                                                                                                                                                                           |
 | `FB_ACCESS_TOKEN`          | alternative                                               | User token. Used when no system token is set.                                                                                                                                                                                                                                                                                                        |
+| `FB_APP_SECRET`            | always, unless `FB_ALLOW_NO_APPSECRET=1`                  | The server does not start without it; it also signs the harness's own Graph calls. Unset ⇒ refuse, exit 2.                                                                                                                                                                                                                                           |
 | `FB_SMOKE_PAGE_ID`         | for read smokes                                           | The Page read-only smokes read. Falls back to `FB_PAGE_ID`.                                                                                                                                                                                                                                                                                          |
 | `FB_SMOKE_TEST_PAGE_ID`    | for write smokes + the sweep                              | The dedicated **test** Page. **No fallback** — unset ⇒ writes refuse.                                                                                                                                                                                                                                                                                |
 | `FB_SMOKE_PAGE_TOKEN`      | optional                                                  | Explicit Page token for the read Page (skips derivation).                                                                                                                                                                                                                                                                                            |
@@ -161,7 +162,7 @@ A green rehearsal proves the harness's plumbing, not anything about the real Gra
 | `FB_MEDIA_DIR`             | for `reels/create-and-status` and `reels/lifecycle-probe` | The server's local-media root. Local file access is **off by default** (C11): unset ⇒ the server is URL-only, and the Reels protocol has no "fetch this URL" mode, so `FB_SMOKE_REEL_PATH` alone is not enough. Inherited by the child verbatim; paths are confined by realpath containment.                                                         |
 | `FB_AD_ACCOUNT_ID`         | for the `ads/*` live smokes                               | The ad account `ads/read-surface` and `ads/hierarchy` read, and the default for any tool call that omits `ad_account_id`. Written as `act_<digits>` or as the bare digits — the tools normalise it and echo back the `act_` form. Budget-gated, so it only bites under `--include-budget` / `--only`.                                                |
 
-Everything else in your environment (API version, HTTP tuning, app id/secret) is
+Everything else in your environment (API version, HTTP tuning, app id) is
 inherited by the spawned server unchanged. The runner forces only:
 
 - `FB_TRANSPORT=stdio`,
@@ -226,6 +227,7 @@ npm run build
 FB_SMOKE=1 \
 FB_SMOKE_TEST_PAGE_ID=<test page id> \
 FB_SYSTEM_TOKEN=<system token> \
+FB_APP_SECRET=<app secret> \
 FB_MEDIA_DIR=/path/to/media \
 FB_SMOKE_REEL_PATH=/path/to/media/probe.mp4 \
 FB_CONFIRM_TOKEN=<the value the server is configured with> \

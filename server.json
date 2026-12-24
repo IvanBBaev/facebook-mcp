@@ -46,9 +46,15 @@
         },
         {
           "name": "FB_APP_SECRET",
-          "description": "Meta app secret. When set, appsecret_proof is attached to every call so a stolen bare token cannot be used on its own.",
+          "description": "Meta app secret (App settings > Basic). It attaches appsecret_proof to every call; with \"Require App Secret\" on in the Meta app, a stolen bare token cannot be used on its own. The server does not start without it unless FB_ALLOW_NO_APPSECRET=1 is set.",
           "isRequired": false,
           "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "FB_ALLOW_NO_APPSECRET",
+          "description": "Set to 1 to start without FB_APP_SECRET. Calls then carry no appsecret_proof, so a stolen token works from anywhere; every start and the doctor warn about it. 0 or unset keeps the app secret required.",
+          "isRequired": false,
           "format": "string"
         },
         {
@@ -109,7 +115,13 @@
         },
         {
           "name": "FB_CONFIRM_TOKEN_MODE",
-          "description": "How FB_CONFIRM_TOKEN approves a write when the client cannot prompt. code: each write needs its own one-time code, which the operator gets by running facebook-mcp confirm <plan_id> in a terminal; recommended. static: the token itself is passed as the confirm_token tool argument; deprecated, and used when this is unset.",
+          "description": "How FB_CONFIRM_TOKEN approves a write when the client cannot prompt. code: each write needs its own one-time code, which the operator gets by running facebook-mcp confirm <plan_id> in a terminal; recommended. static: the token itself is passed as the confirm_token tool argument; deprecated, and used when this is unset. The default becomes code in 1.0.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "FB_CONFIRM_REQUIRE",
+          "description": "Set to token when the MCP client may accept confirmation prompts without asking you. A prompt then never approves a write: each one needs what FB_CONFIRM_TOKEN_MODE asks for, the one-time code or the token itself. Needs FB_CONFIRM_TOKEN; the server does not start without it. Unset: a prompt is enough where the client supports it.",
           "isRequired": false,
           "format": "string"
         },

@@ -205,11 +205,16 @@ test('the rehearsal environment is built from scratch, never from the caller', (
     },
   });
   assert.equal(env.FB_SYSTEM_TOKEN, 'fake-system');
+  assert.equal(
+    env.FB_APP_SECRET,
+    'rehearsal-app-secret-0000',
+    'its own, never the shell one',
+  );
   assert.equal(env.FB_SMOKE_REHEARSAL_PRELOAD, '1');
   assert.equal(env[redirect.REHEARSAL_GRAPH_VAR], ORIGIN);
   assert.match(env.NODE_OPTIONS ?? '', /--import file:.*fetch-redirect\.mjs$/);
   assert.equal(env.HOME, '/h', 'the server never reads the operator .env or journal');
-  for (const name of ['FB_PAGE_TOKEN', 'FB_PAGE_ID', 'FB_APP_SECRET', 'FB_USER_TOKEN']) {
+  for (const name of ['FB_PAGE_TOKEN', 'FB_PAGE_ID', 'FB_USER_TOKEN']) {
     assert.equal(env[name], undefined, `${name} must not leak into a rehearsal`);
   }
 });

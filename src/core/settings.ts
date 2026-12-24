@@ -176,6 +176,7 @@ function aliasFor(name: string): SettingAlias {
 const SETTING_NAMES: readonly string[] = [
   'FB_APP_ID',
   'FB_APP_SECRET',
+  'FB_ALLOW_NO_APPSECRET',
   'FB_ACCESS_TOKEN',
   'FB_SYSTEM_TOKEN',
   'FB_PAGE_TOKEN',
@@ -206,6 +207,7 @@ const SETTING_NAMES: readonly string[] = [
   'FB_ADS_CAMPAIGN_SPEND_CAP_MAX',
   'FB_CONFIRM_TOKEN',
   'FB_CONFIRM_TOKEN_MODE',
+  'FB_CONFIRM_REQUIRE',
 ];
 /**
  * The repository's smoke and fixture scripts (`scripts/`) read their own gate
@@ -339,12 +341,27 @@ export function loadSettings(options: LoadSettingsOptions = {}): LoadSettingsRes
       'FB_ACCESS_TOKEN',
     );
   }
+  // SEC-05: required unless waived by name. Only `1` waives; a value that is
+  // neither `0` nor `1` is reported and waives nothing.
+  const allowNoAppSecret = enumOf('FB_ALLOW_NO_APPSECRET', ['0', '1'], '0') === '1';
   if (appSecret === undefined) {
-    warn(
-      'no-app-secret',
-      'FB_APP_SECRET is not set; appsecret_proof will not be attached. Enable "Require App Secret" and set FB_APP_SECRET so a stolen bare token is unusable.',
-      'FB_APP_SECRET',
-    );
+    if (allowNoAppSecret) {
+      warn(
+        'no-app-secret',
+        'FB_APP_SECRET is not set and FB_ALLOW_NO_APPSECRET=1 waives it: requests carry no ' +
+          'appsecret_proof, so a stolen token works from anywhere. Set FB_APP_SECRET, turn on ' +
+          '"Require App Secret" in the Meta app, and remove the waiver.',
+        'FB_APP_SECRET',
+      );
+    } else {
+      err(
+        'no-app-secret',
+        'FB_APP_SECRET is not set, so requests would carry no appsecret_proof and a stolen ' +
+          'token would work from anywhere. Either set FB_APP_SECRET (Meta app, App settings > ' +
+          'Basic), or set FB_ALLOW_NO_APPSECRET=1 to run without it and accept that risk.',
+        'FB_APP_SECRET',
+      );
+    }
   }
   reportMultipleTokens(
     [
@@ -571,7 +588,19 @@ export function loadSettings(options: LoadSettingsOptions = {}): LoadSettingsRes
     str('FB_CONFIRM_TOKEN_MODE') === undefined
       ? 'static'
       : enumOf<ConfirmTokenMode>('FB_CONFIRM_TOKEN_MODE', ['code', 'static'], 'code');
-  if (confirmToken !== undefined && confirmTokenMode === 'static') {
+  if (confirmToken !== undefined && str('FB_CONFIRM_TOKEN_MODE') === undefined) {
+    // V3-D19: the default itself changes in 1.0 (C04b), not here.
+    warn(
+      'deprecated-setting',
+      'FB_CONFIRM_TOKEN is set but FB_CONFIRM_TOKEN_MODE is not. That still means static ' +
+        '(the token itself approves a write), which is deprecated: once it has been given ' +
+        'for one write it can approve every later one. The default becomes code in 1.0. Set ' +
+        'FB_CONFIRM_TOKEN_MODE=code now, so each write needs its own one-time code from ' +
+        '`facebook-mcp confirm <plan_id>`, or FB_CONFIRM_TOKEN_MODE=static to keep the ' +
+        'token after the default changes.',
+      'FB_CONFIRM_TOKEN_MODE',
+    );
+  } else if (confirmToken !== undefined && confirmTokenMode === 'static') {
     warn(
       'deprecated-setting',
       'FB_CONFIRM_TOKEN is used as a static confirm token, which is deprecated: once it ' +
@@ -580,6 +609,21 @@ export function loadSettings(options: LoadSettingsOptions = {}): LoadSettingsRes
         '`facebook-mcp confirm <plan_id>`. Static mode still works in 1.x and will be ' +
         'removed in a later major version.',
       'FB_CONFIRM_TOKEN_MODE',
+    );
+  }
+  // SEC-03: an operator whose client accepts prompts by itself can rule prompts out.
+  const confirmRequire =
+    str('FB_CONFIRM_REQUIRE') === undefined
+      ? undefined
+      : enumOf('FB_CONFIRM_REQUIRE', ['token'], 'token');
+  if (confirmRequire !== undefined && str('FB_CONFIRM_TOKEN') === undefined) {
+    err(
+      'confirm-require-without-token',
+      'FB_CONFIRM_REQUIRE=token is set but FB_CONFIRM_TOKEN is not, so no irreversible or ' +
+        'spend write could ever be confirmed. Set FB_CONFIRM_TOKEN (at least ' +
+        `${String(MIN_CONFIRM_TOKEN_CHARS)} characters), or remove FB_CONFIRM_REQUIRE to ` +
+        'accept a prompt in the client again.',
+      'FB_CONFIRM_REQUIRE',
     );
   }
   const confirmDir = defaultConfirmDir({
@@ -622,6 +666,7 @@ export function loadSettings(options: LoadSettingsOptions = {}): LoadSettingsRes
     adsCampaignSpendCapMax,
     confirmToken,
     confirmTokenMode,
+    confirmRequire,
     confirmDir,
   };
 

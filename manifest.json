@@ -362,7 +362,7 @@
     "app_secret": {
       "type": "string",
       "title": "Meta app secret",
-      "description": "Meta app secret. When set, appsecret_proof is attached to every call so a stolen bare token cannot be used on its own.",
+      "description": "Meta app secret (App settings > Basic). It attaches appsecret_proof to every call; with \"Require App Secret\" on in the Meta app, a stolen bare token cannot be used on its own. The server does not start without it unless FB_ALLOW_NO_APPSECRET=1 is set.",
       "required": false,
       "sensitive": true
     },

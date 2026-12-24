@@ -75,7 +75,10 @@ These are properties the design commits to; grounded in the corpus:
   `paging.next`.
 - **Credentials off the query string.** Tokens are sent as an `Authorization`
   header, never in the URL. When the app secret is configured, `appsecret_proof`
-  is attached to every call so a bare stolen token is useless.
+  is attached to every call; with "Require App Secret" on in the Meta app, a bare
+  stolen token is useless. Releases after 0.8.0 do not start without
+  `FB_APP_SECRET`. `FB_ALLOW_NO_APPSECRET=1` waives that, and every start and the
+  doctor then warn that calls carry no proof.
 - **Tiered plan-and-apply write gating with an out-of-band confirmation gate.**
   Write tools default to a validating dry-run preview that performs zero network
   mutations. Reversible writes may be applied via an explicit signal; but
@@ -86,7 +89,11 @@ These are properties the design commits to; grounded in the corpus:
   fallback is a one-time code for that one plan, which the operator reads from
   `facebook-mcp confirm <plan_id>` in their own terminal. Without that setting it
   is the static `FB_CONFIRM_TOKEN` value, which is deprecated: once it has been
-  given to the model it can approve every later write. The code route does not
+  given to the model it can approve every later write; 1.0 makes the code the
+  default. A client that accepts prompts without asking you defeats the prompt, and
+  the server cannot detect it: in releases after 0.8.0, `FB_CONFIRM_REQUIRE=token`
+  stops a prompt from approving anything and always demands the code (or the static
+  token). The code route does not
   stop an agent that can run commands or read files as the same user; keep
   `FB_CONFIRM_TOKEN` where the agent cannot read it. Plan-and-apply is an accident
   brake; the confirmation gate is the security control.

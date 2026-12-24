@@ -25,8 +25,9 @@
  * @typedef {object} EnvVar
  * @property {string} name                 The `FB_*` variable name.
  * @property {string} group                Section heading in `.env.example`.
- * @property {'one-of' | 'no' | 'http'} required
- *   `one-of` — at least one of the token trio; `http` — required only when
+ * @property {'one-of' | 'unless-waived' | 'no' | 'http'} required
+ *   `one-of` — at least one of the token trio; `unless-waived` — required unless
+ *   `FB_ALLOW_NO_APPSECRET=1`; `http` — required only when
  *   `FB_TRANSPORT=http`; `no` — optional.
  * @property {boolean} secret              Never logged, never in a tool result.
  * @property {string} [default]            Documented default, as text.
@@ -183,16 +184,28 @@ export const env = Object.freeze([
   {
     name: 'FB_APP_SECRET',
     group: 'Meta app',
-    required: 'no',
+    required: 'unless-waived',
     secret: true,
     format: 'string',
     summary:
-      '**Secret.** When set, `appsecret_proof` is attached so a stolen bare token is unusable.',
+      '**Secret.** Attaches `appsecret_proof` to every call. Turn on "Require App Secret" in the Meta app too, and a stolen bare token is unusable.',
     description:
-      'Meta app secret. When set, appsecret_proof is attached to every call so a stolen bare token cannot be used on its own.',
+      'Meta app secret (App settings > Basic). It attaches appsecret_proof to every call; with "Require App Secret" on in the Meta app, a stolen bare token cannot be used on its own. The server does not start without it unless FB_ALLOW_NO_APPSECRET=1 is set.',
     example: '',
     userConfig: 'app_secret',
     userConfigTitle: 'Meta app secret',
+  },
+  {
+    name: 'FB_ALLOW_NO_APPSECRET',
+    group: 'Meta app',
+    required: 'no',
+    secret: false,
+    format: 'string',
+    summary:
+      '`1` lets the server start without `FB_APP_SECRET`. Calls then carry no `appsecret_proof`, and every start warns about it.',
+    description:
+      'Set to 1 to start without FB_APP_SECRET. Calls then carry no appsecret_proof, so a stolen token works from anywhere; every start and the doctor warn about it. 0 or unset keeps the app secret required.',
+    example: '',
   },
 
   // --- Page topology -------------------------------------------------------
@@ -310,10 +323,22 @@ export const env = Object.freeze([
     secret: false,
     format: 'string',
     summary:
-      '`code`: each gated write needs its own one-time code from `facebook-mcp confirm <plan_id>`. `static` (used when unset, deprecated): `FB_CONFIRM_TOKEN` itself is the approval.',
+      '`code`: each gated write needs its own one-time code from `facebook-mcp confirm <plan_id>`. `static` (deprecated; used when unset, until 1.0 makes `code` the default): `FB_CONFIRM_TOKEN` itself is the approval.',
     description:
-      'How FB_CONFIRM_TOKEN approves a write when the client cannot prompt. code: each write needs its own one-time code, which the operator gets by running facebook-mcp confirm <plan_id> in a terminal; recommended. static: the token itself is passed as the confirm_token tool argument; deprecated, and used when this is unset.',
+      'How FB_CONFIRM_TOKEN approves a write when the client cannot prompt. code: each write needs its own one-time code, which the operator gets by running facebook-mcp confirm <plan_id> in a terminal; recommended. static: the token itself is passed as the confirm_token tool argument; deprecated, and used when this is unset. The default becomes code in 1.0.',
     example: 'code',
+  },
+  {
+    name: 'FB_CONFIRM_REQUIRE',
+    group: 'Write safety',
+    required: 'no',
+    secret: false,
+    format: 'string',
+    summary:
+      '`token`: a prompt in the client never approves a gated write; it always needs the `FB_CONFIRM_TOKEN` value or one-time code. For clients that may accept prompts by themselves.',
+    description:
+      'Set to token when the MCP client may accept confirmation prompts without asking you. A prompt then never approves a write: each one needs what FB_CONFIRM_TOKEN_MODE asks for, the one-time code or the token itself. Needs FB_CONFIRM_TOKEN; the server does not start without it. Unset: a prompt is enough where the client supports it.',
+    example: '',
   },
   {
     name: 'FB_MEDIA_DIR',

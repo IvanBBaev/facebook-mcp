@@ -53,11 +53,12 @@ with**. The button and menu names are a guide and may differ from what you see.
    an app type, pick **Business**: the type cannot be changed later, and Consumer
    apps cannot hold the Page scopes. If you are asked for a use case instead, pick
    the one about managing a Page.
-2. **The App ID and App Secret**, normally under App settings → Basic. The running
-   server treats both as optional, but Step 4 does not: the long-lived exchange
-   is a server-side call that needs the pair, and without it `setup-token` stops
-   at `exchange` and writes nothing. They help at runtime too: with
-   `FB_APP_ID` + `FB_APP_SECRET` every call carries `appsecret_proof`. Turn on
+2. **The App ID and App Secret**, normally under App settings → Basic. Step 4
+   needs both: the long-lived exchange is a server-side call that needs the pair,
+   and without it `setup-token` stops at `exchange` and writes nothing. The secret
+   is needed at runtime too: with it every call carries `appsecret_proof`, and
+   releases after 0.8.0 do not start without it unless you accept that risk with
+   `FB_ALLOW_NO_APPSECRET=1`. Turn on
    **Require App Secret** in the app's advanced security settings as well, and
    Meta refuses a stolen token that is used without that proof.
 3. **The app offered in the Graph API Explorer.** If it is missing from the
@@ -399,12 +400,13 @@ immediately always needs a `plan_id` from a preview of that same call, even with
 | `classify` failed, "Graph did not answer the token check"      | Graph was not reached (network, proxy, a Meta outage) — the token was never assessed. | Do not regenerate it. Fix the connection (and any `HTTPS_PROXY`) and rerun Step 4 while the Explorer token is still valid. |
 | `classify` failed, "token is not valid"                        | The Explorer token already expired (1–2 hours).                          | Generate a fresh one and rerun Step 4.                                       |
 | `classify` failed, `pages_show_list` missing                   | The scope was not ticked in the Explorer.                                 | Re-tick it, regenerate, rerun. This one is genuinely blocking.               |
-| `classify` failed, "this is already a Page token"              | You copied a Page token, not a User token.                                | Choose a **User** token in the Explorer. (A Page token needs no exchange at all — set `FB_PAGE_TOKEN` and `FB_PAGE_ID` by hand and run `doctor`.) |
+| `classify` failed, "this is already a Page token"              | You copied a Page token, not a User token.                                | Choose a **User** token in the Explorer. (A Page token needs no exchange at all — set `FB_PAGE_TOKEN`, `FB_PAGE_ID` and `FB_APP_SECRET` by hand and run `doctor`.) |
 | `exchange` failed, "cannot exchange without app credentials"   | `FB_APP_ID` / `FB_APP_SECRET` are not set.                                | Answer the first two prompts of the Step 4 block with the values from App settings → Basic, and rerun. Nothing was written — an unexchanged Explorer token would be dead within the hour. |
 | `pages` OK, "0 Page(s) found; none selected"                   | The token holder has no role on any Page; or, for a System-User token, the Page is not assigned to it as an asset; or the token was generated for a different app than the one the Page runs through. `pages_show_list` is *not* the cause — `classify` already verified it. | Not a failure: the run exits `0` and the env file holds the runtime token, without `FB_PAGE_ID` / `FB_PAGE_TOKEN`. Fix the role or the asset assignment, then rerun with `--force`. |
 | `pages` OK, "N Page(s) found; none selected"                   | More than one Page and no `--page=<id>`. The server refuses to guess which Page you meant. | Also not a failure: exit `0`, env file written with no Page pinned, and a warning saying so. Rerun with **both** `--page=<id>` and `--force` — the file this run just wrote is itself the "already exists" that would block the second run. |
 | `pages` failed, "Page … is not among the Pages this token can see" | The `--page=<id>` you gave is not in the listing.                     | Use one of the ids the failure detail lists. If the summary instead says *first 100 Pages … Graph reported more*, your Page is outside the single window this flow reads: pin it by hand with `FB_PAGE_ID` / `FB_PAGE_TOKEN`. |
 | `write` failed, "env file already exists"                      | An env file is already there and `--force` was not given.                 | Rerun with `--force` — but note it **replaces** the file, it does not merge. This is a failed step, so the run exits `2`. |
+| The server exits at start, `[no-app-secret]`                   | `FB_APP_SECRET` is in neither the env file nor the client's `env` block.  | Add it (App settings → Basic), or set `FB_ALLOW_NO_APPSECRET=1` to run without `appsecret_proof`. `doctor` works meanwhile. |
 | Everything green, but the client shows no tools                | The client was not restarted, injects its own env, or runs a different binary (Claude Desktop does not see an nvm-managed `npx`). | Restart the client fully; run `doctor` through the *same* command the client uses; use an absolute `command` path. |
 | A write only returns a preview (`status: preview`)              | Plan mode, the default for `posts`, `messages`, `ads` and `page_admin`.    | That is intended. Check the preview, then repeat the call with `apply: true` and the returned `plan_id` (Step 9). |
 | A delete or ads write returns `confirmation_denied`            | The client cannot prompt you, and no `FB_CONFIRM_TOKEN` route is set up.   | See the README's [Known limitations](../../README.md#known-limitations). `FB_WRITE_MODE` never bypasses this. |

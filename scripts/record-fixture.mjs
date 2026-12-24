@@ -162,7 +162,8 @@ Options
 Environment
   ${RECORD_GATE_VAR}=1   required — the recorder refuses without it
   FB_SYSTEM_TOKEN     preferred credential (or FB_ACCESS_TOKEN / FB_PAGE_TOKEN)
-  FB_APP_SECRET       optional; when set, appsecret_proof is attached
+  FB_APP_SECRET       required, unless FB_ALLOW_NO_APPSECRET=1; attaches
+                      appsecret_proof to every call
   FB_API_VERSION      optional; defaults to the version pinned in settings.ts
   FB_AD_ACCOUNT_ID    --ads only; the ad account to record (act_<id> or digits)
   FB_ADS_API_VERSION  --ads only; defaults to the ads pin in settings.ts
