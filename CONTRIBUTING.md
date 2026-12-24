@@ -60,6 +60,7 @@ src/
   cli/      operator subcommands (setup-token, confirm)
   server/   process entry: bootstrap and request handlers; src/index.ts is its facade
   contract/ tests that compare tools/list and sample results with test/contract/
+  conformance/ tests of the MCP specification, with the known deviations
   testing/  test harness (network fence, withEnv/withFetch helpers)
 scripts/    generators, repository gates, fixture recorder, live smoke harness
 changes/    changelog fragments of unreleased changes (changes/unreleased/)
