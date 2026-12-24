@@ -223,9 +223,12 @@ The write journal is capped, but only just: it rotates at about 5 MB,
 `journal.ndjson` → `journal.1.ndjson`, and **one generation is retained** — the
 next rotation overwrites the previous `.1` file.
 
+Entries also age out: `FB_JOURNAL_RETENTION_DAYS` days after the write they are
+dropped (90 by default, `0` for no age limit; not in release 0.8.0).
+
 That is deliberate (unbounded local growth is the bigger risk), but it means the
 journal is not an archive. If you need write history beyond the last two
-generations — for an audit, or because you are about to run a high-volume
+generations or beyond that age — for an audit, or because you are about to run a high-volume
 moderation sweep — copy the files somewhere durable first:
 
 ```sh

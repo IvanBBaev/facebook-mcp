@@ -49,6 +49,7 @@ export const ENV_DOCS = Object.freeze([
   'PRIVACY.md',
   'SUPPORT.md',
   'CONTRIBUTING.md',
+  'docs/README.md',
   'docs/index.html',
   'docs/verification.md',
   'scripts/smoke/README.md',

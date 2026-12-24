@@ -41,6 +41,7 @@ reopen any of them here.
 | V3-D23 | Small contract leftovers | I06, L2.insights | **Decided 2026-12-24** |
 | V3-D24 | Meaning of `apply:false` | I07 | **Decided 2026-12-24: always a preview** |
 | V3-D25 | What wave 2 left open | L2.*, I09, I10 | **Decided 2026-12-24** |
+| V3-D26 | When the 0.9 deprecations go | C04b, wave 4 | **Decided 2026-12-24: 2.0, not 1.0** |
 
 ## V3-D1. Adoption checkpoint outcome
 
@@ -386,9 +387,21 @@ was chosen to save prompts, not to override an explicit request.
 - **`business_management` stays off the runtime token.** The doctor lists it apart from unexplained
   privileges (META-11), and the runbooks keep telling the operator to leave it out.
 - **`facebook_update_page_profile` declares no output schema.** V3-D20 asks for one on irreversible
-  tools, but it costs 896 bytes and the lane has 33. It gets one when C04b frees the space.
+  tools, but it costs 896 bytes and the lane has 33. It gets one when the package finds the space.
 - **A prompt waits 5 minutes, as long as a plan lives** (I09). The 60 seconds of the SDK are too
   short to read what a delete or a spend will do.
+
+## V3-D26. When the 0.9 deprecations go
+
+**Decided 2026-12-24 (delegated by the owner): in 2.0. Old tool, argument and setting names, `note`
+and the CSV form of `fields` work through all of 1.x.** The renamed labels of V3-D13 had moved the
+removal to 1.0, about three months after 0.9 announces it. The start-up warnings, the environment
+table and the changelog already promise 1.x, and that is what users read. Keeping the names is
+cheap: the seven tool aliases cost 1,896 bytes of the 168,357 in `tools/list`, and 1,087 in the
+default profile. 1.0 still breaks what it must (Node ≥ 24, the `code` default of V3-D19).
+
+The files of the design records move to `docs/internal/` (second half of D07) only when the v3
+documents stop changing: open branches and the board still point at the current paths.
 
 ## Review-round decisions (2026-10-30)
 

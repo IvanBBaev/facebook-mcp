@@ -249,7 +249,7 @@ parallel again.
 | P04 | Dual-era config (`legacy: 'stateless'`), conformance tests for 2025-11-25 and 2026-07-28 sessions | `src/server/*`, new `src/conformance/*` | P01 | M |
 | P05 | Node ≥ 24: `engines`, `.nvmrc`, CI matrix | integration files | P01 | S |
 | L4.<lane> | Remove the lane's 1.x deprecations: aliases, `note`, CSV `fields`, old arg names | the lane's files | P01 | S each |
-| C04b | Remove the old env names | `src/core/settings.ts`, `src/core/config.ts` | P01 | S |
+| C04b | Default `FB_CONFIRM_TOKEN_MODE` becomes `code` (V3-D19); the old env names stay until 2.0 (V3-D26) | `src/core/settings.ts`, `src/core/config.ts` | P01 | S |
 | I40 | Release 2.0.0 (before 2027-04-30) | integration files | P02–P05, all L4.*, C04b | S |
 
 ### Wave 5 — 2.x additive (parallel themes; one minor per theme)
@@ -433,7 +433,7 @@ definition-of-done rules; generated blocks stay with `npm run metadata`.
 | U-A3 | U | Thin live pass on 0.8.0 (META §7 A1, A3, C4, D3; spend cap ≤ 1 unit) | owner |
 | U-A4 | U | Two-week dogfood log (`docs/ai/dogfood-log.md`, local) | owner |
 | U-A5 | U | Response plan for an official Meta Pages MCP (V3-D16) | done — [04 §4](04-roadmap-and-risks.md#4-response-to-an-official-meta-mcp-u-a5) |
-| U-A6 | U | Maintenance budget and sunset clause in the README | open |
+| U-A6 | U | Maintenance statement and sunset clause in `SUPPORT.md` | done 2026-12-24 (`845496d`); no hours promised |
 | U-A7 | U | Release credential and governance: rulesets and `release` environment **done 2026-10-30**; delete `NPM_TOKEN`, verify the trusted publisher — owner | partly done |
 | U-A8 | U | Repo hygiene: Dependabot PRs, milestones, Discussions, 0.8.0 release notes, #40/#41 | open |
 | U-A9 | U | 2026-11-20 ad terms — analysis in [`10-ad-terms-2026-11-20`](../../reviews/v3/10-ad-terms-2026-11-20.md) | analysed |
