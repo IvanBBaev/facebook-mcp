@@ -10,6 +10,10 @@ On 2026-10-30 the owner delegated every open decision to the review round of 202
 2026-10-30 (delegated by the owner)** and follow the review recommendation unless the entry
 says otherwise. The owner can reopen any of them by recording a new decision here.
 
+On 2026-12-24 the owner delegated the decisions still open after wave 1, each to be taken from a
+written analysis: the V3-D15 amendment and V3-D18 to V3-D23. The same rule applies: the owner can
+reopen any of them here.
+
 | ID | Question | Blocks | Recommendation |
 |---|---|---|---|
 | V3-D1 | Adoption checkpoint outcome | ambitious variant; waves 5–6 scope | Re-measure 30 days after 0.8 + listings — **Decided 2026-10-30: B, amended** (per server, clock from listings) |
@@ -26,9 +30,15 @@ says otherwise. The owner can reopen any of them by recording a new decision her
 | V3-D12 | What 1.0 means | phase B/C gates | "Verified Pages core" — **Decided 2026-10-30: C** |
 | V3-D13 | One breaking line or two majors | release labels of every wave | 0.9 contracts, 1.0 platform — **Decided 2026-10-30: B** |
 | V3-D14 | Experimental tier outside the 1.0 contract | C06, D01, phase B gate | **Decided 2026-10-30: B** |
-| V3-D15 | Owner tasks before wave 2 | wave 2 dispatch | **Decided 2026-10-30: B** |
+| V3-D15 | Owner tasks before wave 2 | wave 2 dispatch, 0.9.0 tag | **Decided 2026-10-30: B; amended 2026-12-24: the gate moves to the 0.9.0 tag** |
 | V3-D16 | Response to an official Meta MCP | U-A5 | **Decided 2026-10-30: B** |
 | V3-D17 | Target segment | D01, U-A2c | Developer-operators — **Decided 2026-10-30: B** |
+| V3-D18 | Version of the next release | I-A3, I32 | **Decided 2026-12-24: 0.9.0, no 0.8.1** |
+| V3-D19 | Default confirmation mode | C09 follow-up, wave 4 | **Decided 2026-12-24: `code` from 1.0; 0.9 warns** |
+| V3-D20 | Which tools declare an output schema | L2.* | **Decided 2026-12-24: C, inside the byte budget** |
+| V3-D21 | `FB_APP_SECRET` and `FB_CONFIRM_REQUIRE` | I06 | **Decided 2026-12-24: both in 0.9** |
+| V3-D22 | Taint latch scope | L2.* | **Decided 2026-12-24: per process, fail closed** |
+| V3-D23 | Small contract leftovers | I06, L2.insights | **Decided 2026-12-24** |
 
 ## V3-D1. Adoption checkpoint outcome
 
@@ -225,6 +235,22 @@ fails **and** the dogfood log shows no use of it. The marking ships in C06 (meta
 (listings and announcement) and U-A3 (thin live pass) are done. Wave 1a and wave 1 are internal
 and run in parallel with them.
 
+**Amended 2026-12-24 (delegated by the owner): the gate moves from the wave 2 dispatch to the
+0.9.0 tag.**
+
+- *What the gate protects.* PM-01 fears contract work redone "after the renames have shipped".
+  Shipping is the costly step. A lane merged to `main` but not released can still change freely.
+- *What wave 2 depends on.* Most of it is server-owned shape: error envelope, paging, aliases,
+  output schemas. The four live checks of U-A3 touch these parts only: C4 the video upload
+  (L2.posts-upload), D3 the boost objects and A3 the targeting default (L2.ads), A1 the doctor.
+- *What waiting costs.* Wave 1 is merged and nothing else can be dispatched, while Node 22 reaches
+  end of life on 2027-04-30 (R2).
+- *What stays blocked.* L2.posts-upload waits for C4 (D-META-2). In L2.ads, every item that changes
+  what is sent to Meta (`bid_strategy` placement, bid wording) waits for D3.
+- *What is accepted.* If a live check contradicts a merged lane, that lane is redone before 0.9.0.
+- *What does not change.* 0.9.0 is not tagged before U-A2, U-A3 and the rest of the phase B gate
+  (U30a, U31). U-A2 and U-A3 stay the most valuable open tasks of the project.
+
 ## V3-D16. Response to an official Meta MCP
 
 Meta has shipped official MCP servers for Ads (2026-04-29), Social Technologies (2026-06-30) and
@@ -240,6 +266,88 @@ README positioning, consider "personal tool").
 **Decided 2026-10-30 (delegated by the owner): B, developer-operators.** (review PM-09) The README, the onboarding
 runbook and the announcement address developers who run their own Meta app. Non-developers are
 pointed to hosted options.
+
+## V3-D18. Version of the next release
+
+| Option | Meaning |
+|---|---|
+| A. 0.8.1 from `main` | The plan of I-A3 |
+| B. 0.8.1 from a hotfix branch | Only R01 and R02 on top of `v0.8.0` |
+| **C. 0.9.0, release candidates first** | I-A3 is dropped; its content ships in 0.9.0 |
+
+**Decided 2026-12-24 (delegated by the owner): C.** `main` is more than 100 commits past `v0.8.0`
+and carries three breaking changes (C01 string `code`, R02 plan-first moderation, U-A9a boost
+attestation), which a patch version must not. B contradicts the release gate of R15, which accepts
+only commits on `main`. The cost is that R01 and R02 reach `latest` later; to limit it,
+`0.9.0-rc.N` may be cut as soon as U-A7 is done. A candidate publishes under the `rc` dist-tag and
+does not replace `latest`, so it does not need the phase B gate; 0.9.0 itself does.
+
+## V3-D19. Default confirmation mode
+
+**Decided 2026-12-24 (delegated by the owner): an unset `FB_CONFIRM_TOKEN_MODE` means `code` from
+1.0; in 0.9 it still means `static`, with a deprecation warning.** SEC-02 rates the static token
+Major: one approval in the chat becomes a reusable key for every irreversible and spend tool. So
+the default has to change. Changing it in 0.9 would stop working installs without a release that
+announces it, and `code` can be set today by anyone who wants it. `static` stays available on
+request until B02 removes it. The change of default is a wave 4 item (C04b).
+
+## V3-D20. Which tools declare an output schema
+
+Size measured on 2026-12-24: `all` advertises 170,187 bytes against a target of 110,000 (OD-4), and
+the default set 124,401 against 90,000. The write envelope costs 896 bytes per tool.
+
+| Option | Write envelope |
+|---|---|
+| A. Every write tool (34) | about 30 KB |
+| B. None | 0 |
+| **C. `irreversible` and `spend` tools (11)** | about 10 KB |
+
+**Decided 2026-12-24 (delegated by the owner): C.** A client gains most from a typed result where a
+misread one costs most: a delete reported as applied, or money spent. The other write tools return
+the same envelope, documented once, without advertising it.
+
+- **Read tools** declare a schema when the server owns the row shape (insights, reports, listings
+  it normalises), not when a tool passes Graph fields through.
+- **Budget rule for every lane:** the bytes of a lane's tools after its L2 task are not higher than
+  before it. Schemas and aliases are paid for by removing text that A01 moves to the server
+  `instructions`. `--allow-growth` is not used. A schema that does not fit is left out and listed
+  in the lane's report.
+
+## V3-D21. `FB_APP_SECRET` and `FB_CONFIRM_REQUIRE`
+
+**Decided 2026-12-24 (delegated by the owner): both ship in 0.9, in task I06.**
+
+- **`FB_APP_SECRET`:** SD-5 had already decided that it is required, with
+  `FB_ALLOW_NO_APPSECRET=1` as the way out; only the owner of the change was missing. 0.9 is the
+  release for breaking contracts (V3-D13). The startup error names both ways to fix it.
+- **`FB_CONFIRM_REQUIRE=token`:** an operator whose client accepts elicitation by itself can force
+  the operator token or code. It is opt-in, so it breaks nobody, and it closes the part of SEC-03
+  that the server cannot detect.
+
+## V3-D22. Taint latch scope
+
+**Decided 2026-12-24 (delegated by the owner): the fail-closed defaults of C08 stay.**
+
+1. **Per process, not per HTTP session.** The HTTP transport has one operator and one bearer
+   (V3-D4 A, D-ARC-5), so its sessions are one trust domain. P02 also removes sessions, so a
+   per-session latch would be built for one release.
+2. **Outbound tools spread `confirmableWriteArgs`** when a lane opts them in. Without it, a client
+   without elicitation could never confirm them.
+3. **Quoted markers keep setting the latch.** The error is an extra confirmation, never a missing
+   one, and telling quotes apart would give injected text a way around the latch.
+
+## V3-D23. Small contract leftovers
+
+**Decided 2026-12-24 (delegated by the owner):**
+
+- **META-13:** subcodes 3858079 and 3858081 match under any top-level code. They are specific to
+  the DSA fields, so the guidance is right whichever code live check D4 records.
+- **ARC-13:** closed. The remaining cache in `src/server/handlers.ts` holds gate instances of one
+  server, which is where it belongs.
+- **`facebook_post_insights`:** stays a separate, deprecated tool in 0.9 and is removed in 1.0. An
+  alias is a pure rename and cannot turn `post_id` into `post_ids`.
+- **Tool-name literals in `src/core/auth.ts` and `src/core/errors.ts`:** move to
+  `src/core/tool-names.ts` in I06.
 
 ## Review-round decisions (2026-10-30)
 

@@ -13,7 +13,7 @@ work are defined in [doc 05](05-parallel-task-breakdown.md).
 | D | **1.x** (was 2.x) | Apr 2027 – Q3 2027 | 5 | One minor per theme; ads pin bump ≈ 2027-06 |
 | E | **2.0.0** (was 3.0.0) | trigger-based, before 2028-04-30 | 6 | Modern-only; `FB_CONFIRM_TOKEN` gone; Node ≥ 26; conditional SDK v3 / result shape |
 
-Phase A also covers the **0.8.1** hotfix (R01, R02) and the owner tasks U-A2…U-A9 added by the
+Phase A also covers the **0.8.1** hotfix (R01, R02), which ships as part of 0.9.0 (V3-D18), and the owner tasks U-A2…U-A9 added by the
 review round of 2026-10-29.
 
 **Release labels (V3-D13 B, decided 2026-10-30).** The phases and waves are unchanged; only the
@@ -28,8 +28,8 @@ version numbers moved. Older documents in this corpus use the old labels:
 
 The adoption gate (V3-D1, amended) is measured per server, 30 days after the listings are
 submitted. It decides lean vs ambitious for phases D–E. Phases B and C are **not** right under
-either outcome without the user evidence of V3-D12: wave 2 waits for U-A2 and U-A3 (V3-D15), and
-the phase B gate includes the onboarding trials (U31).
+either outcome without the user evidence of V3-D12: the 0.9.0 tag waits for U-A2 and U-A3 (V3-D15,
+amended 2026-12-24), and the phase B gate includes the onboarding trials (U31).
 
 ## 2. Watch list
 
