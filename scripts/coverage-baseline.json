@@ -146,6 +146,7 @@
     "src/server/errors.ts": [0, 2, 0],
     "src/server/handlers.ts": [0, 0, 0],
     "src/server/index.ts": [0, 0, 0],
+    "src/server/instructions.ts": [0, 1, 0],
     "src/server/progress.ts": [0, 0, 0],
     "src/server/schema.ts": [0, 0, 0],
     "src/server/version.ts": [4, 2, 0],
