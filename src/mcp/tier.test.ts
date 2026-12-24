@@ -155,8 +155,8 @@ function gateCallingTool(declared: WriteTier, handed: WriteTier) {
     annotations: WRITE,
     writeTier: declared,
     handler: async (_input, ctx) => {
-      const gate = (ctx as ToolContext & { readonly writeGate: WriteGate }).writeGate;
-      await gate.execute(action(handed));
+      assert.ok(ctx.writeGate);
+      await ctx.writeGate.execute(action(handed));
       return ok();
     },
   });

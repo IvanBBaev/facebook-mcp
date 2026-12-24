@@ -10,9 +10,8 @@
 // flows only mean something against actual bytes inside a real FB_MEDIA_DIR, so
 // those tests build a temp tree and remove it afterwards.
 //
-// The write gate is wired here exactly as the server bootstrap wires it (the
-// frozen `ToolContext` does not carry it), with an injected plan-id minter so a
-// plan-then-apply exchange is deterministic.
+// The write gate is wired here exactly as the server bootstrap wires it, with an
+// injected plan-id minter so a plan-then-apply exchange is deterministic.
 
 import { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';

@@ -35,4 +35,12 @@ export const PACKAGE_NAMES = [
   'page_admin',
 ] as const;
 
+/**
+ * Old profile names, still read through 1.x with a startup warning (I30). The
+ * default profile was called `core`, like the one package it always contains.
+ * A profile wins over a package of the same name, so the token `core` keeps
+ * selecting the six default packages, never the `core` package alone.
+ */
+export const PROFILE_ALIASES = { core: 'default' } as const;
+
 export type PackageName = (typeof PACKAGE_NAMES)[number];

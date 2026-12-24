@@ -388,7 +388,7 @@
     "tool_packages": {
       "type": "string",
       "title": "Tool packages",
-      "description": "Comma-separated tool packages or profiles to expose (e.g. core,posts,reader, or the profiles core|all|reader|publisher|moderator|ads). Omit for the default profile, which excludes ads.",
+      "description": "Comma-separated tool packages or profiles to expose (e.g. posts,reader, or the profiles default|all|reader|publisher|moderator|ads). The core package is always loaded. Omit for the default profile, which excludes ads and page_admin.",
       "required": false
     }
   },

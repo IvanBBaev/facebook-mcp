@@ -33,7 +33,6 @@ import {
   type ConnectableServer,
   type ErrorResult,
   type SessionWriteGate,
-  type WriteGate,
 } from '../mcp/index.js';
 import { elicitVia } from './elicitation.js';
 import {
@@ -85,19 +84,6 @@ export interface BuildServerDeps {
    * an approving/denying fake.
    */
   readonly confirmer?: Confirmer;
-}
-
-/**
- * The per-call capability bundle. It is a structural SUPERSET of the frozen
- * {@link ToolContext} — `types.ts` is frozen and cannot gain `writeGate` /
- * `confirmer` fields at this task, so they are attached here and reach a handler
- * that opts in by widening its own `ctx` type. Read-only tools (all of `core`)
- * ignore them; Wave-4 write handlers consume them once `ToolContext` gains the
- * additive fields (see the FREEZE NOTE on `ToolContext`).
- */
-interface ToolCallContext extends ToolContext {
-  readonly writeGate: WriteGate;
-  readonly confirmer: Confirmer;
 }
 
 /**
@@ -217,7 +203,7 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
     const tracked = trackResolvedPages(deps.pages);
     const confirmer =
       deps.confirmer ?? sessionConfirmer.withElicit(elicitVia(server, extra));
-    const ctx: ToolCallContext = {
+    const ctx: ToolContext = {
       settings,
       fbRequest: deps.fbRequest,
       pages: tracked.pages,

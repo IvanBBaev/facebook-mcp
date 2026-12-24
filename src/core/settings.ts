@@ -33,6 +33,7 @@ import {
   loadEnvFile,
   type LoadEnvFileResult,
 } from './config.js';
+import { reportOldProfileNames, resolveToolPackages } from './settings-packages.js';
 
 // --- Defaults (F04 owns these; the manifest snapshot pins the API version, R01) ---
 
@@ -503,8 +504,13 @@ export function loadSettings(options: LoadSettingsOptions = {}): LoadSettingsRes
   // value to `undefined`, which is the "not configured" answer, and an operator
   // who set FB_TOOL_PACKAGES= did configure something.
   const toolPackages = resolveToolPackages(env.FB_TOOL_PACKAGES, csv, warn);
-  const packagesDeny = splitCsv(aliased(aliasFor('FB_TOOL_PACKAGES_DENY')).value);
-  const packagesReadonly = splitCsv(aliased(aliasFor('FB_TOOL_PACKAGES_READONLY')).value);
+  const deny = aliased(aliasFor('FB_TOOL_PACKAGES_DENY'));
+  const readonly = aliased(aliasFor('FB_TOOL_PACKAGES_READONLY'));
+  const packagesDeny = splitCsv(deny.value);
+  const packagesReadonly = splitCsv(readonly.value);
+  reportOldProfileNames('FB_TOOL_PACKAGES', toolPackages ?? [], warn);
+  reportOldProfileNames(deny.key, packagesDeny, warn);
+  reportOldProfileNames(readonly.key, packagesReadonly, warn);
 
   // --- Journal & logging ---
   const defaultJournal = (): string =>
@@ -980,25 +986,6 @@ function resolveApiVersion(
     );
   }
   return raw;
-}
-
-/** `undefined` ⇒ default expansion (F11). A present-but-empty value warns and falls back. */
-function resolveToolPackages(
-  raw: string | undefined,
-  csv: (key: string) => string[],
-  warn: Report,
-): readonly string[] | undefined {
-  if (raw === undefined) return undefined;
-  const names = csv('FB_TOOL_PACKAGES');
-  if (names.length === 0) {
-    warn(
-      'empty-tool-packages',
-      'FB_TOOL_PACKAGES is set but lists no package names; falling back to the default package expansion.',
-      'FB_TOOL_PACKAGES',
-    );
-    return undefined;
-  }
-  return names;
 }
 
 /**

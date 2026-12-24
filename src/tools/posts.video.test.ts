@@ -554,7 +554,7 @@ function withFileSwappedBeforePerform(
       return inner.execute(action);
     },
   };
-  return { ...ctx, writeGate } as WriteToolContext;
+  return { ...ctx, writeGate };
 }
 
 test('create_video_post refuses to upload a local file whose size changed after it was bound', async (t) => {

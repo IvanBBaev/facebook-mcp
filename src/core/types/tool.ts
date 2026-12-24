@@ -8,7 +8,8 @@ import type { FbRequestFn, PageRef, PageResolver } from './graph.js';
 import type { Clock, Logger, Redactor } from './runtime.js';
 import type { Settings } from './settings.js';
 import type { ActivityCursorStore, SavedReplyStore } from './stores.js';
-import type { Journal, WriteTier } from './write.js';
+import type { WriteGatePort } from './write-gate.js';
+import type { Confirmer, Journal, WriteTier } from './write.js';
 
 // ---------------------------------------------------------------------------
 // 8. Tools-as-data — ToolSpec / PackageSpec (C5, F11 implements define/registry)
@@ -56,10 +57,7 @@ export type ProgressReporter = (update: ProgressUpdate) => void;
 /**
  * The injectable seam bundle passed to every tool handler. This is the ambient
  * capability set a handler is allowed to touch — no globals, no ALS (C14).
- *
- * FREEZE NOTE: this is the shape most likely to gain fields at I1 (write-mode /
- * plan-apply helpers, taint wrapper, confirmer). Downstream should treat added
- * fields as additive-only.
+ * Fields are only ever added.
  */
 export interface ToolContext {
   readonly settings: Settings;
@@ -69,6 +67,14 @@ export interface ToolContext {
   readonly redactor: Redactor;
   readonly clock: Clock;
   readonly journal: Journal;
+  /**
+   * The gate every write goes through. The server always sets it. Optional so a
+   * read-only context needs none; `writeGateOf` (`tools/shared.ts`) refuses a
+   * write when it is absent, so a missing gate fails closed.
+   */
+  readonly writeGate?: WriteGatePort;
+  /** Asks a human out of band, on the stream of this call. The gate already uses it. */
+  readonly confirmer?: Confirmer;
   /** Local high-water marks for facebook_get_activity_since (absent ⇒ no persistence). */
   readonly activityState?: ActivityCursorStore;
   /** Operator-curated local reply templates (absent ⇒ the saved-reply tools refuse). */

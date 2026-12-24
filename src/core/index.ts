@@ -22,6 +22,7 @@ export {
   DEFAULT_PROFILE_KEY,
   GraphApiError,
   PACKAGE_NAMES,
+  PROFILE_ALIASES,
   USAGE_HEADERS,
 } from './types.js';
 export type {
@@ -91,6 +92,7 @@ export type {
   ToolTextContent,
   TransportKind,
   UsageSnapshot,
+  WriteGatePort,
   WriteEvidence,
   WriteMode,
   WriteTier,
