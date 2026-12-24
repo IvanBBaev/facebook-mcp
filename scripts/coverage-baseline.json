@@ -7,7 +7,7 @@
     "functions": 95
   },
   "files": {
-    "src/api/activity.ts": [4, 28, 0],
+    "src/api/activity.ts": [4, 24, 0],
     "src/api/ads-control.ts": [10, 10, 0],
     "src/api/ads-copy.ts": [11, 42, 0],
     "src/api/ads-create.ts": [9, 40, 0],
@@ -199,7 +199,8 @@
     "src/tools/posts/publish.ts": [0, 5, 0],
     "src/tools/posts/queue.ts": [2, 4, 0],
     "src/tools/posts/video-status.ts": [0, 0, 0],
-    "src/tools/reader.ts": [0, 3, 0],
+    "src/tools/reader-arguments.ts": [0, 0, 0],
+    "src/tools/reader.ts": [0, 2, 0],
     "src/tools/report.ts": [0, 2, 0],
     "src/tools/saved-replies.ts": [5, 3, 0],
     "src/tools/shared.ts": [0, 3, 0],

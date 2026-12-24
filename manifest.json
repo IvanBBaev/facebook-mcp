@@ -72,7 +72,7 @@
     },
     {
       "name": "facebook_list_posts",
-      "description": "List a Page's posts, one cursor page at a time."
+      "description": "List a Page's posts."
     },
     {
       "name": "facebook_get_post",
@@ -88,15 +88,15 @@
     },
     {
       "name": "facebook_list_stories",
-      "description": "List a Page's Stories via the /stories edge, one cursor page at a time: each item has `postId`, `status` (PUBLISHED / ARCHIVED), `createdTime` (ISO 8601), `mediaType`…"
+      "description": "List a Page's Stories via the /stories edge: each item has `postId`, `status` (PUBLISHED / ARCHIVED), `createdTime` (ISO 8601), `mediaType` (photo / video), `mediaId`…"
     },
     {
       "name": "facebook_list_albums",
-      "description": "List a Page's photo albums, one cursor page at a time: `id`, `name`, `description`, `type` (normal / profile / cover / …), photo `count`, `canUpload`, `coverPhotoId`…"
+      "description": "List a Page's photo albums: `id`, `name`, `description`, `type` (normal / profile / cover / …), photo `count`, `canUpload`, `coverPhotoId`, `link` and the created /…"
     },
     {
       "name": "facebook_list_photos",
-      "description": "List photos, one cursor page at a time: an album's photos when `album_id` (from facebook_list_albums) is given, otherwise a Page photo listing chosen by `type`."
+      "description": "List photos: an album's photos when `album_id` (from facebook_list_albums) is given, otherwise a Page photo listing chosen by `type`."
     },
     {
       "name": "facebook_create_post",
