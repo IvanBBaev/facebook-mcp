@@ -1,7 +1,7 @@
 // `posts` package — local error types, the typed-failure → result mapping and
 // the `guarded` handler wrapper every posts tool runs its body in.
 
-import { GraphApiError, errorMessageOf, isPageTokenDead } from '../../core/index.js';
+import { errorMessageOf, isPageTokenDead } from '../../core/index.js';
 import type { ToolContext, ToolResult } from '../../core/index.js';
 import {
   MediaSourceError,
@@ -9,7 +9,7 @@ import {
   describeOrphans,
   type OrphanCleanupReport,
 } from '../../api/media-photos.js';
-import { isReelPublishError } from '../../api/media-reels.js';
+import { isReelPublishError, type ReelPublishError } from '../../api/media-reels.js';
 import {
   CarouselPostError,
   PostValidationError,
@@ -20,9 +20,11 @@ import { STORY_VERIFY_TOOL, StoryPublishError } from '../../api/stories.js';
 import {
   PLAN_IN_PROGRESS_MESSAGE,
   WriteGateError,
+  errorResult,
   shapeResult,
+  type ErrorResult,
 } from '../../mcp/index.js';
-import { graphErrorFields, shapeOptionsOf } from '../shared.js';
+import { graphErrorResult, shapeOptionsOf } from '../shared.js';
 
 // ---------------------------------------------------------------------------
 // 3. Local error types and the error → result mapping
@@ -111,6 +113,74 @@ function cleanupPayload(report: OrphanCleanupReport): Record<string, unknown> {
   };
 }
 
+/** A refused argument in the shape of the server's own argument check. */
+function argumentRefusal(
+  message: string,
+  reason: string,
+  field: string | undefined,
+): ErrorResult {
+  return errorResult('invalid_arguments', message, {
+    issues: [{ path: field ?? '', problem: reason }],
+  });
+}
+
+/** The envelope of a wrapped failure: Graph's identity when there is one, our message. */
+function failureOf(message: string, cause: unknown): ErrorResult {
+  return {
+    ...(graphErrorResult(cause) ?? errorResult('request_failed', message)),
+    error: message,
+  };
+}
+
+/**
+ * The envelope of a write that may have landed. Graph's identity stays; its advice
+ * does not, because the record says itself what to verify.
+ */
+function unconfirmed(message: string, cause: unknown, nextTool?: string): ErrorResult {
+  const identity: Record<string, unknown> = { ...graphErrorResult(cause) };
+  for (const advice of ['action', 'nextTool', 'retryAfterMs']) delete identity[advice];
+  return {
+    ...identity,
+    ...errorResult('ambiguous_write', message),
+    ...(nextTool !== undefined ? { nextTool } : {}),
+  };
+}
+
+/** The envelope of a Reels failure; its advice is already the Reels verdict. */
+function reelFailure(err: ReelPublishError): ErrorResult {
+  const { reel } = err;
+  const envelope = { ...failureOf(err.message, err) };
+  // No Graph round trip, so no HTTP status either.
+  if (err.code === 0 && err.httpStatus === 0) delete envelope.httpStatus;
+  // Only the finish phase publishes: a lost start or transfer left nothing live.
+  return reel.kind === 'ambiguous' && reel.phase !== 'finish'
+    ? { ...envelope, code: err.code > 0 ? 'graph_error' : 'request_failed' }
+    : envelope;
+}
+
+/** What to do about a gate refusal, where the catalogue's `action` is not enough. */
+function gateHint(err: WriteGateError): string | undefined {
+  if (err.message === PLAN_IN_PROGRESS_MESSAGE) {
+    // Re-planning a plan another call is still applying is the duplicate
+    // write the gate refused to cause; the only safe step is to wait.
+    return 'Another call is applying this plan right now. Wait for its result before doing anything else — do not re-plan or re-apply, or the write may happen twice.';
+  }
+  switch (err.code) {
+    case 'secret_in_payload':
+      return 'Remove the credential from the arguments. Re-planning will not help: the same content is refused every time.';
+    case 'confirmation_denied':
+      // A new preview is a new plan, and a one-time code is issued for one plan.
+      return 'Follow the error above, then repeat the same call with the same plan_id. Do not re-plan unless it says to.';
+    case 'plan_not_found':
+    case 'plan_expired':
+    case 'plan_mismatch':
+      return "Run the tool once WITHOUT apply to get a fresh preview, then repeat the identical arguments with apply:true and that preview's plan_id.";
+    default:
+      // A broken install or a server bug: no call of the model's can fix it.
+      return undefined;
+  }
+}
+
 /**
  * Translate a typed, expected failure into an `isError` result the model can act
  * on. Returns `undefined` for anything unrecognised so it propagates to the
@@ -120,7 +190,7 @@ function errorRecord(err: unknown): Record<string, unknown> | undefined {
   if (err instanceof PostValidationError) {
     return {
       applied: false,
-      error: err.message,
+      ...argumentRefusal(err.message, err.reason, err.field),
       reason: err.reason,
       ...(err.field !== undefined ? { field: err.field } : {}),
       ...(err.reason.startsWith('schedule_') ? { help: SCHEDULE_FORMAT_HELP } : {}),
@@ -129,7 +199,7 @@ function errorRecord(err: unknown): Record<string, unknown> | undefined {
   if (err instanceof ToolInputError) {
     return {
       applied: false,
-      error: err.message,
+      ...argumentRefusal(err.message, 'invalid_argument', err.field),
       reason: 'invalid_argument',
       field: err.field,
       hint: err.hint,
@@ -138,7 +208,10 @@ function errorRecord(err: unknown): Record<string, unknown> | undefined {
   if (err instanceof MediaSourceError) {
     return {
       applied: false,
-      error: err.message,
+      ...errorResult('request_failed', err.message, {
+        category: 'validation',
+        retryable: false,
+      }),
       reason: err.reason,
       source: err.source,
       hint: 'Local files are read only from inside FB_MEDIA_DIR; remote sources must be https:// URLs without credentials. Nothing was uploaded.',
@@ -147,7 +220,7 @@ function errorRecord(err: unknown): Record<string, unknown> | undefined {
   if (err instanceof MultiPhotoUploadError) {
     return {
       applied: false,
-      error: err.message,
+      ...failureOf(err.message, err.cause),
       reason: 'multi_photo_upload_failed',
       failedIndex: err.failedIndex,
       total: err.total,
@@ -157,7 +230,7 @@ function errorRecord(err: unknown): Record<string, unknown> | undefined {
   if (err instanceof CarouselPostError) {
     return {
       applied: false,
-      error: err.message,
+      ...failureOf(err.message, err.cause),
       reason: 'carousel_post_failed',
       cleanup: cleanupPayload(err.cleanup),
       hint: 'The photos uploaded but no post references them. Any id under `cleanup.orphans` is still in the Page photo library and must be deleted by hand.',
@@ -167,19 +240,19 @@ function errorRecord(err: unknown): Record<string, unknown> | undefined {
     return {
       applied: false,
       outcome: 'attempted',
-      error: err.message,
+      ...unconfirmed(err.message, err.cause),
       reason: 'carousel_post_unconfirmed',
       photoIds: err.photoIds,
       hint: `The carousel post may have been created and may reference these photos, so none was deleted. ${carouselVerifyStep(err.publishState)} before doing anything: if the post exists, leave the photos alone; if it does not, the ids under photoIds are unpublished orphans in the Page photo library to delete by hand. Never re-send the post blindly — it can publish twice (CC-PUB-1).`,
     };
   }
   if (err instanceof StoryPublishError) {
-    const graph = err.cause instanceof GraphApiError ? err.cause : undefined;
     return {
       applied: false,
       ...(err.outcome === 'attempted' ? { outcome: 'attempted' } : {}),
-      error: err.message,
-      ...(graph !== undefined ? graphErrorFields(graph) : {}),
+      ...(err.outcome === 'attempted'
+        ? unconfirmed(err.message, err.cause, STORY_VERIFY_TOOL)
+        : failureOf(err.message, err.cause)),
       reason: err.outcome === 'attempted' ? 'story_unconfirmed' : 'story_rejected',
       mediaType: err.mediaType,
       mediaId: err.mediaId,
@@ -196,39 +269,31 @@ function errorRecord(err: unknown): Record<string, unknown> | undefined {
     const { reel } = err;
     return {
       applied: false,
-      error: err.message,
-      // A locally raised refusal (code 0, HTTP 0) had no Graph round trip, so it
-      // carries no Graph identity; a phase failure keeps Meta's own explanation.
-      ...(err.code !== 0 || err.httpStatus !== 0 ? graphErrorFields(err) : {}),
+      ...reelFailure(err),
       reason: `reel_${reel.kind}`,
       phase: reel.phase,
-      category: reel.category,
-      retryable: reel.retryable,
       operatorText: reel.operatorText,
       /** false ⇒ the mapping rests on an inferred, not doc-confirmed, signature. */
       verified: reel.verified,
-      ...(reel.retryAfterMs !== undefined ? { retryAfterMs: reel.retryAfterMs } : {}),
-      ...(reel.nextTool !== undefined ? { nextTool: reel.nextTool } : {}),
       ...(reel.signatureId !== undefined ? { signatureId: reel.signatureId } : {}),
       /** Set once bytes reached Meta: the video exists there and can be inspected or deleted. */
       ...(reel.videoId !== undefined ? { videoId: reel.videoId } : {}),
     };
   }
   if (err instanceof WriteGateError) {
+    const hint = gateHint(err);
     return {
       applied: false,
-      error: err.message,
+      ...errorResult(err.code, err.message, {
+        tool: err.tool,
+        tier: err.tier,
+        // The catalogue advice for this code is to preview again.
+        ...(err.message === PLAN_IN_PROGRESS_MESSAGE
+          ? { action: 'Wait for the result of the call that is applying this plan.' }
+          : {}),
+      }),
       reason: err.code,
-      tool: err.tool,
-      tier: err.tier,
-      // Re-planning a plan another call is still applying is the duplicate
-      // write the gate refused to cause; the only safe step is to wait.
-      hint:
-        err.code === 'secret_in_payload'
-          ? 'Remove the credential from the arguments. Re-planning will not help: the same content is refused every time.'
-          : err.message === PLAN_IN_PROGRESS_MESSAGE
-            ? 'Another call is applying this plan right now. Wait for its result before doing anything else — do not re-plan or re-apply, or the write may happen twice.'
-            : "Run the tool once WITHOUT apply to get a fresh preview, then repeat the identical arguments with apply:true and that preview's plan_id.",
+      ...(hint !== undefined ? { hint } : {}),
     };
   }
   return undefined;

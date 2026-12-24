@@ -8,6 +8,7 @@
     "src/mcp/annotations/core.ts": "core",
     "src/tools/reader.ts": "reader",
     "src/tools/activity.ts": "reader",
+    "src/tools/reader-arguments.ts": "reader",
     "src/api/posts-read.ts": "reader",
     "src/api/activity.ts": "reader",
     "src/mcp/annotations/reader.ts": "reader",

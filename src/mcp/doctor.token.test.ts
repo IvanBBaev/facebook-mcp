@@ -870,7 +870,8 @@ test('renderDoctorReport surfaces the token, matrix and over-scope sections', as
     type: 'SYSTEM_USER',
     is_valid: true,
     app_id: '123',
-    scopes: ['pages_show_list', 'business_management'], // partial + over-scope
+    // partial + over-scope + setup-only
+    scopes: ['pages_show_list', 'ads_management', 'business_management'],
     expires_at: 0,
   });
 
@@ -881,7 +882,34 @@ test('renderDoctorReport surfaces the token, matrix and over-scope sections', as
   assert.match(text, /never \(non-expiring token/);
   assert.match(text, /Permission x package matrix/);
   assert.match(text, /\[PARTIAL\] core/);
-  assert.match(text, /over-scope .*business_management/);
+  assert.match(text, /over-scope .*: ads_management$/m);
+  // META-11: a system-user token commonly carries it; it is no unexplained privilege.
+  assert.match(
+    text,
+    /setup-only .*leave it out of the runtime token\): business_management$/m,
+  );
   assert.match(text, /Metric probe/);
   assert.match(text, /Ad account/);
+});
+
+test('the matrix names the Page tasks each package needs and says they are not checked (META-08)', async () => {
+  const { fb, deps } = makeDeps({
+    packages: [pkg('core', CORE_TOOLS), pkg('posts', ['facebook_create_post'])],
+  });
+  withDebugToken(fb, {
+    type: 'SYSTEM_USER',
+    is_valid: true,
+    scopes: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'],
+    expires_at: 0,
+  });
+
+  const report = await runDoctor(deps);
+  assert.deepEqual([...row(report.matrix, 'core').pageTasks], []);
+  assert.deepEqual([...row(report.matrix, 'posts').pageTasks], ['CREATE_CONTENT']);
+  const text = renderDoctorReport(report);
+  assert.match(text, /\[OK\] posts .*; Page tasks: CREATE_CONTENT$/m);
+  assert.doesNotMatch(text, /\] core .*Page tasks/);
+  assert.match(text, /Page tasks are not checked here: facebook_list_pages/);
+  // A documented task is no finding: nothing was observed about it.
+  assert.equal(report.summary.verdict, 'ok');
 });

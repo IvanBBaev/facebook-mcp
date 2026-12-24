@@ -4,19 +4,25 @@
 // explicit operator decision.
 //
 //   * facebook_update_page_profile — about, description, website, phone, hours,
-//     is_always_open, temporary_status (tier: reversible, plan_id required).
+//     is_always_open, temporary_status (tier: irreversible, outbound).
 //
-// Why a reversible tool still demands a plan_id: the profile is the Page's
-// public storefront, and a wrong `temporary_status` or opening hours misleads
-// every visitor at once. The preview carries the before-values, so an applied
-// edit can be undone by a second call with those values.
+// Why `irreversible` (SD-1): the write overwrites the Page's public storefront.
+// Facebook keeps no old version, and what visitors read in between cannot be
+// taken back; a second call with the before-values only writes them again. The
+// tier is also what makes the gate ask a human for EVERY apply: `outbound` alone
+// would ask only after untrusted content entered the session.
 //
 // Layer 3 (`tools`): the Graph plumbing, the diff and the hours conversion live
 // in `../api/page-profile.js`; the write gate in `./shared.js`.
 
 import { z } from 'zod';
 
-import type { PackageSpec, ToolAnnotations, ToolContext } from '../core/index.js';
+import type {
+  PackageSpec,
+  Redactor,
+  ToolAnnotations,
+  ToolContext,
+} from '../core/index.js';
 import { GraphApiError, classifyGraphError } from '../core/index.js';
 import {
   PROFILE_DAYS,
@@ -32,17 +38,19 @@ import {
   type ProfileUpdate,
   type ProfileWriteField,
 } from '../api/page-profile.js';
+import type { WriteEvidence } from '../core/types.js';
 import { APPLIED_VERDICT, ATTEMPTED_VERDICT, defineTool } from '../mcp/index.js';
 
-import { executeWrite, writeArgs } from './shared.js';
+import { textEvidence } from './message-evidence.js';
+import { confirmableWriteArgs, executeWrite, gateArgs } from './shared.js';
 
 const TOOL = 'facebook_update_page_profile';
-const TIER = 'reversible';
+const TIER = 'irreversible';
 
-/** Reversible (the before-values restore it) and idempotent (same values, same state). */
+/** Destructive (overwrites public values) and idempotent (same values, same state). */
 const ANNOTATIONS: ToolAnnotations = {
   readOnlyHint: false,
-  destructiveHint: false,
+  destructiveHint: true,
   idempotentHint: true,
   openWorldHint: true,
 };
@@ -133,6 +141,51 @@ function changeLine(change: ProfileChange): string {
   return `${change.field}: ${show(change.before)} → ${show(change.after)}`;
 }
 
+/**
+ * What the approver sees (SEC-03): for every changed field the current value and,
+ * beside it, the new one. The first items of all fields come before the rest of a
+ * long text, so the gate's limit of 12 items (six fields can change at once) never
+ * hides a field; it says how many items it left out.
+ */
+function changeEvidence(
+  redactor: Pick<Redactor, 'redactString'>,
+  changes: readonly ProfileChange[],
+): WriteEvidence[] {
+  const first: WriteEvidence[] = [];
+  const rest: WriteEvidence[] = [];
+  const add = (label: string, value: string | boolean | null): void => {
+    const [head, ...tail] = textEvidence(
+      redactor,
+      label,
+      value === null ? '' : String(value),
+    );
+    first.push(head ?? { label, value: '(empty)', trusted: true });
+    rest.push(...tail);
+  };
+  for (const { field, before, after } of changes) {
+    add(`${field}, current`, before);
+    add(`${field}, new`, after);
+  }
+  return [...first, ...rest];
+}
+
+const PUBLIC_WARNING =
+  'The profile is PUBLIC: the new values overwrite the old ones for every visitor, and Facebook ' +
+  'keeps no old version. Keep the before-values: a second call can write them again, but not take ' +
+  'back what visitors have read.';
+
+/** Says before the apply that a human will be asked, and what a client without prompts needs. */
+function approvalWarning(ctx: ToolContext): string {
+  return (
+    'Every apply needs a human’s approval, whatever FB_WRITE_MODE says: apply it once without ' +
+    'confirm_token and the client asks its user.' +
+    (ctx.settings.confirmToken === undefined
+      ? ' FB_CONFIRM_TOKEN is not set, so a client that cannot show the prompt cannot apply: the ' +
+        'operator must set it and restart the server.'
+      : ' If the client cannot ask, the refusal says what the operator must supply.')
+  );
+}
+
 /** The requested values, with the absent fields left out. */
 function requestedUpdate(input: Record<string, unknown>): ProfileUpdate {
   return Object.fromEntries(
@@ -152,11 +205,11 @@ export function createPageAdminPackage(): PackageSpec {
       'opening hours, is_always_open and temporary_status. Only the fields you pass are ' +
       'touched, and only those that differ from the current profile are sent. The ' +
       'preview shows each field before → after (keep it: the before-values undo the ' +
-      'edit), and apply needs its plan_id; a profile changed by someone else after the ' +
-      'preview makes the plan diverge. Needs a PAGE token with pages_manage_metadata ' +
+      'edit), and apply needs its plan_id and a human’s approval; a profile changed by ' +
+      'someone else after the preview makes the plan diverge. Needs a PAGE token with pages_manage_metadata ' +
       'and the EDIT_PROFILE task.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       about: z
         .string()
         .min(1)
@@ -243,12 +296,12 @@ export function createPageAdminPackage(): PackageSpec {
         pageId: resolved.pageId,
         resolvedPage: resolved,
         params: update as Readonly<Record<string, unknown>>,
-        ...(input.apply !== undefined ? { apply: input.apply } : {}),
-        ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
-        requirePlanId: true,
+        outbound: true,
+        ...gateArgs(input),
         summary: `Update the profile of Page ${resolved.pageId}: ${changes.map(changeLine).join('; ')}.`,
         warnings: [
-          'The profile is PUBLIC — every visitor sees the new values. Keep the before-values: a second call with them undoes the edit.',
+          PUBLIC_WARNING,
+          approvalWarning(ctx),
           ...(update.temporary_status === 'TEMPORARILY_CLOSED' &&
           fields.includes('temporary_status')
             ? [
@@ -262,6 +315,7 @@ export function createPageAdminPackage(): PackageSpec {
             ? [`Already set, not sent: ${unchanged.join(', ')}.`]
             : []),
         ],
+        evidence: changeEvidence(ctx.redactor, changes),
         notPerformedNotice: 'This was a dry run — the Page profile was not changed.',
         readState: async () => {
           const snapshot = preflight ?? (await read());

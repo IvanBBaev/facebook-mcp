@@ -24,6 +24,7 @@ import {
 import { DEFAULT_PAGE_LIMIT } from '../api/shared.js';
 import {
   errorResult,
+  exceedsBudget,
   shapeResult,
   type ErrorCode,
   type ErrorResult,
@@ -370,6 +371,11 @@ export function shapeFor(ctx: ToolContext, payload: unknown): ToolResult {
   return shapeResult(payload, shapeOptionsOf(ctx));
 }
 
+/** Whether {@link shapeFor} would leave part of `payload` out of the result. */
+export function isCutFor(ctx: ToolContext, payload: unknown): boolean {
+  return exceedsBudget(payload, shapeOptionsOf(ctx));
+}
+
 /** The model-facing projection of a plan preview (the internal `Plan` never leaks). */
 interface PreviewPayload {
   readonly status: 'preview';
@@ -591,7 +597,7 @@ export async function executeWrite<T>(
 
 /**
  * Upper bound on each Meta-authored explanation (`userTitle` / `userMessage`)
- * carried by {@link graphErrorFields}. Meta's own sentences are short; the bound
+ * carried by {@link graphErrorResult}. Meta's own sentences are short; the bound
  * only keeps a pathological body from dominating an error envelope.
  */
 export const META_ERROR_TEXT_MAX = 500;
@@ -608,27 +614,13 @@ function boundMetaText(text: string): string {
 }
 
 /**
- * The Graph identity of a failure, for a package that catches an error and
- * shapes its own `isError` record instead of letting it reach the server's
- * error mapper: code, subcode, type, HTTP status, trace id, and Meta's own
- * human-readable refusal (`userTitle` / `userMessage`). On a publishing or ads
- * refusal `message` is usually the generic "Invalid parameter" and those two
- * fields are the only reason the model can act on; the trace id is what Meta
- * support asks for. A package record that omits them tells the caller less than
- * the server-level envelope would have.
- *
- * Returns `{}` for anything that is not a {@link GraphApiError}, so it can be
- * spread unconditionally. The Meta texts are length-bounded here and redacted
- * downstream by the shaper, like every other field.
- *
- * @deprecated Use {@link graphErrorResult}. `code` here is Graph's NUMBER, which
- *   the unified envelope carries as `graphCode`. It stays while the lanes migrate,
- *   because `facebook_whoami` advertises exactly these fields in its output schema.
+ * Graph's identity of a failure: subcode, type, HTTP status, trace id, and Meta's own
+ * refusal (`userTitle` / `userMessage`). On a publishing or ads refusal `message` is
+ * usually the generic "Invalid parameter" and those two are the only reason the model
+ * can act on; the trace id is what Meta support asks for.
  */
-export function graphErrorFields(err: unknown): Record<string, unknown> {
-  if (!(err instanceof GraphApiError)) return {};
+function graphIdentity(err: GraphApiError): Partial<ErrorResult> {
   return {
-    code: err.code,
     ...(err.subcode !== undefined ? { subcode: err.subcode } : {}),
     ...(err.type !== undefined ? { type: err.type } : {}),
     httpStatus: err.httpStatus,
@@ -652,8 +644,8 @@ function graphFailureCode(err: GraphApiError): ErrorCode {
  * classification (`category`, `retryable`, `action`, `nextTool`, `retryAfterMs`).
  * `undefined` for anything that is not a {@link GraphApiError}.
  *
- * A package that shapes its own error record spreads this in place of
- * {@link graphErrorFields} and adds its own fields after it:
+ * A package that shapes its own error record spreads this and adds its own fields
+ * after it:
  *
  * ```ts
  * return { applied: false, ...graphErrorResult(err), reason: 'story_rejected' };
@@ -662,11 +654,9 @@ function graphFailureCode(err: GraphApiError): ErrorCode {
 export function graphErrorResult(err: unknown): ErrorResult | undefined {
   if (!(err instanceof GraphApiError)) return undefined;
   const { action } = err;
-  const identity = graphErrorFields(err);
-  delete identity['code']; // the number travels as `graphCode`
   return errorResult(graphFailureCode(err), err.message, {
     ...(err.code > 0 ? { graphCode: err.code } : {}),
-    ...identity,
+    ...graphIdentity(err),
     ...(action !== undefined
       ? {
           category: action.category,

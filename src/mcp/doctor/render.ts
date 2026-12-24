@@ -4,6 +4,7 @@ import { type GranularScope } from '../../core/index.js';
 import { describePageBinding } from './credentials.js';
 import { APP_CREDENTIAL_REJECTION, STARTUP_CODES_JUDGED_ELSEWHERE } from './findings.js';
 import { STATUS_LABEL, fmtList, matrixRowDetail } from './format.js';
+import { SETUP_ONLY_PERMISSIONS } from './permissions.js';
 import {
   type AssetAccess,
   type CredentialFileReport,
@@ -128,7 +129,8 @@ function describeCredentialFile(file: CredentialFileReport): string {
 }
 
 function renderMatrixRow(row: PackageMatrixRow): string {
-  return `  [${STATUS_LABEL[row.status]}] ${row.package.padEnd(11)} ${matrixRowDetail(row)}`;
+  const tasks = row.pageTasks.length > 0 ? `; Page tasks: ${fmtList(row.pageTasks)}` : '';
+  return `  [${STATUS_LABEL[row.status]}] ${row.package.padEnd(11)} ${matrixRowDetail(row)}${tasks}`;
 }
 
 const METRIC_VERDICT_LABEL: Record<MetricVerdictStatus, string> = {
@@ -294,13 +296,28 @@ export function renderDoctorReport(report: DoctorReport): string {
     lines.push('  (no packages loaded)');
   } else {
     for (const row of report.matrix) lines.push(renderMatrixRow(row));
+    if (report.matrix.some((row) => row.pageTasks.length > 0)) {
+      lines.push(
+        '  Page tasks are not checked here: facebook_list_pages shows the ones granted.',
+      );
+    }
   }
-  if (report.overScopePermissions.length > 0) {
+  const unused = (setupOnly: boolean) =>
+    report.overScopePermissions.filter(
+      (scope) => SETUP_ONLY_PERMISSIONS.has(scope) === setupOnly,
+    );
+  const overScope = unused(false);
+  if (overScope.length > 0) {
     lines.push(
       '',
-      `  over-scope (granted but unused by loaded packages): ${report.overScopePermissions.join(
-        ', ',
-      )}`,
+      `  over-scope (granted but unused by loaded packages): ${overScope.join(', ')}`,
+    );
+  }
+  const setupOnly = unused(true);
+  if (setupOnly.length > 0) {
+    lines.push(
+      '',
+      `  setup-only (no tool uses it; leave it out of the runtime token): ${setupOnly.join(', ')}`,
     );
   }
   lines.push('', 'Metric probe', `  ${report.metricProbe.summary}`);

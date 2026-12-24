@@ -1037,8 +1037,8 @@ export function createMessagesPackage(): PackageSpec {
           evidence: [
             recipientEvidence(name),
             ...(attachment !== undefined
-              ? attachmentEvidence(attachment)
-              : textEvidence('Message text', text)),
+              ? attachmentEvidence(ctx.redactor, attachment)
+              : textEvidence(ctx.redactor, 'Message text', text)),
           ],
           resolvedPage: resolved,
           notPerformedNotice:
@@ -1275,7 +1275,7 @@ export function createMessagesPackage(): PackageSpec {
           `Upload one ${input.type} by URL to the Messenger attachment store of Page ` +
           `${resolved.pageId} (${resolved.name}) for reuse. Nobody receives it.`,
         warnings: [ATTACHMENT_FETCH_WARNING],
-        evidence: attachmentEvidence({ url }),
+        evidence: attachmentEvidence(ctx.redactor, { url }),
         resolvedPage: resolved,
         notPerformedNotice: 'This was a dry run — NOTHING was uploaded.',
         metadata: { type: input.type },

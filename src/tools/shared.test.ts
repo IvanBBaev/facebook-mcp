@@ -58,7 +58,6 @@ import {
   confirmableWriteArgs,
   executeWrite,
   gateArgs,
-  graphErrorFields,
   graphErrorResult,
   graphNodeIdArg,
   limitArg,
@@ -935,7 +934,7 @@ test('shapeFor strips Graph paging and redacts, so no tool has to remember to', 
   assert.equal('structuredContent' in result, false);
 });
 
-test('graphErrorFields carries the Graph identity and Meta\u2019s own explanation', () => {
+test('graphErrorResult carries the Graph identity and Meta\u2019s own explanation', () => {
   const err = new GraphApiError('Invalid parameter', {
     code: 100,
     subcode: 1363040,
@@ -945,8 +944,10 @@ test('graphErrorFields carries the Graph identity and Meta\u2019s own explanatio
     userTitle: 'Video Too Long',
     userMessage: 'Reels must be 90 seconds or shorter.',
   });
-  assert.deepEqual(graphErrorFields(err), {
-    code: 100,
+  assert.deepEqual(graphErrorResult(err), {
+    error: 'Invalid parameter',
+    code: 'graph_error',
+    graphCode: 100,
     subcode: 1363040,
     type: 'OAuthException',
     httpStatus: 400,
@@ -956,18 +957,23 @@ test('graphErrorFields carries the Graph identity and Meta\u2019s own explanatio
   });
 });
 
-test('graphErrorFields omits what Graph did not send and is empty for a non-Graph throw', () => {
-  const bare = graphErrorFields(new GraphApiError('boom', { code: 1, httpStatus: 500 }));
-  assert.deepEqual(bare, { code: 1, httpStatus: 500 });
-  assert.deepEqual(graphErrorFields(new TypeError('x')), {});
-  assert.deepEqual(graphErrorFields('a string'), {});
-  assert.deepEqual(graphErrorFields(undefined), {});
+test('graphErrorResult omits what Graph did not send and is undefined for a non-Graph throw', () => {
+  const bare = graphErrorResult(new GraphApiError('boom', { code: 1, httpStatus: 500 }));
+  assert.deepEqual(bare, {
+    error: 'boom',
+    code: 'graph_error',
+    graphCode: 1,
+    httpStatus: 500,
+  });
+  assert.equal(graphErrorResult(new TypeError('x')), undefined);
+  assert.equal(graphErrorResult('a string'), undefined);
+  assert.equal(graphErrorResult(undefined), undefined);
 });
 
-test('graphErrorFields bounds Meta\u2019s text, and the shaper still redacts it', () => {
+test('graphErrorResult bounds Meta\u2019s text, and the shaper still redacts it', () => {
   const ctx = makeReadCtx();
   const long = `${PAGE.token} ${'x'.repeat(META_ERROR_TEXT_MAX * 2)}`;
-  const fields = graphErrorFields(
+  const fields = graphErrorResult(
     new GraphApiError('Invalid parameter', {
       code: 100,
       httpStatus: 400,
@@ -975,19 +981,19 @@ test('graphErrorFields bounds Meta\u2019s text, and the shaper still redacts it'
       userMessage: long,
     }),
   );
-  assert.equal(str(fields['userTitle']).length, META_ERROR_TEXT_MAX);
-  assert.equal(str(fields['userMessage']).length, META_ERROR_TEXT_MAX);
+  assert.equal(str(fields?.['userTitle']).length, META_ERROR_TEXT_MAX);
+  assert.equal(str(fields?.['userMessage']).length, META_ERROR_TEXT_MAX);
   const rendered = text(shapeFor(ctx, { error: 'Invalid parameter', ...fields }));
   assert.equal(rendered.includes(PAGE.token), false);
 });
 
-test('graphErrorFields never cuts Meta’s text between the two halves of a surrogate pair', () => {
+test('graphErrorResult never cuts Meta’s text between the two halves of a surrogate pair', () => {
   // The bound slices UTF-16 units. An astral character (an emoji, which Meta's
   // localized refusals do carry) straddling the cut left a lone high surrogate
   // before the ellipsis: not a character at all, rendered as U+FFFD or refused
   // by a strict decoder, in the one field the model is meant to quote.
   const straddling = `${'x'.repeat(META_ERROR_TEXT_MAX - 2)}\u{1F600}${'y'.repeat(10)}`;
-  const fields = graphErrorFields(
+  const fields = graphErrorResult(
     new GraphApiError('Invalid parameter', {
       code: 100,
       httpStatus: 400,
@@ -997,8 +1003,8 @@ test('graphErrorFields never cuts Meta’s text between the two halves of a surr
   );
   const loneSurrogate =
     /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-  for (const key of ['userTitle', 'userMessage']) {
-    const bounded = str(fields[key]);
+  for (const key of ['userTitle', 'userMessage'] as const) {
+    const bounded = str(fields?.[key]);
     assert.equal(loneSurrogate.test(bounded), false, `${key} ends in a lone surrogate`);
     assert.ok(bounded.length <= META_ERROR_TEXT_MAX);
     assert.ok(bounded.endsWith('…'));

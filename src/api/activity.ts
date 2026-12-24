@@ -14,7 +14,7 @@
 // other one is still returned. Only when every requested section fails does
 // the read throw (the first error), and an abort always propagates.
 
-import { GraphApiError, classifyGraphError } from '../core/index.js';
+import { GraphApiError } from '../core/index.js';
 import type { ActivityMarks, FbRequestFn } from '../core/index.js';
 import { listComments, type CommentNode } from './comments.js';
 import {
@@ -54,13 +54,24 @@ const POST_FIELDS = 'id,created_time,updated_time,permalink_url';
 // Types
 // ---------------------------------------------------------------------------
 
+/** What failed: a code of the error catalogue, and Graph's number when it sent one. */
+interface ErrorIdentity {
+  readonly code: 'graph_error' | 'request_failed';
+  readonly graphCode?: number;
+}
+
 /** A failed section, in the shape the tool surfaces. */
 export interface SectionFailure {
-  readonly error: {
-    readonly code: number;
+  readonly error: ErrorIdentity & {
     readonly message: string;
+    readonly retryable?: boolean;
     readonly hint?: string;
   };
+}
+
+/** A post whose comments could not be read: which one, and the error's identity. */
+export interface PostError extends ErrorIdentity {
+  readonly postId: string;
 }
 
 /** One new comment. `authorName` and `message` are UNTRUSTED and must be tainted. */
@@ -86,7 +97,7 @@ export interface CommentsCollected {
   /** A budget (max_comments or the call cap) stopped the scan early. */
   readonly truncated: boolean;
   /** Posts whose comments could not be read (the others were). */
-  readonly postErrors?: readonly { readonly postId: string; readonly code: number }[];
+  readonly postErrors?: readonly PostError[];
 }
 
 /** One conversation with new or unread messages. `snippet` / names are UNTRUSTED. */
@@ -132,33 +143,32 @@ export interface ActivityCollected {
 // Pure helpers
 // ---------------------------------------------------------------------------
 
-/** A client-side parameter error, classified through the shared matrix (code 100). */
-function validationError(message: string): GraphApiError {
-  return new GraphApiError(message, {
-    code: 100,
-    httpStatus: 400,
-    action: classifyGraphError({ code: 100, message }),
-  });
+/** A `since` this module refuses before anything is read. */
+export class ActivitySinceError extends Error {
+  override readonly name = 'ActivitySinceError';
 }
 
 /**
  * Validate an explicit `since` against `nowMs`: not in the future and not more
- * than {@link ACTIVITY_MAX_LOOKBACK_DAYS} back. Returns epoch ms.
+ * than {@link ACTIVITY_MAX_LOOKBACK_DAYS} back. Returns epoch ms; a plain date is
+ * midnight UTC.
+ *
+ * @throws ActivitySinceError when it is refused.
  */
 export function checkActivitySince(since: string, nowMs: number): number {
   const ms = Date.parse(since);
   if (!Number.isFinite(ms)) {
-    throw validationError(
+    throw new ActivitySinceError(
       `\`since\` ${JSON.stringify(since)} is not an ISO-8601 instant.`,
     );
   }
   if (ms > nowMs) {
-    throw validationError(
+    throw new ActivitySinceError(
       `\`since\` ${since} is in the future; pass an instant before now (${new Date(nowMs).toISOString()}).`,
     );
   }
   if (nowMs - ms > ACTIVITY_MAX_LOOKBACK_DAYS * MS_PER_DAY) {
-    throw validationError(
+    throw new ActivitySinceError(
       `\`since\` ${since} is more than ${ACTIVITY_MAX_LOOKBACK_DAYS} days back; use a later ` +
         'instant, or facebook_list_comments / facebook_list_conversations for older history.',
     );
@@ -179,11 +189,24 @@ export function isSectionFailure(value: unknown): value is SectionFailure {
   return typeof value === 'object' && value !== null && 'error' in value;
 }
 
+/** Non-positive Graph codes are local sentinels, not a number Facebook sent. */
+function errorIdentity(err: unknown): ErrorIdentity {
+  return err instanceof GraphApiError && err.code > 0
+    ? { code: 'graph_error', graphCode: err.code }
+    : { code: 'request_failed' };
+}
+
 function failureOf(err: unknown): SectionFailure {
-  const code = err instanceof GraphApiError ? err.code : 0;
-  const message = err instanceof Error ? err.message : String(err);
-  const hint = err instanceof GraphApiError ? err.action?.operatorText : undefined;
-  return { error: { code, message, ...(hint !== undefined ? { hint } : {}) } };
+  const action = err instanceof GraphApiError ? err.action : undefined;
+  return {
+    error: {
+      ...errorIdentity(err),
+      message: err instanceof Error ? err.message : String(err),
+      ...(action !== undefined
+        ? { retryable: action.retryable, hint: action.operatorText }
+        : {}),
+    },
+  };
 }
 
 /** Abort is the caller's decision, never a section to degrade. */
@@ -424,7 +447,7 @@ export async function collectComments(
 ): Promise<CommentsCollected> {
   const postIds = await recentPostIds(fbRequest, opts);
   const items: ActivityComment[] = [];
-  const postErrors: { postId: string; code: number }[] = [];
+  const postErrors: PostError[] = [];
   let firstError: unknown;
   let calls = 0;
   let truncated = false;
@@ -478,7 +501,7 @@ export async function collectComments(
       } catch (err) {
         rethrowIfAborted(err, opts.signal);
         firstError ??= err;
-        postErrors.push({ postId, code: err instanceof GraphApiError ? err.code : 0 });
+        postErrors.push({ postId, ...errorIdentity(err) });
       }
     }
   };

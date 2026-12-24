@@ -34,6 +34,17 @@ export const MUTATE_ANNOTATIONS: ToolAnnotations = {
   openWorldHint: true,
 };
 
+/**
+ * `facebook_create_story`: irreversible, so `destructiveHint` is `true` (AUX-04,
+ * OD-7), and a repeated call publishes a second story.
+ */
+export const STORY_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: true,
+};
+
 /** The read-only quadruple — no `writeTier`, which `defineTool` cross-checks. */
 export const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
   readOnlyHint: true,
@@ -59,7 +70,7 @@ export const pageTimezoneArg = z
   .min(1)
   .optional()
   .describe(
-    'IANA timezone name of the Page (e.g. "Europe/Sofia"), used only to echo a scheduled instant in Page-local time next to UTC. Omitted ⇒ the server reads the Page\'s own timezone; if that read fails the echo is UTC-only.',
+    'IANA timezone (e.g. "Europe/Sofia") used only to echo a scheduled time locally. Omitted ⇒ the Page\'s own.',
   );
 
 export const publishedArg = z

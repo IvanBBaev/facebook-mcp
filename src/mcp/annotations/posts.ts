@@ -11,7 +11,7 @@ export const ANNOTATIONS_POSTS: readonly AnnotationRow[] = [
   ['facebook_create_photo_post', false, false, false, true, 'reversible'],
   ['facebook_create_video_post', false, false, false, true, 'reversible'],
   ['facebook_create_reel', false, false, false, true, 'reversible'],
-  ['facebook_create_story', false, false, false, true, 'irreversible'],
+  ['facebook_create_story', false, true, false, true, 'irreversible'],
   ['facebook_update_post', false, true, true, true, 'reversible'],
   ['facebook_delete_post', false, true, true, true, 'irreversible'],
   ['facebook_list_scheduled_posts', true, false, true, true, undefined],

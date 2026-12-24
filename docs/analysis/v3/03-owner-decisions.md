@@ -40,6 +40,7 @@ reopen any of them here.
 | V3-D22 | Taint latch scope | L2.* | **Decided 2026-12-24: per process, fail closed** |
 | V3-D23 | Small contract leftovers | I06, L2.insights | **Decided 2026-12-24** |
 | V3-D24 | Meaning of `apply:false` | I07 | **Decided 2026-12-24: always a preview** |
+| V3-D25 | What wave 2 left open | L2.*, I09, I10 | **Decided 2026-12-24** |
 
 ## V3-D1. Adoption checkpoint outcome
 
@@ -364,6 +365,30 @@ the same envelope, documented once, without advertising it.
 counted as "not given", so in an apply-first package (`moderation` by default) a call that asked
 for a preview was performed. The apply-first default of SD-2 stays for calls without `apply`; it
 was chosen to save prompts, not to override an explicit request.
+
+## V3-D25. What wave 2 left open
+
+**Decided 2026-12-24 (delegated by the owner):**
+
+- **`facebook_update_page_profile` is `irreversible`.** SD-1 asks for a human on every apply. Only
+  the tier does that; `outbound` alone asks only after untrusted content was read. The tier is also
+  true: the old values are overwritten in public and Facebook keeps no copy.
+- **A scheduled post is outbound, a draft is not.** Facebook publishes a scheduled post by itself
+  and nothing asks again. The step that releases a draft is outbound. A draft that gives Meta a URL
+  counts as outbound, because a URL can carry data out when it is fetched.
+- **Editing a published post shows the length of the old text, not the text.** Its author is not
+  known at that point. Quoting it as untrusted would make every edit need a human.
+- **`posts` in `facebook_list_posts` is an array or one envelope,** depending on whether a row holds
+  text the Page did not write. Wrapping always would mark the Page's own text as untrusted and set
+  the taint latch in sessions that read nothing foreign.
+- **`since` of `facebook_get_activity_since` stays exclusive,** an exception to the shared window
+  rule: a stored mark is the end of the previous read, and its last item was already reported.
+- **`business_management` stays off the runtime token.** The doctor lists it apart from unexplained
+  privileges (META-11), and the runbooks keep telling the operator to leave it out.
+- **`facebook_update_page_profile` declares no output schema.** V3-D20 asks for one on irreversible
+  tools, but it costs 896 bytes and the lane has 33. It gets one when C04b frees the space.
+- **A prompt waits 5 minutes, as long as a plan lives** (I09). The 60 seconds of the SDK are too
+  short to read what a delete or a spend will do.
 
 ## Review-round decisions (2026-10-30)
 

@@ -32,11 +32,6 @@ A failed tool call returns `isError: true` and one JSON object. `error` and
 | `usage`                     | The usage percentages Meta reported on the refusing response.                                                              |
 | `tool` / `tier`             | The write a plan or confirmation refusal concerns.                                                                         |
 
-Two places still use the older form, where `code` is the Graph number:
-`graphError` in the `facebook_whoami` result, and the Story and Reel failures
-of the `posts` package. The other failures that package reports itself carry a
-`reason` string and no `code`.
-
 ## Error codes
 
 The values of `code`. A dash means the failure itself decides: a Graph error

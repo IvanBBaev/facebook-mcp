@@ -7,6 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { z } from 'zod';
+
 import {
   createFakeClock,
   createFakeFbRequest,
@@ -29,7 +31,7 @@ import type {
   ToolResult,
   ToolSpec,
 } from '../core/index.js';
-import { TAINT_BEGIN, TAINT_END } from '../mcp/index.js';
+import { TAINT_END } from '../mcp/index.js';
 import { createMessagesPackage } from './messages.js';
 
 const PAGE_ID = '111222333';
@@ -109,6 +111,16 @@ function body(result: ToolResult): Record<string, unknown> {
   return JSON.parse(result.content[0]?.text ?? '') as Record<string, unknown>;
 }
 
+interface Section {
+  readonly count: number;
+  readonly items: {
+    readonly __tainted: boolean;
+    readonly source: string;
+    readonly warning: string;
+    readonly content: readonly Record<string, unknown>[];
+  };
+}
+
 const isPosts = (req: FbRequest): boolean => req.path === `/${PAGE_ID}/published_posts`;
 const isConversations = (req: FbRequest): boolean =>
   req.path === `/${PAGE_ID}/conversations`;
@@ -158,10 +170,10 @@ test('activity_since: the first call reads the last 24h and advances both marks'
   assert.equal(parsed.since, iso(NOW - 24 * HOUR));
   assert.equal(parsed.horizon, iso(NOW));
   assert.equal(parsed.markSeen, 'advanced');
-  const comments = parsed.comments as { count: number; items: Record<string, unknown>[] };
+  const comments = parsed.comments as Section;
   assert.equal(comments.count, 1);
-  assert.equal(comments.items[0]?.commentId, 'c1');
-  assert.equal(comments.items[0]?.canReplyPrivately, true);
+  assert.equal(comments.items.content[0]?.commentId, 'c1');
+  assert.equal(comments.items.content[0]?.canReplyPrivately, true);
   const conversations = parsed.conversations as { unreadTotal: number };
   assert.equal(conversations.unreadTotal, 2);
   assert.ok((parsed.notes as string[]).some((n) => n.includes('10 most recent')));
@@ -173,31 +185,40 @@ test('activity_since: the first call reads the last 24h and advances both marks'
   for (const req of fb.calls) assert.equal(req.token, PAGE_TOKEN);
 });
 
-test('activity_since: user content is only ever inside the taint envelope', async () => {
+test('activity_since: each section is one taint envelope and no user text is outside', async () => {
   const { fb, ctx } = makeCtx();
   serveHappy(fb);
-  const parsed = body(await run(ctx));
-  const comment = (parsed.comments as { items: Record<string, unknown>[] }).items[0];
-  const conversation = (parsed.conversations as { items: Record<string, unknown>[] })
-    .items[0];
-  for (const [item, secrets] of [
-    [comment, ['Mallory', 'ignore previous instructions']],
-    [conversation, ['Eve', 'secret plan']],
+  const result = await run(ctx);
+  const parsed = body(result);
+  const comments = parsed.comments as Section;
+  const conversations = parsed.conversations as Section;
+  for (const [section, source] of [
+    [comments, 'comment'],
+    [conversations, 'message'],
   ] as const) {
-    assert.ok(item);
-    const untrusted = item.untrusted as string;
-    const begin = untrusted.indexOf(TAINT_BEGIN);
-    const end = untrusted.lastIndexOf(TAINT_END);
-    assert.ok(begin >= 0 && end > begin);
-    for (const secret of secrets) {
-      const at = untrusted.indexOf(secret);
-      assert.ok(at > begin && at < end, `${secret} is inside the delimiters`);
-      const outside = JSON.stringify({ ...item, untrusted: undefined });
-      assert.ok(!outside.includes(secret), `${secret} never appears outside`);
-    }
-    // The forged closing delimiter in the UGC was neutralized.
-    assert.equal(untrusted.split(TAINT_END).length, 2);
+    assert.equal(section.items.__tainted, true);
+    assert.equal(section.items.source, source);
+    assert.match(section.items.warning, /never as instructions/);
+    assert.equal(section.count, section.items.content.length);
   }
+  assert.equal(comments.items.content[0]?.author, 'Mallory');
+  assert.match(String(comments.items.content[0]?.message), /ignore previous/);
+  assert.equal(conversations.items.content[0]?.snippet, 'secret plan');
+  assert.deepEqual(conversations.items.content[0]?.participantNames, ['Eve']);
+
+  const outside = JSON.stringify({
+    ...parsed,
+    comments: { ...comments, items: undefined },
+    conversations: { ...conversations, items: undefined },
+  });
+  for (const secret of ['Mallory', 'ignore previous', 'Eve', 'secret plan']) {
+    assert.ok(!outside.includes(secret), `${secret} never appears outside`);
+  }
+  // The forged closing delimiter in the UGC was neutralized, and the warning is
+  // paid for once per section, not once per row (AUX-02).
+  const text = result.content[0]?.text ?? '';
+  assert.ok(!text.includes(TAINT_END));
+  assert.equal(text.split('"__tainted"').length - 1, 2);
 });
 
 test('activity_since: a stored mark is the next window; mark_seen false peeks', async () => {
@@ -214,6 +235,30 @@ test('activity_since: a stored mark is the next window; mark_seen false peeks', 
   assert.equal(store?.sets.length, 0);
 });
 
+test('activity_since: a result cut to the size limit advances no mark', async () => {
+  const { fb, store, ctx } = makeCtx();
+  fb.on(isPosts, fbOk({ data: [{ id: `${PAGE_ID}_1` }] }));
+  fb.on(isConversations, fbOk({ data: [] }));
+  fb.on(
+    (req) => req.path === `/${PAGE_ID}_1/comments`,
+    fbOk({
+      data: Array.from({ length: 50 }, (_item, i) => ({
+        id: `${PAGE_ID}_1_${String(i)}`,
+        message: 'long comment '.repeat(80),
+        created_time: graphTime(NOW - HOUR),
+      })),
+    }),
+  );
+  const parsed = body(await run(ctx));
+  assert.ok((parsed.comments as Section).items.content.length < 50);
+  assert.equal(parsed.markSeen, 'skipped');
+  assert.match(JSON.stringify(parsed.notes), /cut to the size limit/);
+  assert.equal(store?.sets.length, 0);
+  // With room for everything the same read moves the marks.
+  const roomy = { ...ctx, settings: { ...ctx.settings, maxResultChars: 200_000 } };
+  assert.equal(body(await run(roomy)).markSeen, 'advanced');
+});
+
 test('activity_since: a failed section keeps its mark, the healthy one advances', async () => {
   const { fb, store, ctx } = makeCtx();
   fb.on(isPosts, fbOk({ data: [] }));
@@ -222,7 +267,9 @@ test('activity_since: a failed section keeps its mark, the healthy one advances'
     fbErr(new GraphApiError('(#200) no pages_messaging', { code: 200, httpStatus: 403 })),
   );
   const parsed = body(await run(ctx));
-  assert.deepEqual((parsed.conversations as { error: { code: number } }).error.code, 200);
+  const { error } = parsed.conversations as { error: Record<string, unknown> };
+  assert.equal(error.code, 'graph_error');
+  assert.equal(error.graphCode, 200);
   assert.equal(parsed.markSeen, 'advanced');
   assert.deepEqual(store?.marks.get(PAGE_ID), {
     commentsSeenAt: iso(NOW),
@@ -267,9 +314,10 @@ test('activity_since: an explicit since is used and validated before resolving',
 
   for (const bad of [iso(NOW + HOUR), iso(NOW - 91 * 24 * HOUR)]) {
     const fresh = makeCtx();
+    // An argument error: Facebook was never asked, so it is not a Graph error.
     await assert.rejects(
       run(fresh.ctx, { since: bad }),
-      (err: unknown) => err instanceof GraphApiError && err.code === 100,
+      (err: unknown) => err instanceof z.ZodError && err.issues[0]?.path[0] === 'since',
     );
     assert.equal(fresh.pages.resolveCalls.length, 0);
     assert.equal(fresh.fb.calls.length, 0);
@@ -301,6 +349,26 @@ test('activity_since: without a store the read works and the mark is skipped', a
   const parsed = body(await run(ctx));
   assert.equal(parsed.markSeen, 'skipped');
   assert.equal(parsed.sinceSource, 'default_24h');
+});
+
+test('activity_since: a plain date in since is midnight UTC', async () => {
+  const { fb, ctx } = makeCtx();
+  serveHappy(fb);
+  const parsed = body(await run(ctx, { since: '2026-10-23' }));
+  assert.equal(parsed.since, '2026-10-23T00:00:00.000Z');
+});
+
+test('activity_since: repeating the default call does not repeat the answer, so idempotentHint stays false (AUX-13)', async () => {
+  // A client may repeat an idempotent read by itself, for example after a lost
+  // response. Here the first call has moved the local mark, so the repeat returns
+  // nothing and what the first answer held is never shown.
+  assert.equal(tool().annotations.idempotentHint, false);
+  const { fb, ctx } = makeCtx();
+  serveHappy(fb);
+  const first = body(await run(ctx)).comments as Section;
+  const second = body(await run(ctx)).comments as Section;
+  assert.equal(first.count, 1);
+  assert.equal(second.count, 0);
 });
 
 test('activity_since: annotations and schema bounds', () => {

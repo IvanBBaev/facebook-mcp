@@ -400,6 +400,12 @@ export function shapeResult(payload: unknown, options: ShapeOptions): ToolResult
   return buildResult(text, options.isError);
 }
 
+/** Whether {@link shapeResult} would leave part of `payload` out to fit the budget. */
+export function exceedsBudget(payload: unknown, options: ShapeOptions): boolean {
+  const redacted = options.redactor.redact(stripPagingAndTokens(payload));
+  return compact(redacted).length > options.maxResultChars;
+}
+
 /**
  * Shape a SERVER-OWNED envelope (whoami / usage) into a {@link ToolResult} that
  * carries both the compact JSON text and a `structuredContent` field (CC-MCP-7).

@@ -17,6 +17,7 @@ import type { FbRequest } from '../core/index.js';
 import {
   ACTIVITY_DEFAULT_LOOKBACK_MS,
   ACTIVITY_MAX_COMMENT_CALLS,
+  ActivitySinceError,
   checkActivitySince,
   collectActivity,
   inActivityWindow,
@@ -137,7 +138,7 @@ test('checkActivitySince: rejects the future and more than 90 days back', () => 
   for (const bad of [iso(NOW + 1), iso(NOW - 90 * DAY - 1), 'yesterday']) {
     assert.throws(
       () => checkActivitySince(bad, NOW),
-      (err: unknown) => err instanceof GraphApiError && err.code === 100,
+      (err: unknown) => err instanceof ActivitySinceError,
       bad,
     );
   }
@@ -339,7 +340,9 @@ test('collectActivity: one failing post is counted, the others still read', asyn
   fb.on(commentsOf('p2'), fbOk({ data: [comment('c', NOW - 1000)] }));
   const result = await collectActivity(fb.fn, options({ includeConversations: false }));
   const comments = asComments(result.comments);
-  assert.deepEqual(comments.postErrors, [{ postId: 'p1', code: 10 }]);
+  assert.deepEqual(comments.postErrors, [
+    { postId: 'p1', code: 'graph_error', graphCode: 10 },
+  ]);
   assert.equal(comments.items.length, 1);
 });
 
@@ -351,7 +354,8 @@ test('collectActivity: every post failing makes the comments section an error', 
   fb.on(isConversations, fbOk({ data: [] }));
   const result = await collectActivity(fb.fn, options());
   assert.ok(isSectionFailure(result.comments));
-  assert.equal(result.comments.error.code, 10);
+  assert.equal(result.comments.error.code, 'graph_error');
+  assert.equal(result.comments.error.graphCode, 10);
   asConversations(result.conversations);
 });
 
@@ -413,7 +417,8 @@ test('collectActivity: a conversations permission error keeps the comments', asy
   const result = await collectActivity(fb.fn, options());
   assert.equal(asComments(result.comments).items.length, 1);
   assert.ok(isSectionFailure(result.conversations));
-  assert.equal(result.conversations.error.code, 200);
+  assert.equal(result.conversations.error.code, 'graph_error');
+  assert.equal(result.conversations.error.graphCode, 200);
 });
 
 test('collectActivity: both sections failing throws the comments error', async () => {
@@ -437,4 +442,15 @@ test('collectActivity: an abort propagates instead of degrading a section', asyn
     collectActivity(fb.fn, options({ signal: controller.signal })),
     (err: unknown) => err === abort,
   );
+});
+
+test('collectActivity: a failure without a Graph code is request_failed', async () => {
+  const fb = createFakeFbRequest();
+  servePosts(fb, ['p1', 'p2']);
+  fb.on(commentsOf('p1'), fbErr(new Error('socket hang up')));
+  fb.on(commentsOf('p2'), fbOk({ data: [] }));
+  const result = await collectActivity(fb.fn, options({ includeConversations: false }));
+  assert.deepEqual(asComments(result.comments).postErrors, [
+    { postId: 'p1', code: 'request_failed' },
+  ]);
 });

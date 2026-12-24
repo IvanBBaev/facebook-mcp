@@ -9,11 +9,10 @@ import type { Redactor } from '../../core/index.js';
 import type { WriteEvidence } from '../../core/types.js';
 import { isUnreadableState, type CommentState } from '../../api/comments.js';
 import { MAX_EVIDENCE_READS, type TargetExcerpt } from '../../api/comment-evidence.js';
+import { splitEvidence } from '../../mcp/evidence.js';
 
-/** Characters per evidence item; the gate cuts a value at 200, escapes included. */
-const CHUNK_CHARS = 180;
-/** Items one outgoing text may take before the rest is only counted. */
-const MAX_CHUNKS = 4;
+/** Items one outgoing text may take, the count of what is missing included. */
+const MAX_CHUNKS = 5;
 /** Longest author name in a one-line excerpt, so that it cannot push the text out. */
 const MAX_AUTHOR_CHARS = 60;
 
@@ -32,9 +31,6 @@ export function isPreviewCall(input: {
  * because it is the bound argument itself and not something read from Facebook:
  * as untrusted content the preview alone would set the session taint latch, and
  * every reply would need a confirmation even in a session that read nothing.
- *
- * Secrets are masked before the text is split: a token cut in half no longer
- * looks like one.
  */
 export function outgoingText(
   redactor: Pick<Redactor, 'redactString'>,
@@ -42,25 +38,7 @@ export function outgoingText(
   text: string | undefined,
 ): readonly WriteEvidence[] {
   if (text === undefined) return [];
-  const chars = [...redactor.redactString(text)];
-  const total = Math.ceil(chars.length / CHUNK_CHARS);
-  const shown = Math.min(total, MAX_CHUNKS);
-  const items = Array.from({ length: shown }, (_item, i): WriteEvidence => ({
-    label: total === 1 ? label : `${label} (${String(i + 1)}/${String(total)})`,
-    value: chars.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS).join(''),
-    trusted: true,
-  }));
-  const hidden = chars.length - shown * CHUNK_CHARS;
-  return hidden > 0
-    ? [
-        ...items,
-        {
-          label: `${label}, not shown`,
-          value: `${String(hidden)} more characters`,
-          trusted: true,
-        },
-      ]
-    : items;
+  return splitEvidence(redactor, label, text, MAX_CHUNKS, true);
 }
 
 /** The URL Facebook will fetch or show with the write; it can carry data out too. */

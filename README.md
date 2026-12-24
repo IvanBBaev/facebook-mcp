@@ -638,13 +638,13 @@ A name none of them recognize fails at startup rather than being ignored.
 | `core`       | `facebook_list_pages`                |     `read`     | List the Facebook Pages the operator administers (via /me/accounts): id, name, category, the granted tasks, and whether a Page token is available.                         |
 | `core`       | `facebook_get_page`                  |     `read`     | Fetch metadata for one Page — name, category, follower/fan counts, publish state and new-Page-experience flag.                                                             |
 | `core`       | `facebook_usage`                     |     `read`     | Report the most recent Graph rate-limit signals (X-App-Usage, X-Business-Use-Case-Usage, x-fb-ads-insights-throttle) as usage percentages, so you can back off before…     |
-| `reader`     | `facebook_list_posts`                |     `read`     | List a Page's posts, one cursor page at a time.                                                                                                                            |
+| `reader`     | `facebook_list_posts`                |     `read`     | List a Page's posts.                                                                                                                                                       |
 | `reader`     | `facebook_get_post`                  |     `read`     | Fetch ONE post by its composite id ("{page-id}_{post-id}" as returned by facebook_list_posts).                                                                             |
 | `reader`     | `facebook_list_reels`                |     `read`     | List a Page's Reels via the /video_reels edge — the ONLY place Reels are readable.                                                                                         |
 | `reader`     | `facebook_get_reactions`             |     `read`     | Read the reactions on one post: a `totals` map per reaction type (LIKE / LOVE / CARE / HAHA / WOW / SAD / ANGRY), the overall `total`, and the list of reacting users.     |
-| `reader`     | `facebook_list_stories`              |     `read`     | List a Page's Stories via the /stories edge, one cursor page at a time: each item has `postId`, `status` (PUBLISHED / ARCHIVED), `createdTime` (ISO 8601), `mediaType`…    |
-| `reader`     | `facebook_list_albums`               |     `read`     | List a Page's photo albums, one cursor page at a time: `id`, `name`, `description`, `type` (normal / profile / cover / …), photo `count`, `canUpload`, `coverPhotoId`…     |
-| `reader`     | `facebook_list_photos`               |     `read`     | List photos, one cursor page at a time: an album's photos when `album_id` (from facebook_list_albums) is given, otherwise a Page photo listing chosen by `type`.           |
+| `reader`     | `facebook_list_stories`              |     `read`     | List a Page's Stories via the /stories edge: each item has `postId`, `status` (PUBLISHED / ARCHIVED), `createdTime` (ISO 8601), `mediaType` (photo / video), `mediaId`…    |
+| `reader`     | `facebook_list_albums`               |     `read`     | List a Page's photo albums: `id`, `name`, `description`, `type` (normal / profile / cover / …), photo `count`, `canUpload`, `coverPhotoId`, `link` and the created /…      |
+| `reader`     | `facebook_list_photos`               |     `read`     | List photos: an album's photos when `album_id` (from facebook_list_albums) is given, otherwise a Page photo listing chosen by `type`.                                      |
 | `posts`      | `facebook_create_post`               |  `reversible`  | Create a Page post: plain text, a link, a multi-link card carousel, or a multi-photo carousel.                                                                             |
 | `posts`      | `facebook_create_photo_post`         |  `reversible`  | Publish ONE photo to a Page, optionally with a caption, as a draft, or scheduled, and optionally into one of the Page albums (album_id).                                   |
 | `posts`      | `facebook_create_video_post`         |  `reversible`  | Upload a video to a Page.                                                                                                                                                  |
@@ -702,7 +702,7 @@ A name none of them recognize fails at startup rather than being ignored.
 | `ads`        | `facebook_update_ad_set_targeting`   |    `spend`     | Change only the countries and/or the age range of one ad set's audience; everything else in its targeting is kept exactly as it is, except that an unset Advantage+…       |
 | `ads`        | `facebook_duplicate_ad_object`       | `irreversible` | Copy one campaign, ad set or ad into a new PAUSED copy (an ad set copy stays in its campaign, an ad copy in its ad set).                                                   |
 | `ads`        | `facebook_boost_post`                | `irreversible` | Boost one existing Page post: create a campaign, ad set, ad creative and ad that promote it.                                                                               |
-| `page_admin` | `facebook_update_page_profile`       |  `reversible`  | Change the Page's public business fields: about, description, website, phone, opening hours, is_always_open and temporary_status.                                          |
+| `page_admin` | `facebook_update_page_profile`       | `irreversible` | Change the Page's public business fields: about, description, website, phone, opening hours, is_always_open and temporary_status.                                          |
 
 <!-- END GENERATED -->
 
@@ -763,9 +763,9 @@ Current, factual, and deliberately unflattering:
     `FB_CONFIRM_TOKEN`. The first apply is refused; you run
     `facebook-mcp confirm <plan_id>` in your own terminal, check the write it
     shows, and give the agent the code, which it passes as `confirm_token`. A code
-    works once, for that plan only. If the agent previews again after the refusal
-    (the hint from the `posts` tools currently suggests it), the code no longer
-    matches: tell it to repeat the same call with the same `plan_id`.
+    works once, for that plan only. If the agent previews again after the refusal,
+    the code no longer matches. The refusal tells it to repeat the same call with
+    the same `plan_id`; if it does not, say so.
     <!-- version-note: remove when the next release is cut -->
     **Not in release 0.8.0:** `FB_CONFIRM_TOKEN_MODE` and the `confirm` command need
     a release after 0.8.0. 0.8.0 itself has only the static token below.

@@ -114,6 +114,9 @@ export function makeCtx(
     nowMs?: number;
     /** The package default is 'plan'; only a divergence-free path needs 'apply'. */
     writeMode?: WriteMode;
+    /** Whether the session has read untrusted content (the SEC-01 latch). */
+    tainted?: boolean;
+    confirmer?: Confirmer;
   } = {},
 ): CtxParts {
   const fb = createFakeFbRequest();
@@ -138,7 +141,8 @@ export function makeCtx(
     journal,
     reportProgress: (update: ProgressUpdate) => progress.push(update),
     writeGate: createWriteGate({
-      confirmer: ALWAYS_CONFIRMS,
+      confirmer: opts.confirmer ?? ALWAYS_CONFIRMS,
+      sessionTainted: () => opts.tainted ?? false,
       clock,
       journal,
       defaultWriteMode: opts.writeMode ?? 'plan',
