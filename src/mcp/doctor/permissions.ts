@@ -45,6 +45,35 @@ export const PACKAGE_PERMISSIONS: Partial<Record<PackageName, readonly string[]>
 };
 
 /**
+ * The Page TASKS each package needs from the person or system user behind the
+ * token (META-08): a granted scope still fails with code 10 or 200 when the task
+ * is missing. Union across the package's tools; a package absent here needs no
+ * particular task. Taken from Meta's documentation, never confirmed live, and
+ * only printed: the doctor does not read the granted tasks, so no row and no
+ * verdict depends on this table.
+ */
+export const PACKAGE_PAGE_TASKS: Partial<Record<PackageName, readonly string[]>> = {
+  posts: ['CREATE_CONTENT'],
+  insights: ['ANALYZE'],
+  // MESSAGING is the private reply's, MANAGE the moderation settings'.
+  moderation: ['MODERATE', 'MESSAGING', 'MANAGE'],
+  // MODERATE is facebook_get_activity_since's comment scan.
+  messages: ['MESSAGING', 'MODERATE'],
+  // Only facebook_boost_post acts on the Page; the rest need an ad account role.
+  ads: ['ADVERTISE'],
+  page_admin: ['EDIT_PROFILE or MANAGE'],
+};
+
+/**
+ * Permissions that only the setup of a system user needs (assigning assets in
+ * Business settings). Such a token commonly carries them, so they are reported
+ * apart from a privilege nobody can explain (META-11).
+ */
+export const SETUP_ONLY_PERMISSIONS: ReadonlySet<string> = new Set([
+  'business_management',
+]);
+
+/**
  * Finer per-TOOL permission requirements, keyed by tool name, refining the
  * package-level table so the matrix can report exactly which tools are blocked
  * (doc 06 "reports exactly which tools will and won't work"). A tool absent
@@ -179,54 +208,64 @@ export function buildMatrix(
   granted: ReadonlySet<string>,
   scopesObserved: boolean,
 ): PackageMatrixRow[] {
-  return packages.map((pkg) => {
-    const required = PACKAGE_PERMISSIONS[pkg.name as PackageName];
-    if (required === undefined) {
-      return {
-        package: pkg.name,
-        status: 'unknown',
-        requiredPermissions: [],
-        missingPermissions: [],
-        blockedTools: [],
-      };
-    }
-    if (!scopesObserved) {
-      return {
-        package: pkg.name,
-        status: 'unverified',
-        requiredPermissions: required,
-        missingPermissions: [],
-        blockedTools: [],
-      };
-    }
-    const missingPermissions = required.filter((perm) => !granted.has(perm));
-    const blockedTools = pkg.tools
-      .filter((tool) => {
-        const toolReq = TOOL_PERMISSIONS[tool.name] ?? required;
-        return toolReq.some((perm) => !granted.has(perm));
-      })
-      .map((tool) => tool.name);
+  return packages.map((pkg) => ({
+    ...scopeRow(pkg, granted, scopesObserved),
+    pageTasks: PACKAGE_PAGE_TASKS[pkg.name as PackageName] ?? [],
+  }));
+}
 
-    const total = pkg.tools.length;
-    const blocked = blockedTools.length;
-    let status: PackageUsability;
-    if (total === 0) {
-      status = missingPermissions.length === 0 ? 'usable' : 'blocked';
-    } else if (blocked === 0) {
-      status = 'usable';
-    } else if (blocked === total) {
-      status = 'blocked';
-    } else {
-      status = 'partial';
-    }
+/** The scope verdict of one package. */
+function scopeRow(
+  pkg: PackageSpec,
+  granted: ReadonlySet<string>,
+  scopesObserved: boolean,
+): Omit<PackageMatrixRow, 'pageTasks'> {
+  const required = PACKAGE_PERMISSIONS[pkg.name as PackageName];
+  if (required === undefined) {
     return {
       package: pkg.name,
-      status,
-      requiredPermissions: required,
-      missingPermissions,
-      blockedTools,
+      status: 'unknown',
+      requiredPermissions: [],
+      missingPermissions: [],
+      blockedTools: [],
     };
-  });
+  }
+  if (!scopesObserved) {
+    return {
+      package: pkg.name,
+      status: 'unverified',
+      requiredPermissions: required,
+      missingPermissions: [],
+      blockedTools: [],
+    };
+  }
+  const missingPermissions = required.filter((perm) => !granted.has(perm));
+  const blockedTools = pkg.tools
+    .filter((tool) => {
+      const toolReq = TOOL_PERMISSIONS[tool.name] ?? required;
+      return toolReq.some((perm) => !granted.has(perm));
+    })
+    .map((tool) => tool.name);
+
+  const total = pkg.tools.length;
+  const blocked = blockedTools.length;
+  let status: PackageUsability;
+  if (total === 0) {
+    status = missingPermissions.length === 0 ? 'usable' : 'blocked';
+  } else if (blocked === 0) {
+    status = 'usable';
+  } else if (blocked === total) {
+    status = 'blocked';
+  } else {
+    status = 'partial';
+  }
+  return {
+    package: pkg.name,
+    status,
+    requiredPermissions: required,
+    missingPermissions,
+    blockedTools,
+  };
 }
 
 export function computeOverScope(

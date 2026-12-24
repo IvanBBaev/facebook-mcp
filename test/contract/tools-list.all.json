@@ -19,17 +19,14 @@
         "properties": {
           "error": { "type": "string" },
           "graphError": {
-            "additionalProperties": false,
+            "additionalProperties": {},
             "properties": {
-              "code": { "type": "number" },
-              "fbtraceId": { "type": "string" },
-              "httpStatus": { "type": "number" },
-              "subcode": { "type": "number" },
-              "type": { "type": "string" },
-              "userMessage": { "type": "string" },
-              "userTitle": { "type": "string" }
+              "code": { "type": "string" },
+              "graphCode": { "type": "number" },
+              "retryable": { "type": "boolean" },
+              "subcode": { "type": "number" }
             },
-            "required": ["code", "httpStatus"],
+            "required": ["code"],
             "type": "object"
           },
           "server": {
@@ -75,7 +72,7 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
-      "description": "List the Facebook Pages the operator administers (via /me/accounts): id, name, category, the granted tasks, and whether a Page token is available. Page access tokens themselves are never returned. This reads ONE window of up to 100 Pages and follows no cursor: when `hasMore` is true the list is incomplete, so a Page you cannot find in it may still exist — address it by its raw Page ID rather than reporting it as missing.",
+      "description": "List the Facebook Pages the operator administers (via /me/accounts): id, name, category, the granted tasks, and whether a Page token is available. Page access tokens themselves are never returned. This reads ONE window of up to 100 Pages and follows no cursor: when `hasMore` is true the list is incomplete, so do not report a Page as missing. A listed Page is not always usable: `profile` accepts only the default Page and the Pages the operator configured (FB_PROFILE_<NAME>_PAGE_ID), by key or Page ID.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},
@@ -91,7 +88,7 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
-      "description": "Fetch metadata for one Page — name, category, follower/fan counts, publish state and new-Page-experience flag. `field_set:\"profile\"` also returns the public business fields: about, description, website, phone, emails, hours (as [{day, open, close}] ranges), is_always_open, temporary_status, single_line_address and location. Accepts an optional profile key or Page ID; omitted ⇒ the default Page.",
+      "description": "Fetch metadata for one Page — name, category, follower/fan counts, publish state and new-Page-experience flag. `field_set:\"profile\"` also returns the public business fields: about, description, website, phone, emails, hours (as [{day, open, close}] ranges), is_always_open, temporary_status, single_line_address and location. Accepts an optional configured profile key or Page ID; omitted ⇒ the default Page.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -101,7 +98,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -118,7 +115,7 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
-      "description": "Report the most recent Graph rate-limit signals (X-App-Usage, X-Business-Use-Case-Usage, x-fb-ads-insights-throttle) as usage percentages, so you can back off before hitting a throttle.",
+      "description": "Report the most recent Graph rate-limit signals (X-App-Usage, X-Business-Use-Case-Usage, x-fb-ads-insights-throttle) as usage percentages, so you can back off before hitting a throttle. Makes one live Graph read.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},

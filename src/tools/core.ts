@@ -40,13 +40,14 @@ import {
   type ToolAnnotations,
   type UsageSnapshot,
 } from '../core/index.js';
+import { TOOL_NAMES } from '../core/tool-names.js';
 import {
   EMAILS_DROPPED_NOTE,
   profileFields,
   withReadableHours,
 } from '../api/page-profile.js';
 import { defineTool, shapeEnvelope, shapeResult } from '../mcp/index.js';
-import { graphErrorFields } from './shared.js';
+import { graphErrorResult, profileArg } from './shared.js';
 
 // ---------------------------------------------------------------------------
 // Shared annotation quadruple — every core tool is read-only (doc 06).
@@ -57,6 +58,10 @@ import { graphErrorFields } from './shared.js';
  * non-destructive, idempotent, open-world (all four touch a live external
  * system). `readOnlyHint:true` ⇔ `writeTier` absent, which `defineTool`
  * enforces.
+ *
+ * `facebook_usage` included: AUX-04 asked for `openWorldHint:false` because it
+ * "reads cached headers", but every call sends a live `GET /me` and reads the
+ * headers of that answer; only its `recent` field comes from memory.
  */
 const READ_ONLY: ToolAnnotations = {
   readOnlyHint: true,
@@ -128,20 +133,18 @@ const whoamiOutputSchema = z.object({
   }),
   error: z.string().optional(),
   /**
-   * The Graph identity of a failed `debug_token` call (code, subcode, type, HTTP
-   * status, trace id, Meta's `userTitle` / `userMessage`). Absent when the
-   * failure was not a Graph error. `error` alone cannot tell an expired token
-   * (190/463) from a changed password (190/460) or a throttle (4).
+   * The unified error envelope (`ErrorResult`) of a failed `debug_token` call.
+   * Absent when the failure was not a Graph error. `error` alone cannot tell an
+   * expired token (190/463) from a changed password (190/460) or a throttle (4).
+   * Open on purpose: the envelope is documented once (docs/error-catalog.md) and
+   * may gain fields, which a closed object would turn into an invalid result.
    */
   graphError: z
-    .object({
-      code: z.number(),
+    .looseObject({
+      code: z.string(),
+      graphCode: z.number().optional(),
       subcode: z.number().optional(),
-      type: z.string().optional(),
-      httpStatus: z.number(),
-      fbtraceId: z.string().optional(),
-      userTitle: z.string().optional(),
-      userMessage: z.string().optional(),
+      retryable: z.boolean().optional(),
     })
     .optional(),
 });
@@ -221,6 +224,19 @@ function buildWhoamiPayload(
   };
 }
 
+/**
+ * The Graph failure of the `debug_token` call as the unified envelope. Most auth
+ * rows name `facebook_whoami` as the next tool; that is this very call, so the
+ * pointer is dropped instead of sending the caller in a circle.
+ */
+function whoamiGraphError(err: unknown): Record<string, unknown> | undefined {
+  const envelope = graphErrorResult(err);
+  if (envelope?.nextTool !== TOOL_NAMES.whoami) return envelope;
+  return Object.fromEntries(
+    Object.entries(envelope).filter(([key]) => key !== 'nextTool'),
+  );
+}
+
 const UNKNOWN_TOKEN: DebugTokenInfo = {
   type: 'UNKNOWN',
   valid: false,
@@ -275,8 +291,8 @@ function accountListLength(body: unknown): number | undefined {
 const UNREADABLE_LIST_NOTE =
   "Graph's /me/accounts answer was not a readable account list, so `pages` is " +
   'empty because nothing could be read — this is not evidence that the operator ' +
-  'administers no Pages or that the token cannot see a Page. Re-run, and address ' +
-  'a known Page by its raw Page ID meanwhile.';
+  'administers no Pages or that the token cannot see a Page. Re-run; the default ' +
+  'Page and the configured profiles stay usable meanwhile.';
 
 /** The note for account entries dropped because they carried no usable id. */
 function droppedEntriesNote(dropped: number): string {
@@ -329,6 +345,15 @@ function hasNextPage(body: unknown): boolean {
 }
 
 /**
+ * Which Pages the other tools accept. The registry (`core/pages-registry.ts`)
+ * takes a Page ID only for the default Page or a configured profile: which Pages
+ * the server may act on is the operator's choice, not the token's reach.
+ */
+const USABLE_PAGES =
+  '`profile` accepts only the default Page and the Pages the operator configured ' +
+  '(FB_PROFILE_<NAME>_PAGE_ID), by key or Page ID';
+
+/**
  * What the payload says when Graph reported more Pages than were listed. An
  * operator whose Page sits outside the window must read "the listing was cut",
  * never "your Page does not exist" — the second sends them to re-check roles and
@@ -338,8 +363,7 @@ const MORE_PAGES_NOTE =
   `Graph reported MORE Pages than the ${String(PAGE_LIST_LIMIT)} listed here; ` +
   'this is one window of a longer list, not the complete set. A Page missing ' +
   'from `pages` is not evidence that it does not exist or that the token cannot ' +
-  'see it — the tools that take a `profile` also accept a raw Page ID, so ' +
-  'address such a Page by its id directly.';
+  `see it. Listed or not, ${USABLE_PAGES}.`;
 
 /** Fields fetched for a single Page node (doc 06 `facebook_get_page`). */
 const GET_PAGE_FIELDS =
@@ -691,7 +715,7 @@ export function createCorePackage(
             settings,
             UNKNOWN_TOKEN,
             message,
-            graphErrorFields(err),
+            whoamiGraphError(err),
             true,
           ),
           { ...shape, isError: true },
@@ -708,9 +732,8 @@ export function createCorePackage(
       'name, category, the granted tasks, and whether a Page token is available. ' +
       'Page access tokens themselves are never returned. This reads ONE window of ' +
       `up to ${String(PAGE_LIST_LIMIT)} Pages and follows no cursor: when ` +
-      '`hasMore` is true the list is incomplete, so a Page you cannot find in it ' +
-      'may still exist — address it by its raw Page ID rather than reporting it ' +
-      'as missing.',
+      '`hasMore` is true the list is incomplete, so do not report a Page as ' +
+      `missing. A listed Page is not always usable: ${USABLE_PAGES}.`,
     inputSchema: z.object({}),
     annotations: READ_ONLY,
     handler: async (_input, ctx) => {
@@ -776,15 +799,9 @@ export function createCorePackage(
       'public business fields: about, description, website, phone, emails, hours ' +
       '(as [{day, open, close}] ranges), is_always_open, temporary_status, ' +
       'single_line_address and location. Accepts ' +
-      'an optional profile key or Page ID; omitted ⇒ the default Page.',
+      'an optional configured profile key or Page ID; omitted ⇒ the default Page.',
     inputSchema: z.object({
-      profile: z
-        .string()
-        .min(1)
-        .optional()
-        .describe(
-          'Page profile key (e.g. "brand-a") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).',
-        ),
+      profile: profileArg,
       field_set: z
         .enum(PAGE_FIELD_SETS)
         .optional()
@@ -842,7 +859,8 @@ export function createCorePackage(
     description:
       'Report the most recent Graph rate-limit signals (X-App-Usage, ' +
       'X-Business-Use-Case-Usage, x-fb-ads-insights-throttle) as usage ' +
-      'percentages, so you can back off before hitting a throttle.',
+      'percentages, so you can back off before hitting a throttle. Makes one ' +
+      'live Graph read.',
     inputSchema: z.object({}),
     outputSchema: usageOutputSchema,
     annotations: READ_ONLY,
