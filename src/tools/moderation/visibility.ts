@@ -1,5 +1,5 @@
 // What a comment shows on the Page in the `moderation` package:
-// facebook_hide_comment, facebook_reply_and_hide_comment and
+// facebook_set_comment_visibility, facebook_reply_and_hide_comment and
 // facebook_like_comment.
 
 import { z } from 'zod';
@@ -8,12 +8,13 @@ import { GraphApiError, errorMessageOf } from '../../core/index.js';
 import {
   moderateCommentStep,
   likeCommentStep,
+  messageFingerprint,
   runBulk,
   type CommentState,
 } from '../../api/comments.js';
 import { APPLIED_VERDICT, ATTEMPTED_VERDICT, defineTool } from '../../mcp/index.js';
 
-import { executeWrite, writeArgs } from '../shared.js';
+import { confirmableWriteArgs, executeWrite, gateArgs, writeArgs } from '../shared.js';
 
 import {
   REPLY_ANNOTATIONS,
@@ -23,7 +24,6 @@ import {
   commentIdsArg,
   messageArg,
   classifyWriteFailure,
-  truncate,
   scopeOf,
 } from './common.js';
 import {
@@ -36,6 +36,7 @@ import {
   bulkVerdict,
   bulkPreviewWarnings,
 } from './bulk.js';
+import { outgoingText, outgoingUrl } from './evidence.js';
 import {
   replyAttachmentArg,
   localMediaOptions,
@@ -74,11 +75,12 @@ function replyAndHideVerdict(outcome: ReplyAndHideOutcome) {
 }
 
 // -------------------------------------------------------------------------
-// facebook_hide_comment (reversible, bulk)
+// facebook_set_comment_visibility (reversible, bulk)
 // -------------------------------------------------------------------------
 export function createHideCommentTool() {
   return defineTool({
-    name: 'facebook_hide_comment',
+    name: 'facebook_set_comment_visibility',
+    aliases: ['facebook_hide_comment'],
     title: 'Hide or unhide comments',
     description:
       'Hide or unhide up to 50 comments in one call (`hidden:true` hides, ' +
@@ -86,6 +88,7 @@ export function createHideCommentTool() {
       'comment stays visible to its author and their friends but not to everyone ' +
       'else, and nothing is destroyed — prefer it over facebook_delete_comment. ' +
       'Each id gets its own outcome; a comment already deleted counts as done. ' +
+      'Without `apply` this runs at once; apply:false previews. ' +
       'Needs a PAGE token with pages_manage_engagement and the MODERATE task.',
     inputSchema: z.object({
       ...writeArgs,
@@ -97,7 +100,7 @@ export function createHideCommentTool() {
         ),
     }),
     annotations: REVERSIBLE_ANNOTATIONS,
-    writeTier: TIERS.facebook_hide_comment,
+    writeTier: TIERS.facebook_set_comment_visibility,
     // `hidden` is the whole verb here (hide vs restore) and is worth more than
     // the ids: `comment_ids` is an array, and the log projection can only render
     // an array as "[array]", so naming it would add a key that says nothing.
@@ -108,8 +111,8 @@ export function createHideCommentTool() {
       const verb = input.hidden ? 'hidden' : 'unhidden';
       const states = trackedCommentStates(ctx.fbRequest, scope, input.comment_ids);
       return executeWrite(ctx, {
-        tool: 'facebook_hide_comment',
-        tier: TIERS.facebook_hide_comment,
+        tool: 'facebook_set_comment_visibility',
+        tier: TIERS.facebook_set_comment_visibility,
         pageId: resolved.pageId,
         resolvedPage: resolved,
         params: { comment_ids: input.comment_ids, hidden: input.hidden },
@@ -161,14 +164,14 @@ export function createReplyAndHideCommentTool() {
       'Post a PUBLIC reply under a comment and then hide that comment, in one ' +
       'approved step — e.g. "We have sent you a DM" under spam or abuse. The reply ' +
       'goes first, so a failed reply hides nothing; a comment that is already ' +
-      'hidden only gets the reply. Always previews first: apply needs the ' +
-      '`plan_id` of that preview, and a comment edited or hidden in between makes ' +
+      'hidden only gets the reply. Plan-first: apply needs `plan_id`, and ' +
+      'a comment edited or hidden in between makes ' +
       'the apply diverge. Each step reports its own outcome; if the hide fails, ' +
-      'finish with facebook_hide_comment. Both steps are reversible (delete the ' +
+      'finish with facebook_set_comment_visibility. Both steps are reversible (delete the ' +
       'reply, unhide the comment), but the reply is NOT idempotent — never retry ' +
       'blindly. Needs a PAGE token with pages_manage_engagement and the MODERATE task.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       comment_id: commentIdArg,
       message: messageArg,
       attachment: replyAttachmentArg.optional(),
@@ -194,6 +197,7 @@ export function createReplyAndHideCommentTool() {
         // The reply is public under the Page's name, so the package's apply
         // default must not post it unseen: apply is bound to a previewed plan.
         requirePlanId: true,
+        outbound: true,
         pageId: resolved.pageId,
         resolvedPage: resolved,
         params: {
@@ -201,13 +205,11 @@ export function createReplyAndHideCommentTool() {
           message: input.message,
           ...(attachment !== undefined ? { attachment } : {}),
         },
-        ...(input.apply !== undefined ? { apply: input.apply } : {}),
-        ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
+        ...gateArgs(input),
         summary:
           `Reply publicly to comment ${commentId} (${String(input.message.length)} chars` +
           (attachment !== undefined ? `, with ${attachmentLabel(attachment)}` : '') +
-          `), then hide comment ${commentId}, as Page ${resolved.pageId}: ` +
-          `"${truncate(input.message, 300)}"`,
+          `), then hide comment ${commentId}, as Page ${resolved.pageId}.`,
         warnings: [
           'The reply is PUBLIC — everyone who can see the comment can see it.',
           'The reply is posted first and the hide second; neither step is retried, and ' +
@@ -215,6 +217,10 @@ export function createReplyAndHideCommentTool() {
         ],
         notPerformedNotice:
           'This was a dry run — no reply was posted and nothing was hidden.',
+        evidence: [
+          ...outgoingText(ctx.redactor, 'Reply text', input.message),
+          ...outgoingUrl(input.attachment?.url),
+        ],
         // The fingerprint and the hidden flag bind the plan: an edit or a hide in
         // between makes the apply diverge instead of acting on an unseen comment.
         readState: states.readState,
@@ -289,7 +295,7 @@ export function createReplyAndHideCommentTool() {
             ...(hideDone
               ? {}
               : {
-                  nextStep: `facebook_hide_comment {"comment_ids":["${commentId}"],"hidden":true}`,
+                  nextStep: `facebook_set_comment_visibility {"comment_ids":["${commentId}"],"hidden":true}`,
                 }),
           };
         },
@@ -299,6 +305,7 @@ export function createReplyAndHideCommentTool() {
         metadata: {
           commentId,
           messageChars: input.message.length,
+          messageFingerprint: messageFingerprint(input.message),
           ...(attachment !== undefined ? { attachmentKind: attachment.kind } : {}),
         },
       });
@@ -317,7 +324,8 @@ export function createLikeCommentTool() {
       'Like up to 50 comments as the Page, or unlike them with `unlike:true`. ' +
       'Reversible with the opposite flag. A comment the Page has already liked ' +
       '(or, for unlike, has not liked) is skipped without a write; each id gets ' +
-      'its own outcome. Needs a PAGE token with pages_manage_engagement.',
+      'its own outcome. Without `apply` this runs at once; apply:false previews. ' +
+      'Needs a PAGE token with pages_manage_engagement.',
     inputSchema: z.object({
       ...writeArgs,
       comment_ids: commentIdsArg,
@@ -329,7 +337,7 @@ export function createLikeCommentTool() {
     annotations: REVERSIBLE_ANNOTATIONS,
     writeTier: TIERS.facebook_like_comment,
     // `unlike` is the whole verb (like vs unlike); `comment_ids` would log as
-    // "[array]", so it is left out as on facebook_hide_comment.
+    // "[array]", so it is left out as on facebook_set_comment_visibility.
     logFields: ['profile', 'apply', 'plan_id', 'unlike'],
     handler: async (input, ctx) => {
       const resolved = await ctx.pages.resolvePage(input.profile);

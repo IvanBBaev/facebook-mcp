@@ -16,7 +16,7 @@ import {
   type RawComment,
 } from '../api/comments.js';
 import { CURSOR_EXPIRED_NOTE } from '../api/shared.js';
-import { TAINT_BEGIN, TAINT_END, TAINT_WARNING } from '../mcp/index.js';
+import { TAINT_WARNING } from '../mcp/index.js';
 import { createModerationPackage } from './moderation.js';
 import {
   CREATED,
@@ -60,16 +60,16 @@ const TOOL_TABLE: readonly (readonly [
   ['facebook_triage_comments', true, false, true, undefined],
   ['facebook_reply_to_comment', false, false, false, 'reversible'],
   ['facebook_comment_on_post', false, false, false, 'reversible'],
-  ['facebook_edit_comment', false, false, true, 'reversible'],
-  ['facebook_hide_comment', false, false, true, 'reversible'],
+  ['facebook_edit_comment', false, true, true, 'reversible'],
+  ['facebook_set_comment_visibility', false, false, true, 'reversible'],
   ['facebook_reply_and_hide_comment', false, false, false, 'reversible'],
   ['facebook_like_comment', false, false, true, 'reversible'],
   ['facebook_delete_comment', false, true, true, 'irreversible'],
-  ['facebook_private_reply', false, true, false, 'irreversible'],
+  ['facebook_send_private_reply', false, true, false, 'irreversible'],
   ['facebook_block_user', false, false, true, 'reversible'],
   ['facebook_unblock_user', false, false, true, 'reversible'],
   ['facebook_get_moderation_settings', true, false, true, undefined],
-  ['facebook_set_moderation_settings', false, false, true, 'reversible'],
+  ['facebook_set_moderation_settings', false, true, true, 'reversible'],
 ];
 
 test('createModerationPackage is enabled by default and defaults to apply mode', () => {
@@ -104,8 +104,8 @@ test('every moderation tool carries the annotation quadruple doc 06 specifies', 
       `${name} annotations`,
     );
     assert.equal(spec.writeTier, tier, `${name} writeTier`);
-    // CC-MCP-7: only server-owned envelopes declare an outputSchema.
-    assert.equal(spec.outputSchema, undefined, `${name} must stay text-only`);
+    // V3-D20: only an irreversible write declares the write envelope here.
+    assert.equal(spec.outputSchema !== undefined, tier === 'irreversible', name);
     assert.ok(spec.description.length > 80, `${name} needs a real description`);
   }
 });
@@ -151,11 +151,11 @@ test('every moderation log allowlist names real, non-content arguments', () => {
     facebook_reply_to_comment: ['profile', 'apply', 'plan_id', 'comment_id'],
     facebook_comment_on_post: ['profile', 'apply', 'plan_id', 'post_id'],
     facebook_edit_comment: ['profile', 'apply', 'plan_id', 'comment_id'],
-    facebook_hide_comment: ['profile', 'apply', 'plan_id', 'hidden'],
+    facebook_set_comment_visibility: ['profile', 'apply', 'plan_id', 'hidden'],
     facebook_reply_and_hide_comment: ['profile', 'apply', 'plan_id', 'comment_id'],
     facebook_like_comment: ['profile', 'apply', 'plan_id', 'unlike'],
     facebook_delete_comment: ['profile', 'apply', 'plan_id'],
-    facebook_private_reply: [
+    facebook_send_private_reply: [
       'profile',
       'apply',
       'plan_id',
@@ -210,7 +210,7 @@ test('every moderation log allowlist names real, non-content arguments', () => {
 // 2. facebook_list_comments
 // ---------------------------------------------------------------------------
 
-test('facebook_list_comments wraps every body in a taint envelope and keeps ids outside', async () => {
+test('facebook_list_comments wraps the whole list in one taint envelope', async () => {
   const { fb, ctx } = makeHarness();
   fb.on(
     (r) => r.method === 'GET' && r.path === `/${OBJECT_ID}/comments`,
@@ -244,20 +244,17 @@ test('facebook_list_comments wraps every body in a taint envelope and keeps ids 
   assert.equal(payload.count, 1);
   assert.equal(payload.nextCursor, 'CURSOR-2');
 
-  const comment = obj(arr(payload.comments)[0]);
+  // OD-5: one envelope around the whole list, the rows only under `content`.
+  const envelope = obj(payload.comments);
+  assert.equal(envelope.__tainted, true);
+  assert.equal(envelope.source, 'comment');
+  assert.ok(str(envelope.warning).startsWith(TAINT_WARNING));
+  const comment = obj(arr(envelope.content)[0]);
   assert.equal(comment.id, 'c1');
   assert.equal(comment.likeCount, 2);
   assert.equal(comment.hidden, false);
-  // The two attacker-controlled fields exist ONLY inside the envelope.
-  assert.equal(comment.message, undefined);
-  assert.equal(comment.authorName, undefined);
-
-  const content = str(comment.content);
-  assert.ok(content.startsWith(TAINT_WARNING), 'the warning comes first');
-  assert.ok(content.includes(TAINT_BEGIN));
-  assert.ok(content.includes(TAINT_END));
-  assert.ok(content.includes(INJECTION));
-  assert.ok(content.includes('Ann Author'), 'the display name is untrusted too');
+  assert.equal(comment.message, INJECTION);
+  assert.equal(comment.author, 'Ann Author', 'the display name is untrusted too');
   // The payload the model sees carries the injection exactly once, inside the
   // envelope — nothing leaked it into a second, unwarned field.
   assert.equal(text(result).split(INJECTION).length - 1, 1);
@@ -407,7 +404,7 @@ test('facebook_list_comments returns each advisory as its own notes[] element', 
   assert.equal(notes.length, 2);
   assert.equal(notes[0], EMPTY_PAGE_TOKEN_HINT);
   assert.match(notes[1] ?? '', /summary could not be read/);
-  assert.equal(payload.note, notes.join(' '), 'the deprecated joined form is kept');
+  assert.equal(payload.note, notes.join('; '), 'the deprecated joined form is kept');
 });
 
 test('facebook_list_comments omits notes when there is nothing to say', async () => {
@@ -457,7 +454,7 @@ test('the profile argument selects the Page whose token signs the call', async (
 // 3. facebook_get_comment + the 7-day window boundary
 // ---------------------------------------------------------------------------
 
-test('facebook_get_comment expands replies and taints each one separately', async () => {
+test('facebook_get_comment expands replies inside a taint envelope of their own', async () => {
   const { fb, ctx } = makeHarness();
   fb.on(
     (r) => r.method === 'GET' && r.path === '/c1',
@@ -492,15 +489,15 @@ test('facebook_get_comment expands replies and taints each one separately', asyn
 
   const comment = obj(payload.comment);
   assert.ok(str(comment.content).includes(INJECTION));
-  const reply = obj(arr(comment.replies)[0]);
+  const replies = obj(comment.replies);
+  assert.equal(replies.__tainted, true);
+  assert.ok(str(replies.warning).startsWith(TAINT_WARNING), 'replies carry a warning');
+  const reply = obj(arr(replies.content)[0]);
   assert.equal(reply.id, 'c1_r1');
   assert.equal(reply.parentId, 'c1');
-  assert.equal(reply.message, undefined);
-  const replyContent = str(reply.content);
-  assert.ok(replyContent.startsWith(TAINT_WARNING), 'a reply carries its own warning');
-  assert.ok(replyContent.includes(NESTED_INJECTION));
+  assert.equal(reply.message, NESTED_INJECTION);
   // CC-MOD-3: an author Graph declined to return must not read as a real name.
-  assert.ok(replyContent.includes('(author not returned)'));
+  assert.equal(reply.author, '(author not returned)');
 });
 
 test('a comment Graph sent without a message field is not rendered as empty text', async () => {
@@ -546,9 +543,10 @@ test('facebook_get_comment says when the reply expansion was cut short, and how 
   );
 
   const comment = obj(payload.comment);
-  assert.equal(arr(comment.replies).length, 1);
+  assert.equal(arr(obj(comment.replies).content).length, 1);
   assert.equal(comment.repliesHasMore, true);
   const note = str(payload.note);
+  assert.deepEqual(payload.notes, [note]);
   assert.ok(note.includes('facebook_list_comments'), note);
   assert.ok(note.includes('c1'), note);
   assert.ok(!JSON.stringify(payload).includes('access_token'));

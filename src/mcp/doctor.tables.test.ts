@@ -62,7 +62,7 @@ test('block/unblock need only pages_manage_engagement and are not reported block
   const { fb, deps } = makeDeps({
     packages: [
       pkg('moderation', [
-        'facebook_hide_comment',
+        'facebook_set_comment_visibility',
         'facebook_block_user',
         'facebook_unblock_user',
         'facebook_list_comments',
@@ -160,7 +160,9 @@ test('a data access that has already lapsed warns; one far away does not (wave 1
 
 test('facebook_list_comments is blocked without pages_read_engagement, as its description says (wave 15)', async () => {
   const { fb, deps } = makeDeps({
-    packages: [pkg('moderation', ['facebook_list_comments', 'facebook_hide_comment'])],
+    packages: [
+      pkg('moderation', ['facebook_list_comments', 'facebook_set_comment_visibility']),
+    ],
   });
   withDebugToken(fb, {
     type: 'PAGE',
@@ -179,8 +181,8 @@ test('a moderation row blocked only by pages_messaging names that permission as 
     packages: [
       pkg('moderation', [
         'facebook_list_comments',
-        'facebook_hide_comment',
-        'facebook_private_reply',
+        'facebook_set_comment_visibility',
+        'facebook_send_private_reply',
       ]),
     ],
   });
@@ -198,13 +200,13 @@ test('a moderation row blocked only by pages_messaging names that permission as 
   const report = await runDoctor(deps);
   const moderation = row(report.matrix, 'moderation');
   assert.equal(moderation.status, 'partial');
-  assert.deepEqual([...moderation.blockedTools], ['facebook_private_reply']);
-  // The row used to read "missing: (none); blocked tools: facebook_private_reply",
+  assert.deepEqual([...moderation.blockedTools], ['facebook_send_private_reply']);
+  // The row used to read "missing: (none); blocked tools: facebook_send_private_reply",
   // leaving the operator no permission to go and grant.
   assert.deepEqual([...moderation.missingPermissions], ['pages_messaging']);
   assert.match(
     renderDoctorReport(report),
-    /\[PARTIAL\] moderation\s+missing: pages_messaging; blocked tools: facebook_private_reply/,
+    /\[PARTIAL\] moderation\s+missing: pages_messaging; blocked tools: facebook_send_private_reply/,
   );
 });
 
@@ -287,9 +289,11 @@ test('an unchecked token is rendered as unknown, not as invalid with no scopes (
 // Wave 17: the moderation rows match the tools' own stated requirements
 // ---------------------------------------------------------------------------
 
-test('facebook_private_reply is usable with the documented set and no pages_manage_engagement (wave 17)', async () => {
+test('facebook_send_private_reply is usable with the documented set and no pages_manage_engagement (wave 17)', async () => {
   const { fb, deps } = makeDeps({
-    packages: [pkg('moderation', ['facebook_get_comment', 'facebook_private_reply'])],
+    packages: [
+      pkg('moderation', ['facebook_get_comment', 'facebook_send_private_reply']),
+    ],
   });
   // Exactly what the tool description names: pages_messaging to send, and
   // pages_read_engagement + pages_read_user_content for the pre-flight read.
@@ -304,9 +308,14 @@ test('facebook_private_reply is usable with the documented set and no pages_mana
   assert.equal(moderation.status, 'usable');
 });
 
-test('facebook_private_reply is blocked without pages_read_engagement for its pre-flight comment read (wave 17)', async () => {
+test('facebook_send_private_reply is blocked without pages_read_engagement for its pre-flight comment read (wave 17)', async () => {
   const { fb, deps } = makeDeps({
-    packages: [pkg('moderation', ['facebook_hide_comment', 'facebook_private_reply'])],
+    packages: [
+      pkg('moderation', [
+        'facebook_set_comment_visibility',
+        'facebook_send_private_reply',
+      ]),
+    ],
   });
   withDebugToken(fb, {
     type: 'PAGE',
@@ -316,12 +325,14 @@ test('facebook_private_reply is blocked without pages_read_engagement for its pr
 
   const moderation = row((await runDoctor(deps)).matrix, 'moderation');
   assert.equal(moderation.status, 'partial');
-  assert.deepEqual([...moderation.blockedTools], ['facebook_private_reply']);
+  assert.deepEqual([...moderation.blockedTools], ['facebook_send_private_reply']);
 });
 
 test('facebook_get_comment is blocked without pages_read_engagement, as its description says (wave 17)', async () => {
   const { fb, deps } = makeDeps({
-    packages: [pkg('moderation', ['facebook_get_comment', 'facebook_hide_comment'])],
+    packages: [
+      pkg('moderation', ['facebook_get_comment', 'facebook_set_comment_visibility']),
+    ],
   });
   withDebugToken(fb, {
     type: 'PAGE',

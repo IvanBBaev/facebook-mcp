@@ -549,11 +549,11 @@ is a setup-only permission that should never ride on a runtime token.
 | `facebook_reply_to_comment`          | `pages_manage_engagement`                                             |
 | `facebook_comment_on_post`           | `pages_manage_engagement`                                             |
 | `facebook_edit_comment`              | `pages_manage_engagement`                                             |
-| `facebook_hide_comment`              | `pages_manage_engagement`                                             |
+| `facebook_set_comment_visibility`    | `pages_manage_engagement`                                             |
 | `facebook_reply_and_hide_comment`    | `pages_manage_engagement`, `pages_read_engagement`                    |
 | `facebook_like_comment`              | `pages_manage_engagement`                                             |
 | `facebook_delete_comment`            | `pages_manage_engagement`, `pages_read_user_content`                  |
-| `facebook_private_reply`             | `pages_messaging`, `pages_read_engagement`, `pages_read_user_content` |
+| `facebook_send_private_reply`        | `pages_messaging`, `pages_read_engagement`, `pages_read_user_content` |
 | `facebook_block_user`                | `pages_manage_engagement`                                             |
 | `facebook_unblock_user`              | `pages_manage_engagement`                                             |
 | `facebook_get_moderation_settings`   | `pages_manage_metadata`                                               |
@@ -665,11 +665,11 @@ A name none of them recognize fails at startup rather than being ignored.
 | `moderation` | `facebook_reply_to_comment`          |  `reversible`  | Post a PUBLIC reply under a comment — visible to everyone who can see the thread.                                                                                          |
 | `moderation` | `facebook_comment_on_post`           |  `reversible`  | Post a PUBLIC top-level comment as the Page on a post — e.g. a first comment with a link.                                                                                  |
 | `moderation` | `facebook_edit_comment`              |  `reversible`  | Replace the text of a comment the Page itself wrote — e.g. fix a typo in a reply.                                                                                          |
-| `moderation` | `facebook_hide_comment`              |  `reversible`  | Hide or unhide up to 50 comments in one call (`hidden:true` hides, `hidden:false` restores).                                                                               |
+| `moderation` | `facebook_set_comment_visibility`    |  `reversible`  | Hide or unhide up to 50 comments in one call (`hidden:true` hides, `hidden:false` restores).                                                                               |
 | `moderation` | `facebook_reply_and_hide_comment`    |  `reversible`  | Post a PUBLIC reply under a comment and then hide that comment, in one approved step — e.g. "We have sent you a DM" under spam or abuse.                                   |
 | `moderation` | `facebook_like_comment`              |  `reversible`  | Like up to 50 comments as the Page, or unlike them with `unlike:true`.                                                                                                     |
 | `moderation` | `facebook_delete_comment`            | `irreversible` | PERMANENTLY delete up to 50 comments.                                                                                                                                      |
-| `moderation` | `facebook_private_reply`             | `irreversible` | Send a private message to the author of a comment, or of a visitor post on the Page (post_id).                                                                             |
+| `moderation` | `facebook_send_private_reply`        | `irreversible` | Send a private message to the author of a comment, or of a visitor post on the Page (post_id).                                                                             |
 | `moderation` | `facebook_block_user`                |  `reversible`  | Add up to 50 PSIDs to the Page's blocked list: they can no longer comment on the Page or message it.                                                                       |
 | `moderation` | `facebook_unblock_user`              |  `reversible`  | Remove up to 50 PSIDs from the Page's blocked list, restoring their ability to comment and message.                                                                        |
 | `moderation` | `facebook_get_moderation_settings`   |     `read`     | Read the Page's moderation settings: the blocked-word list (comments containing one are hidden automatically), the profanity filter level (OFF, MEDIUM, STRONG) and…       |

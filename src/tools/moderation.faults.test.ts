@@ -45,8 +45,8 @@ test('every moderation id that reaches a path refuses a value addressing another
     ['facebook_list_comments', (id) => ({ object_id: id })],
     ['facebook_get_comment', (id) => ({ comment_id: id })],
     ['facebook_reply_to_comment', (id) => ({ comment_id: id, message: 'thanks!' })],
-    ['facebook_private_reply', (id) => ({ comment_id: id, message: 'thanks!' })],
-    ['facebook_hide_comment', (id) => ({ comment_ids: [id], hidden: true })],
+    ['facebook_send_private_reply', (id) => ({ comment_id: id, message: 'thanks!' })],
+    ['facebook_set_comment_visibility', (id) => ({ comment_ids: [id], hidden: true })],
     ['facebook_delete_comment', (id) => ({ comment_ids: [id] })],
   ];
 
@@ -78,8 +78,8 @@ test('the moderation id shapes still accept every id Graph actually mints', () =
       ['facebook_list_comments', { object_id: id }],
       ['facebook_get_comment', { comment_id: id }],
       ['facebook_reply_to_comment', { comment_id: id, message: 'thanks!' }],
-      ['facebook_private_reply', { comment_id: id, message: 'thanks!' }],
-      ['facebook_hide_comment', { comment_ids: [id], hidden: true }],
+      ['facebook_send_private_reply', { comment_id: id, message: 'thanks!' }],
+      ['facebook_set_comment_visibility', { comment_ids: [id], hidden: true }],
       ['facebook_delete_comment', { comment_ids: [id] }],
     ] as readonly (readonly [string, Record<string, unknown>])[]) {
       assert.equal(
@@ -180,12 +180,12 @@ test('an unblock sweep cancelled while a DELETE is on the wire is journaled atte
   assert.equal(harness.journal.entries[0]?.outcome, 'attempted');
 });
 
-test('facebook_private_reply names the read permission its pre-flight comment read needs', () => {
+test('facebook_send_private_reply names the read permission its pre-flight comment read needs', () => {
   // Meta: sending a private reply needs pages_messaging and the MESSAGING task.
   // The tool ALSO reads the comment first (the 7-day window and author check),
   // and that GET needs pages_read_engagement — without it the call fails before
   // any send, which the description must not leave the model to discover.
-  const description = tool('facebook_private_reply').description;
+  const description = tool('facebook_send_private_reply').description;
   assert.match(description, /pages_messaging/);
   assert.match(description, /MESSAGING task/);
   assert.match(description, /pages_read_engagement/);
@@ -250,7 +250,7 @@ test('a private reply refused at connect time is journaled failed, not attempted
   const { fb, ctx, journal } = makeHarness();
   fb.on((r) => r.method === 'GET', fbOk(rawComment()));
   fb.on((r) => r.method === 'POST', fbErr(transportFaultError('ENOTFOUND')));
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
 
   const preview = body(await pr.handler(PRIVATE_REPLY_ARGS, ctx));
   await assert.rejects(() =>
@@ -283,7 +283,7 @@ test('a private reply cut off by a mid-flight reset stays journaled attempted', 
   const { fb, ctx, journal } = makeHarness();
   fb.on((r) => r.method === 'GET', fbOk(rawComment()));
   fb.on((r) => r.method === 'POST', fbErr(transportFaultError('ECONNRESET')));
-  const pr = tool('facebook_private_reply');
+  const pr = tool('facebook_send_private_reply');
 
   const preview = body(await pr.handler(PRIVATE_REPLY_ARGS, ctx));
   await assert.rejects(() =>
@@ -300,7 +300,7 @@ test('a hide sweep that hits a dead Page token evicts the cached token', async (
   fb.on((r) => r.method === 'POST' && r.path === '/c2', fbErr(tokenDeadError()));
   fb.on((r) => r.method === 'POST' && r.path === '/c3', fbOk({ success: true }));
 
-  await tool('facebook_hide_comment').handler(
+  await tool('facebook_set_comment_visibility').handler(
     { comment_ids: ['c1', 'c2', 'c3'], hidden: true },
     ctx,
   );
@@ -318,7 +318,7 @@ test('a hide sweep stops at a dead Page token and reports the rest as not attemp
   fb.on((r) => r.method === 'POST' && r.path === '/c3', fbOk({ success: true }));
 
   const payload = body(
-    await tool('facebook_hide_comment').handler(
+    await tool('facebook_set_comment_visibility').handler(
       { comment_ids: ['c1', 'c2', 'c3'], hidden: true },
       ctx,
     ),
@@ -423,7 +423,7 @@ test('a comment that is merely gone does not evict the Page token', async () => 
   fb.on((r) => r.method === 'POST' && r.path === '/c2', fbOk({ success: true }));
 
   const payload = body(
-    await tool('facebook_hide_comment').handler(
+    await tool('facebook_set_comment_visibility').handler(
       { comment_ids: ['c1', 'c2'], hidden: true },
       ctx,
     ),
@@ -489,7 +489,7 @@ test('a hide sweep stops at a rate limit and reports the rest as not attempted',
   fb.on((r) => r.method === 'POST' && r.path === '/c3', fbOk({ success: true }));
 
   const payload = body(
-    await tool('facebook_hide_comment').handler(
+    await tool('facebook_set_comment_visibility').handler(
       { comment_ids: ['c1', 'c2', 'c3'], hidden: true },
       ctx,
     ),

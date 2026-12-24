@@ -58,6 +58,8 @@
 //     on the raw value (as it must), and the text is recovered by parsing the
 //     delimited body; `ctx.unwrap` is still applied first so the smoke keeps
 //     working if the envelope ever moves to the object form.
+//     A LIST of comments does arrive in that object envelope, once for the whole
+//     list (OD-5): `assertTaintedRows` checks it on the raw value.
 //
 // CONFIRMATION (scripts/smoke/README.md, "Confirmation")
 //
@@ -122,6 +124,25 @@ function assertEnvelope(ctx, raw, what) {
   ctx.assert(
     raw.slice(0, begin).includes('UNTRUSTED'),
     `${what}: the injection warning does not precede the content`,
+  );
+}
+
+/**
+ * Assert that a listing's rows arrive in ONE object envelope (OD-5): the marker,
+ * a non-empty warning and the rows under `content`. A bare array fails.
+ */
+function assertTaintedRows(ctx, raw, what) {
+  ctx.assert(
+    raw !== null && typeof raw === 'object' && raw.__tainted === true,
+    `${what}: the rows reached the model outside a taint envelope`,
+  );
+  ctx.assert(
+    typeof raw.warning === 'string' && raw.warning.trim() !== '',
+    `${what}: the taint envelope carries no warning`,
+  );
+  ctx.assert(
+    Array.isArray(raw.content),
+    `${what}: the taint envelope has no rows under \`content\``,
   );
 }
 
@@ -312,13 +333,7 @@ registerSmoke({
       ids.includes(replyId),
       'filter:"stream" did not flatten the reply into the listing',
     );
-    for (const item of comments) {
-      assertEnvelope(ctx, item?.content, `listed comment ${item?.id}`);
-      ctx.assert(
-        item?.message === undefined,
-        `listed comment ${item?.id} carries a plain, unwarned message field`,
-      );
-    }
+    assertTaintedRows(ctx, listed.comments, `comments on ${postId}`);
     const totalCount = listed.summary?.totalCount;
     if (typeof totalCount === 'number') {
       ctx.assert(
@@ -456,15 +471,11 @@ registerSmoke({
         continue;
       }
 
+      assertTaintedRows(ctx, result.comments, `comments on ${post.id}`);
       for (const comment of comments) {
-        assertEnvelope(ctx, comment?.content, `comment ${comment?.id} on ${post.id}`);
-        ctx.assert(
-          comment?.message === undefined && comment?.authorName === undefined,
-          `comment ${comment?.id} leaked visitor text outside the taint envelope`,
-        );
         ctx.assert(
           typeof comment?.id === 'string' && comment.id.length > 0,
-          'a listed comment carries no id outside the envelope, so it cannot be moderated',
+          'a listed comment carries no id, so it cannot be moderated',
         );
       }
       ctx.log.step(`${comments.length} tainted comment(s) on ${post.id}`);

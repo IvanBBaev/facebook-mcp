@@ -44,7 +44,7 @@ import {
 // 5. Bulk semantics (CC-MOD-5, CC-MOD-1)
 // ---------------------------------------------------------------------------
 
-test('facebook_hide_comment gives every id its own outcome and never fails the batch', async () => {
+test('facebook_set_comment_visibility gives every id its own outcome and never fails the batch', async () => {
   const { fb, ctx } = makeHarness();
   fb.on((r) => r.method === 'POST' && r.path === '/c1', fbOk({ success: true }));
   fb.on((r) => r.method === 'POST' && r.path === '/c2', fbErr(permissionError()));
@@ -53,7 +53,7 @@ test('facebook_hide_comment gives every id its own outcome and never fails the b
   fb.on((r) => r.method === 'GET' && r.path === '/c3', fbErr(goneError()));
 
   const payload = body(
-    await tool('facebook_hide_comment').handler(
+    await tool('facebook_set_comment_visibility').handler(
       { comment_ids: ['c1', 'c2', 'c3'], hidden: true },
       ctx,
     ),
@@ -86,7 +86,7 @@ test('a bulk hide where every id fails does not claim the rest were applied', as
   fb.on((r) => r.method === 'POST', fbErr(permissionError()));
 
   const payload = body(
-    await tool('facebook_hide_comment').handler(
+    await tool('facebook_set_comment_visibility').handler(
       { comment_ids: ['c1', 'c2'], hidden: true },
       ctx,
     ),
@@ -131,7 +131,7 @@ test('a partially failed bulk hide stays applied — some ids really did land', 
   fb.on((r) => r.method === 'POST' && r.path === '/c2', fbErr(permissionError()));
 
   const payload = body(
-    await tool('facebook_hide_comment').handler(
+    await tool('facebook_set_comment_visibility').handler(
       { comment_ids: ['c1', 'c2'], hidden: true },
       ctx,
     ),
@@ -154,7 +154,7 @@ test('a bulk hide whose ids all came back ambiguous is not journaled as a failur
   fb.on((r) => r.method === 'POST', fbErr(ambiguousWriteError()));
 
   const payload = body(
-    await tool('facebook_hide_comment').handler(
+    await tool('facebook_set_comment_visibility').handler(
       { comment_ids: ['c1', 'c2'], hidden: true },
       ctx,
     ),
@@ -188,7 +188,7 @@ test('a bulk note never calls an unproven id "still to do"', async () => {
   fb.on((r) => r.method === 'POST' && r.path === '/c2', fbErr(ambiguousWriteError()));
 
   const payload = body(
-    await tool('facebook_hide_comment').handler(
+    await tool('facebook_set_comment_visibility').handler(
       { comment_ids: ['c1', 'c2'], hidden: true },
       ctx,
     ),
@@ -206,7 +206,7 @@ test('a bulk note never calls an unproven id "still to do"', async () => {
   assert.match(note, /unproven|ambiguous/i, note);
 });
 
-test('facebook_hide_comment refuses an absent or undefined `hidden` before any request', async () => {
+test('facebook_set_comment_visibility refuses an absent or undefined `hidden` before any request', async () => {
   const { fb, ctx } = makeHarness();
   fb.on((r) => r.method === 'POST', fbOk({ success: true }));
 
@@ -217,12 +217,12 @@ test('facebook_hide_comment refuses an absent or undefined `hidden` before any r
   // treats a missing field as "delete" either — the verb is named there now —
   // but this tool must still refuse the call rather than guess a direction.)
   await assert.rejects(
-    () => tool('facebook_hide_comment').handler({ comment_ids: ['c1'] }, ctx),
+    () => tool('facebook_set_comment_visibility').handler({ comment_ids: ['c1'] }, ctx),
     /hidden/i,
   );
   await assert.rejects(
     () =>
-      tool('facebook_hide_comment').handler(
+      tool('facebook_set_comment_visibility').handler(
         { comment_ids: ['c1'], hidden: undefined },
         ctx,
       ),
@@ -232,12 +232,12 @@ test('facebook_hide_comment refuses an absent or undefined `hidden` before any r
   assert.equal(fb.calls.length, 0, 'no request escaped — least of all a DELETE');
 });
 
-test('facebook_hide_comment unhides through the same tool with hidden:false', async () => {
+test('facebook_set_comment_visibility unhides through the same tool with hidden:false', async () => {
   const { fb, ctx } = makeHarness();
   fb.on((r) => r.method === 'POST', fbOk({ success: true }));
 
   const payload = body(
-    await tool('facebook_hide_comment').handler(
+    await tool('facebook_set_comment_visibility').handler(
       { comment_ids: ['c1'], hidden: false },
       ctx,
     ),
@@ -253,7 +253,10 @@ test('a bulk call above the 50-id cap is rejected before any request is made', a
 
   await assert.rejects(
     () =>
-      tool('facebook_hide_comment').handler({ comment_ids: tooMany, hidden: true }, ctx),
+      tool('facebook_set_comment_visibility').handler(
+        { comment_ids: tooMany, hidden: true },
+        ctx,
+      ),
     /<=50 items/,
   );
   await assert.rejects(
@@ -265,7 +268,11 @@ test('a bulk call above the 50-id cap is rejected before any request is made', a
     /<=50 items/,
   );
   await assert.rejects(
-    () => tool('facebook_hide_comment').handler({ comment_ids: [], hidden: true }, ctx),
+    () =>
+      tool('facebook_set_comment_visibility').handler(
+        { comment_ids: [], hidden: true },
+        ctx,
+      ),
     />=1 items/,
   );
 
@@ -278,7 +285,10 @@ test('exactly 50 ids are accepted — the cap is inclusive', async () => {
   const ids = Array.from({ length: MAX_BULK_IDS }, (_, i) => `c${String(i)}`);
 
   const payload = body(
-    await tool('facebook_hide_comment').handler({ comment_ids: ids, hidden: true }, ctx),
+    await tool('facebook_set_comment_visibility').handler(
+      { comment_ids: ids, hidden: true },
+      ctx,
+    ),
   );
 
   assert.equal(obj(payload.result).total, MAX_BULK_IDS);
@@ -435,8 +445,8 @@ test('the package apply default still hides, unhides and likes in one call', asy
   fb.on((r) => r.method === 'POST', fbOk({ success: true }));
 
   for (const [name, args] of [
-    ['facebook_hide_comment', { comment_ids: ['c1'], hidden: true }],
-    ['facebook_hide_comment', { comment_ids: ['c1'], hidden: false }],
+    ['facebook_set_comment_visibility', { comment_ids: ['c1'], hidden: true }],
+    ['facebook_set_comment_visibility', { comment_ids: ['c1'], hidden: false }],
     ['facebook_like_comment', { comment_ids: ['c1'] }],
   ] as const) {
     const payload = body(await tool(name).handler(args, ctx));
@@ -599,7 +609,7 @@ test('an id unreadable at preview but readable at apply diverges instead of bein
     fbOk({ id: 'c2', message: 'never previewed', is_hidden: false }),
   );
   fb.on((r) => r.method === 'POST', fbOk({ success: true }));
-  const hide = tool('facebook_hide_comment');
+  const hide = tool('facebook_set_comment_visibility');
 
   const preview = body(
     await hide.handler({ comment_ids: ['c1', 'c2'], hidden: true }, ctx),
