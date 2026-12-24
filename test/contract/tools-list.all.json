@@ -4292,12 +4292,12 @@
     },
     {
       "annotations": {
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": true,
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Change the Page's public business fields: about, description, website, phone, opening hours, is_always_open and temporary_status. Only the fields you pass are touched, and only those that differ from the current profile are sent. The preview shows each field before → after (keep it: the before-values undo the edit), and apply needs its plan_id; a profile changed by someone else after the preview makes the plan diverge. Needs a PAGE token with pages_manage_metadata and the EDIT_PROFILE task.",
+      "description": "Change the Page's public business fields: about, description, website, phone, opening hours, is_always_open and temporary_status. Only the fields you pass are touched, and only those that differ from the current profile are sent. The preview shows each field before → after (keep it: the before-values undo the edit), and apply needs its plan_id and a human’s approval; a profile changed by someone else after the preview makes the plan diverge. Needs a PAGE token with pages_manage_metadata and the EDIT_PROFILE task.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -4310,6 +4310,11 @@
           "apply": {
             "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
+          },
+          "confirm_token": {
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
+            "minLength": 1,
+            "type": "string"
           },
           "description": {
             "description": "Long description, 1-5000 characters.",

@@ -702,7 +702,7 @@ A name none of them recognize fails at startup rather than being ignored.
 | `ads`        | `facebook_update_ad_set_targeting`   |    `spend`     | Change only the countries and/or the age range of one ad set's audience; everything else in its targeting is kept exactly as it is, except that an unset Advantage+…       |
 | `ads`        | `facebook_duplicate_ad_object`       | `irreversible` | Copy one campaign, ad set or ad into a new PAUSED copy (an ad set copy stays in its campaign, an ad copy in its ad set).                                                   |
 | `ads`        | `facebook_boost_post`                | `irreversible` | Boost one existing Page post: create a campaign, ad set, ad creative and ad that promote it.                                                                               |
-| `page_admin` | `facebook_update_page_profile`       |  `reversible`  | Change the Page's public business fields: about, description, website, phone, opening hours, is_always_open and temporary_status.                                          |
+| `page_admin` | `facebook_update_page_profile`       | `irreversible` | Change the Page's public business fields: about, description, website, phone, opening hours, is_always_open and temporary_status.                                          |
 
 <!-- END GENERATED -->
 

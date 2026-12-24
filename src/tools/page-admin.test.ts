@@ -1,8 +1,8 @@
 // Tests for the `page_admin` tool package (organic F8):
 // facebook_update_page_profile through the production write gate.
 //
-// Covered: the package invariants (opt-in, plan by default, one reversible
-// tool), the preview with before → after lines and no POST, the plan-bound
+// Covered: the package invariants (opt-in, plan by default, one
+// irreversible tool), the preview with before → after lines and no POST, the plan-bound
 // apply that sends only the changing fields and re-reads them, a profile
 // changed after the preview diverging without a write, the verdicts (accepted
 // but read back differently ⇒ attempted; success:false ⇒ failed; a refused POST
@@ -25,6 +25,7 @@ import {
   type FakeFbRequest,
   type MemoryJournal,
 } from '../core/fakes/index.js';
+import type { ConfirmationRequest, WriteEvidence } from '../core/types.js';
 import { GraphApiError } from '../core/index.js';
 import type {
   Confirmer,
@@ -39,6 +40,8 @@ import type {
 } from '../core/index.js';
 import { createWriteGate } from '../mcp/index.js';
 
+import { MAX_EVIDENCE_ITEMS } from '../mcp/evidence.js';
+
 import { createPageAdminPackage } from './page-admin.js';
 import type { WriteToolContext } from './shared.js';
 
@@ -47,6 +50,9 @@ const ALWAYS_CONFIRMS: Confirmer = {
 };
 
 const TOOL = 'facebook_update_page_profile';
+
+/** Profile reads before the POST: the preview, the apply, and after the approval. */
+const APPLY_READS = 3;
 
 const PAGE: ResolvedPage = {
   pageId: '900',
@@ -99,14 +105,18 @@ interface Harness {
 }
 
 /** A context wired like the server's, in the package's own `plan` mode. */
-function makeHarness(opts: { readonly writeMode?: WriteMode } = {}): Harness {
+function makeHarness(
+  opts: { readonly writeMode?: WriteMode; readonly confirmer?: Confirmer } = {},
+): Harness {
   const fb = createFakeFbRequest();
   const pages = createFakePageResolver({ default: PAGE });
   const clock = createFakeClock(Date.parse('2026-10-27T10:00:00Z'));
   const journal = createMemoryJournal(clock);
   let planSeq = 0;
   const writeGate = createWriteGate({
-    confirmer: ALWAYS_CONFIRMS,
+    confirmer: opts.confirmer ?? ALWAYS_CONFIRMS,
+    // Nothing untrusted was read: a prompt below is the tier's, not the latch's.
+    sessionTainted: () => false,
     clock,
     journal,
     defaultWriteMode: opts.writeMode ?? 'plan',
@@ -177,7 +187,7 @@ async function previewThenApply(
 // Package invariants
 // ---------------------------------------------------------------------------
 
-test('page_admin is opt-in, plan by default, with one reversible tool', () => {
+test('page_admin is opt-in, plan by default, with one irreversible, destructive tool', () => {
   assert.equal(PACKAGE.name, 'page_admin');
   assert.equal(PACKAGE.enabledByDefault, false);
   assert.equal(PACKAGE.writeModeDefault, 'plan');
@@ -186,8 +196,8 @@ test('page_admin is opt-in, plan by default, with one reversible tool', () => {
     [TOOL],
   );
   const spec = tool(TOOL);
-  assert.equal(spec.writeTier, 'reversible');
-  assert.equal(spec.annotations.destructiveHint, false);
+  assert.equal(spec.writeTier, 'irreversible');
+  assert.equal(spec.annotations.destructiveHint, true);
   assert.equal(spec.annotations.idempotentHint, true);
 });
 
@@ -242,7 +252,7 @@ test('apply sends only the changing fields, hours as JSON, and verifies them', a
     { day: 'mon', open: '09:00', close: '18:00' },
     { day: 'fri', open: '18:00', close: '02:00' },
   ];
-  fb.on(isRead, fbOk(PROFILE), 2);
+  fb.on(isRead, fbOk(PROFILE), APPLY_READS);
   fb.on(isWrite, fbOk({ success: true }));
   fb.on(
     isRead,
@@ -302,7 +312,7 @@ test('a profile changed after the preview diverges without writing', async () =>
 
 test('a field Graph reads back differently makes the write attempted', async () => {
   const { fb, journal, ctx } = makeHarness();
-  fb.on(isRead, fbOk(PROFILE), 2);
+  fb.on(isRead, fbOk(PROFILE), APPLY_READS);
   fb.on(isWrite, fbOk({ success: true }));
   fb.on(isRead, fbOk({ ...PROFILE, phone: '+15550199' }));
 
@@ -332,7 +342,7 @@ test('success:false is a failed write that claims no change', async () => {
 
 test('a re-read that fails after a confirmed write stays applied, flagged unverified', async () => {
   const { fb, ctx } = makeHarness();
-  fb.on(isRead, fbOk(PROFILE), 2);
+  fb.on(isRead, fbOk(PROFILE), APPLY_READS);
   fb.on(isWrite, fbOk({ success: true }));
   fb.on(
     isRead,
@@ -433,4 +443,105 @@ test('a request whose every field already holds its value is refused', async () 
     (err: unknown) => isValidation(err) && /already hold/.test((err as Error).message),
   );
   assert.equal(posts(fb).length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Human approval and evidence (SD-1, SEC-03)
+// ---------------------------------------------------------------------------
+
+/** A confirmer that records what it was asked and gives one answer. */
+function recordingConfirmer(confirmed: boolean) {
+  const asked: { request: ConfirmationRequest; token: string | undefined }[] = [];
+  const confirmer: Confirmer = {
+    confirm: (request, token) => {
+      asked.push({ request, token });
+      return Promise.resolve({
+        confirmed,
+        method: confirmed ? 'operator_token' : 'denied',
+      });
+    },
+  };
+  return { asked, confirmer };
+}
+
+test('every apply asks a human, in apply mode and with nothing untrusted read (SD-1)', async () => {
+  const { asked, confirmer } = recordingConfirmer(false);
+  const { fb, ctx } = makeHarness({ writeMode: 'apply', confirmer });
+  fb.on(isRead, fbOk(PROFILE));
+  fb.on(isWrite, fbOk({ success: true }));
+  const args = { phone: '+1 555 0199' };
+  const preview = body(await tool(TOOL).handler(args, ctx));
+  assert.equal(preview.status, 'preview', 'FB_WRITE_MODE=apply never applies it');
+  assert.match((preview.warnings as string[]).join('\n'), /needs a human’s approval/);
+
+  await assert.rejects(
+    () => tool(TOOL).handler({ ...args, apply: true, plan_id: preview.planId }, ctx),
+    /confirmation denied/,
+  );
+  assert.equal(posts(fb).length, 0, 'a refused approval must not write');
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0]?.request.tier, 'irreversible');
+});
+
+test('confirm_token reaches the confirmer and the approver sees current beside new', async () => {
+  const { asked, confirmer } = recordingConfirmer(true);
+  const { fb, ctx } = makeHarness({ confirmer });
+  fb.on(isRead, fbOk(PROFILE), APPLY_READS);
+  fb.on(isWrite, fbOk({ success: true }));
+  fb.on(isRead, fbOk({ ...PROFILE, phone: '+1 555 0199', description: 'First text.' }));
+  const args = { phone: '+1 555 0199', description: 'First text.' };
+  const preview = body(await tool(TOOL).handler(args, ctx));
+  const applied = body(
+    await tool(TOOL).handler(
+      { ...args, apply: true, plan_id: preview.planId, confirm_token: 'approval' },
+      ctx,
+    ),
+  );
+  assert.equal(applied.status, 'applied');
+  assert.equal(asked[0]?.token, 'approval');
+  const expected: readonly WriteEvidence[] = [
+    { label: 'description, current', value: '(empty)', trusted: true },
+    { label: 'description, new', value: 'First text.' },
+    { label: 'phone, current', value: '+1 555 0100' },
+    { label: 'phone, new', value: '+1 555 0199' },
+  ];
+  assert.deepEqual(asked[0]?.request.evidence, expected);
+  assert.deepEqual(obj(preview.evidence).content, expected);
+  assert.equal(obj(preview.evidence).__tainted, true);
+});
+
+test('long texts never push a changed field out of the evidence', async () => {
+  const { fb, ctx } = makeHarness();
+  fb.on(isRead, fbOk({ ...PROFILE, description: 'old '.repeat(400) }));
+  const preview = body(
+    await tool(TOOL).handler(
+      {
+        about: 'New about.',
+        description: 'new '.repeat(1000),
+        website: 'https://example.com/new',
+        phone: '+1 555 0199',
+        is_always_open: true,
+        temporary_status: 'TEMPORARILY_CLOSED',
+      },
+      ctx,
+    ),
+  );
+  const items = obj(preview.evidence).content as WriteEvidence[];
+  const shown = items.slice(0, MAX_EVIDENCE_ITEMS).map(({ label }) => label);
+  for (const field of [
+    'about',
+    'description',
+    'website',
+    'phone',
+    'is_always_open',
+    'temporary_status',
+  ]) {
+    for (const side of ['current', 'new']) {
+      assert.ok(
+        shown.some((label) => label.startsWith(`${field}, ${side}`)),
+        `${field}, ${side}`,
+      );
+    }
+  }
+  assert.equal(items.at(-1)?.label, 'Not shown', 'the cut is stated');
 });

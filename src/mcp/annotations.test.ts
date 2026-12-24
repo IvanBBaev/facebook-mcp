@@ -384,7 +384,7 @@ test('the default `core` profile ships 53 tools — everything except `ads` and 
   );
 });
 
-test('the surface splits 35 read / 34 write (22 reversible, 10 irreversible, 2 spend)', () => {
+test('the surface splits 35 read / 34 write (21 reversible, 11 irreversible, 2 spend)', () => {
   const read = REGISTRY.tools.filter((tool) => hintsOf(tool)['readOnlyHint'] === true);
   const write = REGISTRY.tools.filter((tool) => tool.writeTier !== undefined);
 
@@ -399,7 +399,7 @@ test('the surface splits 35 read / 34 write (22 reversible, 10 irreversible, 2 s
   }
   assert.deepEqual(
     byTier,
-    { reversible: 22, irreversible: 10, spend: 2 },
+    { reversible: 21, irreversible: 11, spend: 2 },
     'the write-tier distribution changed. The two `spend` tools are ' +
       '`facebook_update_ad_object` (resuming delivery or raising a budget) and ' +
       '`facebook_update_ad_set_targeting` (who the budget is spent on), the only tools ' +
