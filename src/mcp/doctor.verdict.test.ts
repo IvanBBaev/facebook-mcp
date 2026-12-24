@@ -327,7 +327,7 @@ test('a partially-scoped package is a warning, not a failure', async () => {
 
 test('every package blocked is one failure, not a pile of warnings', async () => {
   const { fb, deps } = makeDeps({
-    packages: [pkg('insights', ['facebook_page_insights'])],
+    packages: [pkg('insights', ['facebook_get_page_insights'])],
   });
   // A stated, far-off expiry: this test counts findings by area, and a token
   // whose expiry Graph never stated is a (correct) second finding.

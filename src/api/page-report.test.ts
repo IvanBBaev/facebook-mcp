@@ -529,7 +529,9 @@ test('buildPageReport: a failed published_posts read isolates the top-posts sect
     fbOk(insightsBody(series(REACH_METRIC, 'days_28', [['2026-10-24', 1]]))),
   );
   const report = await buildPageReport(fb.fn, options());
-  assert.deepEqual(report.topPosts, { error: { code: 190, message: '(#190) failure' } });
+  assert.deepEqual(report.topPosts, {
+    error: { code: 'graph_error', graphCode: 190, message: '(#190) failure' },
+  });
   assert.equal(report.views?.value, 9840);
 });
 
@@ -541,7 +543,11 @@ test('buildPageReport: a failed post-insights read is reported per item', async 
   const report = await buildPageReport(fn, options());
   const top = items(report);
   assert.ok(top[0]?.insights !== undefined);
-  assert.deepEqual(top[1]?.insightsError, { code: 100 });
+  assert.deepEqual(top[1]?.insightsError, {
+    code: 'graph_error',
+    graphCode: 100,
+    message: '(#100) failure',
+  });
   assert.equal(top[1]?.insights, undefined);
 });
 
@@ -628,4 +634,18 @@ test('buildPageReport: top_posts 0 skips the post scan', async () => {
   const report = await buildPageReport(fb.fn, options({ topPosts: 0 }));
   assert.equal(report.topPosts, undefined);
   assert.ok(!fb.calls.some(isPosts));
+});
+
+test('buildPageReport: an open window is refused before any request', async () => {
+  const fb = createFakeFbRequest();
+  const open = {
+    boundary: '[since, until)',
+    timezone: 'America/Los_Angeles',
+    until_inclusive: false,
+  } as const;
+  await assert.rejects(
+    buildPageReport(fb.fn, options({ window: open })),
+    /needs a window with both/,
+  );
+  assert.equal(fb.calls.length, 0);
 });

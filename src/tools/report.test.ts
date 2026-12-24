@@ -11,6 +11,8 @@ import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { ZodError } from 'zod';
+
 import {
   createFakeClock,
   createFakeFbRequest,
@@ -21,7 +23,6 @@ import {
   type FakeFbRequest,
   type FakePageResolver,
 } from '../core/fakes/index.js';
-import { GraphApiError } from '../core/index.js';
 import type {
   FbRequest,
   Logger,
@@ -255,7 +256,7 @@ test('get_page_report: a bad window is rejected before the Page is resolved', as
     const spec = tool();
     await assert.rejects(
       spec.handler(spec.inputSchema.parse(input), ctx),
-      (err: unknown) => err instanceof GraphApiError && err.code === 100,
+      (err: unknown) => err instanceof ZodError,
       JSON.stringify(input),
     );
     assert.equal(pages.resolveCalls.length, 0);
@@ -357,6 +358,7 @@ test('get_posts_insights: latest reads published_posts first', async () => {
     postId: `${PAGE_ID}_3`,
     createdTime: '2026-10-22T09:00:00+0000',
     values: { post_media_view: 33 },
+    stable: { views: 33 },
   });
   assert.ok(!text.includes('paging'));
   assert.ok(!text.includes(PAGE_TOKEN));
@@ -380,7 +382,7 @@ test('get_posts_insights: exactly one of post_ids / latest, checked before the P
     const spec = postsTool();
     await assert.rejects(
       spec.handler(spec.inputSchema.parse(input), ctx),
-      (err: unknown) => err instanceof GraphApiError && err.code === 100,
+      (err: unknown) => err instanceof ZodError,
       JSON.stringify(input),
     );
     assert.equal(pages.resolveCalls.length, 0);
@@ -446,4 +448,102 @@ test('get_posts_insights: output:csv writes a long table and returns counts, not
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('get_page_report: the figures come under stable keys too, reach included', async () => {
+  const { fb, ctx } = makeCtx();
+  serveHappy(fb);
+  const parsed = body(await tool().handler({}, ctx));
+  const stable = parsed.stable as { level: string; entries: Record<string, unknown>[] };
+  assert.equal(stable.level, 'page');
+  assert.deepEqual(
+    stable.entries.map((e) => [e.key, e.status, e.value]),
+    [
+      ['views', 'ok', 900],
+      ['viewers', 'ok', 640],
+      ['engagements', 'ok', 40],
+      ['followers', 'ok', 104],
+      ['follows', 'ok', 5],
+      ['unfollows', 'ok', 1],
+      ['unfollows_unique', 'removed', null],
+      ['page_views', 'ok', 12],
+    ],
+  );
+  const top = parsed.topPosts as {
+    items: { stable: unknown }[];
+    stable: { level: string; columns: Record<string, unknown>[] };
+  };
+  assert.deepEqual(top.items[0]?.stable, { views: 77 });
+  assert.equal(top.stable.level, 'post');
+  assert.deepEqual(
+    top.stable.columns.map((c) => [c.key, c.source_metric, c.status]),
+    [
+      ['views', 'post_media_view', 'ok'],
+      ['viewers', 'post_total_media_view_unique', 'removed'],
+      ['clicks', 'post_clicks', 'removed'],
+    ],
+  );
+  assert.equal((parsed.window as Record<string, unknown>).until_inclusive, false);
+});
+
+test('get_page_report and get_posts_insights fit their declared schema at every size budget', async () => {
+  for (const maxResultChars of [500, 800, 1500, 4000, 25_000]) {
+    const { fb, ctx } = makeCtx(makeSettings({ maxResultChars }));
+    serveHappy(fb);
+    servePostInsights(fb, `${PAGE_ID}_2`, 20);
+    for (const [spec, args] of [
+      [tool(), {}],
+      [postsTool(), { post_ids: [`${PAGE_ID}_1`, `${PAGE_ID}_2`, '444_1'] }],
+    ] as const) {
+      const result = await spec.handler(args, ctx);
+      const verdict = spec.outputSchema?.safeParse(result.structuredContent);
+      assert.ok(verdict?.success, `${spec.name} @${String(maxResultChars)}`);
+    }
+  }
+});
+
+test('get_posts_insights: the table names the source once, a row holds only values', async () => {
+  const { fb, ctx } = makeCtx();
+  servePostInsights(fb, `${PAGE_ID}_1`, 10);
+  fb.on(
+    (req) => req.path === `/${PAGE_ID}_2/insights`,
+    fbOk({
+      data: [
+        { name: 'post_media_view', period: 'lifetime', values: [] },
+        {
+          name: 'post_reactions_by_type_total',
+          period: 'lifetime',
+          values: [{ value: { like: 4 } }],
+        },
+      ],
+    }),
+  );
+  const parsed = body(
+    await postsTool().handler(
+      {
+        post_ids: [`${PAGE_ID}_1`, `${PAGE_ID}_2`, '444_1'],
+        metrics: ['post_media_view', 'post_reactions_by_type_total', 'post_x'],
+      },
+      ctx,
+    ),
+  );
+  const posts = parsed.posts as { stable?: unknown; error?: { code: string } }[];
+  assert.deepEqual(posts[0]?.stable, { views: 10 });
+  assert.deepEqual(posts[1]?.stable, { reactions: null }, 'an empty key is absent');
+  assert.equal(posts[2]?.stable, undefined);
+  assert.equal(posts[2]?.error?.code, 'invalid_arguments');
+  assert.deepEqual(parsed.stable, {
+    schema_version: 1,
+    level: 'post',
+    columns: [
+      { key: 'views', source_metric: 'post_media_view', status: 'ok', unverified: true },
+      {
+        key: 'reactions',
+        source_metric: 'post_reactions_by_type_total',
+        status: 'ok',
+        unverified: true,
+      },
+    ],
+    unmapped: ['post_x'],
+  });
 });

@@ -205,7 +205,7 @@ test('a partial scope grant marks the package partial and names the blocked tool
 
 test('a package with no satisfied tool is fully blocked', async () => {
   const { fb, deps } = makeDeps({
-    packages: [pkg('insights', ['facebook_page_insights', 'facebook_post_insights'])],
+    packages: [pkg('insights', ['facebook_get_page_insights', 'facebook_post_insights'])],
   });
   withDebugToken(fb, { type: 'USER', is_valid: true, scopes: ['pages_show_list'] });
 

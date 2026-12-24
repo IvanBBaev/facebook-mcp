@@ -18,20 +18,32 @@
 // The comparison, the reach, the post scan and each post's insights degrade to
 // a note or a per-section error instead of failing the whole report.
 
-import { GraphApiError, classifyGraphError } from '../core/index.js';
+import { GraphApiError } from '../core/index.js';
 import type { FbRequestFn } from '../core/index.js';
 import {
   INSIGHTS_MAX_WINDOW_DAYS,
+  InsightsArgumentError,
   PAGE_ELIGIBILITY_NOTE,
   checkWindow,
   fetchInsights,
   insightsDate,
   previousWindow,
+  rowErrorOf,
   type FollowerReconciliation,
   type InsightsResult,
   type InsightsWindow,
   type MetricSummary,
+  type RowError,
 } from './insights.js';
+import {
+  mergeStableInsights,
+  stableTable,
+  stableValues,
+  toStableInsights,
+  type StableInsights,
+  type StableInsightsTable,
+  type StableValues,
+} from './insights-schema.js';
 import { normalizeNode, type GraphRecord } from './posts-read.js';
 import { fetchPage } from './shared.js';
 
@@ -160,7 +172,9 @@ export interface TopPost {
   readonly shares: number;
   readonly engagement: number;
   readonly insights?: Readonly<Record<string, number>>;
-  readonly insightsError?: { readonly code: number };
+  /** The post's figures under stable keys; `topPosts.stable` names their source. */
+  readonly stable?: StableValues;
+  readonly insightsError?: RowError;
 }
 
 export type TopPostsSection =
@@ -169,11 +183,14 @@ export type TopPostsSection =
       readonly scanned: number;
       readonly scanTruncated: boolean;
       readonly items: readonly TopPost[];
+      readonly stable: StableInsightsTable;
     }
-  | { readonly error: { readonly code: number; readonly message: string } };
+  | { readonly error: RowError };
 
 export interface PageReport {
   readonly window: InsightsWindow;
+  /** The current window's reads under server-owned keys (V3-D10). */
+  readonly stable: StableInsights;
   readonly previousWindow?: ReportWindowView;
   readonly followers?: FollowersSection;
   readonly reach: ReachSection;
@@ -200,15 +217,6 @@ export interface PageReportOptions {
 // Pure helpers
 // ---------------------------------------------------------------------------
 
-/** A client-side parameter error, classified through the shared matrix (code 100). */
-function validationError(message: string): GraphApiError {
-  return new GraphApiError(message, {
-    code: 100,
-    httpStatus: 400,
-    action: classifyGraphError({ code: 100, message }),
-  });
-}
-
 function shiftDate(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * MS_PER_DAY)
     .toISOString()
@@ -230,7 +238,8 @@ export function resolveReportWindow(input: {
 }): InsightsWindow {
   if (input.window === 'custom') {
     if (input.since === undefined || input.until === undefined) {
-      throw validationError(
+      throw new InsightsArgumentError(
+        input.since === undefined ? 'since' : 'until',
         'window "custom" needs both `since` (inclusive) and `until` (exclusive), as YYYY-MM-DD.',
       );
     }
@@ -243,7 +252,8 @@ export function resolveReportWindow(input: {
     });
   }
   if (input.since !== undefined || input.until !== undefined) {
-    throw validationError(
+    throw new InsightsArgumentError(
+      input.since !== undefined ? 'since' : 'until',
       `\`since\` and \`until\` are only accepted with window "custom"; "${input.window}" sets its own dates.`,
     );
   }
@@ -456,7 +466,8 @@ async function withPostInsights(
   fbRequest: FbRequestFn,
   opts: PageReportOptions,
   posts: readonly TopPost[],
-): Promise<TopPost[]> {
+): Promise<{ readonly items: TopPost[]; readonly stable: StableInsightsTable }> {
+  const views: (StableInsights | undefined)[] = posts.map(() => undefined);
   const out: TopPost[] = new Array<TopPost>(posts.length);
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -479,17 +490,25 @@ async function withPostInsights(
         for (const summary of result.metrics) {
           if (summary.value !== undefined) insights[summary.metric] = summary.value;
         }
-        out[index] = { ...post, insights };
+        const stable = toStableInsights('post', result);
+        views[index] = stable;
+        out[index] = { ...post, insights, stable: stableValues(stable) };
       } catch (err) {
         rethrowIfAborted(err, opts.signal);
-        out[index] = { ...post, insightsError: { code: errorCode(err) } };
+        out[index] = { ...post, insightsError: rowErrorOf(err) };
       }
     }
   };
   await Promise.all(
     Array.from({ length: Math.min(POST_INSIGHTS_CONCURRENCY, posts.length) }, worker),
   );
-  return out;
+  return {
+    items: out,
+    stable: stableTable(
+      'post',
+      views.filter((view) => view !== undefined),
+    ),
+  };
 }
 
 async function buildTopPosts(
@@ -503,19 +522,14 @@ async function buildTopPosts(
     scan = await scanPosts(fbRequest, opts, since, until);
   } catch (err) {
     rethrowIfAborted(err, opts.signal);
-    return {
-      error: {
-        code: errorCode(err),
-        message: err instanceof Error ? err.message : String(err),
-      },
-    };
+    return { error: rowErrorOf(err) };
   }
   const top = rankPosts(scan.candidates, opts.topBy).slice(0, opts.topPosts);
   return {
     rankedBy: opts.topBy,
     scanned: scan.scanned,
     scanTruncated: scan.truncated,
-    items: await withPostInsights(fbRequest, opts, top),
+    ...(await withPostInsights(fbRequest, opts, top)),
   };
 }
 
@@ -554,7 +568,10 @@ export async function buildPageReport(
 ): Promise<PageReport> {
   const { since, until, days } = opts.window;
   if (since === undefined || until === undefined || days === undefined) {
-    throw validationError('A Page report needs a window with both `since` and `until`.');
+    throw new InsightsArgumentError(
+      'window',
+      'A Page report needs a window with both `since` and `until`.',
+    );
   }
   const notes: string[] = [];
 
@@ -654,12 +671,19 @@ export async function buildPageReport(
     if (topPosts.scanTruncated) notes.push(SCAN_TRUNCATED_NOTE);
   }
 
+  const day = toStableInsights('page', current);
+  const stable =
+    reachCurrent === undefined
+      ? day
+      : mergeStableInsights(day, toStableInsights('page', reachCurrent));
+
   const insightsSummaries = [...current.metrics, ...(reachCurrent?.metrics ?? [])];
   const eligible = insightsSummaries.some((summary) => summary.points > 0);
   if (!eligible) notes.push(PAGE_ELIGIBILITY_NOTE);
 
   return {
     window: opts.window,
+    stable,
     ...(prevWindow?.since !== undefined &&
     prevWindow.until !== undefined &&
     previous !== undefined

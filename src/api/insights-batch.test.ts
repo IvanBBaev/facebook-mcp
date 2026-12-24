@@ -16,6 +16,7 @@ import {
   latestPostTargets,
   type PostsInsightsOptions,
 } from './insights-batch.js';
+import { InsightsArgumentError, rowErrorOf } from './insights.js';
 
 const PAGE_ID = '1234567890';
 const PAGE_TOKEN = 'EAA-PAGE-TOKEN-PLACEHOLDER';
@@ -178,7 +179,8 @@ test('fetchPostsInsights: one failing post becomes a row error, the rest answer'
   const table = await fetchPostsInsights(fb.fn, options());
 
   assert.equal(table.posts[1]?.postId, P2);
-  assert.equal(table.posts[1]?.error?.code, 10);
+  assert.equal(table.posts[1]?.error?.code, 'graph_error');
+  assert.equal(table.posts[1]?.error?.graphCode, 10);
   assert.equal(table.posts[1]?.values, undefined);
   assert.equal(table.posts[2]?.values?.['post_media_view'], 3000);
 });
@@ -206,7 +208,8 @@ test('fetchPostsInsights: a post on another Page is a row error with no Graph ca
   );
 
   assert.equal(fb.calls.length, 1);
-  assert.equal(table.posts[0]?.error?.code, 100);
+  assert.equal(table.posts[0]?.error?.code, 'invalid_arguments');
+  assert.equal(table.posts[0]?.error?.graphCode, undefined, 'Facebook was not asked');
   assert.match(table.posts[0]?.error?.message ?? '', /another Page/);
   assert.equal(table.posts[1]?.values?.['post_media_view'], 1000);
 });
@@ -338,4 +341,28 @@ test('latestPostTargets: one published_posts read with the limit', async () => {
     { postId: P1, createdTime: '2026-10-22T10:00:00+0000' },
     { postId: P2, createdTime: '2026-10-21T10:00:00+0000' },
   ]);
+});
+
+test('rowErrorOf speaks the error catalogue: string codes, Graph numbers apart', () => {
+  const action = {
+    category: 'permission',
+    retryable: false,
+    operatorText: 'Do X',
+  } as const;
+  assert.deepEqual(
+    rowErrorOf(new GraphApiError('no', { code: 10, httpStatus: 403, action })),
+    { code: 'graph_error', graphCode: 10, message: 'no', retryable: false, hint: 'Do X' },
+  );
+  assert.deepEqual(rowErrorOf(new GraphApiError('net', { code: 0, httpStatus: 0 })), {
+    code: 'request_failed',
+    message: 'net',
+  });
+  assert.deepEqual(rowErrorOf(new Error('boom')), {
+    code: 'request_failed',
+    message: 'boom',
+  });
+  assert.deepEqual(rowErrorOf('text'), { code: 'request_failed', message: 'text' });
+  const refused = rowErrorOf(new InsightsArgumentError('since', 'bad'));
+  assert.equal(refused.code, 'invalid_arguments');
+  assert.equal(refused.graphCode, undefined);
 });

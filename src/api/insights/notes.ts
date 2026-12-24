@@ -1,5 +1,6 @@
 // Model-facing honesty notes of the insights read (X09 split of `insights.ts`).
 
+import { TOOL_NAMES } from '../../core/tool-names.js';
 import { META_INSIGHTS_TIMEZONE, PAGE_INSIGHTS_LIKES_FLOOR } from './limits.js';
 import type { InsightRow, InsightsScope } from './model.js';
 
@@ -22,7 +23,7 @@ export const POST_EMPTY_NOTE =
   'Every requested metric came back empty. On a just-published post that is ' +
   'normal — post insights lag minutes to hours. If the ID is a Reel, its ' +
   'metrics are NOT on this edge at all: they live on /{video-id}/video_insights, ' +
-  'so re-read it with facebook_reel_insights and the VIDEO id ' +
+  `so re-read it with ${TOOL_NAMES.reelInsights} and the VIDEO id ` +
   '(facebook_list_reels lists it as each item `id`).';
 
 /**
