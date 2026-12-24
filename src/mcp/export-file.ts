@@ -56,7 +56,7 @@ export const exportOutputArg = z
   .strict()
   .optional()
   .describe(
-    'Write the FULL series to a local file in FB_EXPORT_DIR instead of returning rows. The row cap does not apply to the file; the inline result is the aggregate-mode summary (no rows, max_rows and aggregate are ignored) plus `export: {path, format, rows, bytes, sha256}`. Use it for long daily series that would otherwise be truncated.',
+    'Write the FULL series to a file in FB_EXPORT_DIR instead of returning rows (no row cap; max_rows and aggregate are ignored). The result has the summaries plus `export: {path, format, rows, bytes, sha256}`.',
   );
 
 /** The parsed `output` argument. */

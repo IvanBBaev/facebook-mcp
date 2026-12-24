@@ -115,7 +115,8 @@ These are properties the design commits to; grounded in the corpus:
   preview, and only an `apply:true` bound to that preview's `plan_id` posts.
   Neither the `moderation` package's `apply` default nor `FB_WRITE_MODE=apply`
   skips the preview. Verbs that carry no text (hide, unhide, like, unlike,
-  block, unblock) keep the one-call `apply` default. Plan-first makes a public
+  block, unblock) keep the one-call `apply` default; an explicit `apply:false`
+  always previews. Plan-first makes a public
   reply a deliberate two-step action, but both steps are still model calls; it
   is not a human confirmation.
 - **Append-only write journal.** Applied writes are recorded as structured

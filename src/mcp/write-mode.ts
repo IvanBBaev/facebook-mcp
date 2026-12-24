@@ -203,8 +203,8 @@ function hasPlanId(planId: PlanId | undefined): planId is PlanId {
  * gated to plan mode unless BOTH an explicit `apply:true` AND a `plan_id` are
  * present; the env default is ignored for them entirely (Security #3). A call that sets {@link AuthorizeInput.requirePlanId}
  * opts into that same two-step gate without raising its tier. Every other
- * `safe` / `reversible` write may be applied by an explicit `apply:true` OR by the
- * env/per-package default. Anything unauthorized degrades safely to a dry-run
+ * `safe` / `reversible` write may be applied by an explicit `apply:true` OR, when
+ * `apply` is absent, by the env/per-package default; `apply:false` is always a preview. Anything unauthorized degrades safely to a dry-run
  * preview (fail-safe: never mutate on ambiguity).
  */
 export function authorize(input: AuthorizeInput): GateDecision {
@@ -230,7 +230,7 @@ export function authorize(input: AuthorizeInput): GateDecision {
     return { mode: 'apply' };
   }
 
-  if (explicit || input.defaultWriteMode === 'apply') {
+  if (explicit || (input.apply === undefined && input.defaultWriteMode === 'apply')) {
     return { mode: 'apply' };
   }
   return {

@@ -45,6 +45,7 @@ import {
   withFollowableAdvice,
   type ToolAvailability,
 } from './errors.js';
+import { buildInstructions } from './instructions.js';
 import { progressReporterFor } from './progress.js';
 import { TolerantCallToolRequestSchema, toCallToolResult, toMcpTool } from './schema.js';
 
@@ -109,7 +110,10 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
 
   const server = new Server(
     { name: SERVER_NAME, version: deps.serverVersion },
-    { capabilities: { tools: {} } },
+    {
+      capabilities: { tools: {} },
+      instructions: buildInstructions(registry, settings),
+    },
   );
 
   // The elicitation seam is wired unconditionally: whether the connected client
@@ -127,8 +131,8 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
   // The session taint latch (SEC-01, C08): set by the first tool result that
   // carries untrusted content, read by every gate on every call, so from then
   // on an `outbound` write needs out-of-band confirmation. One per server and
-  // never reset — the server outlives a single HTTP session, so the latch
-  // errs toward confirming (an open owner question, changes/unreleased/c08.md).
+  // never reset: all HTTP sessions share one operator and one bearer, so they are
+  // one trust domain (V3-D22).
   const taintLatch = createTaintLatch();
 
   const gates = new Map<WriteMode, WriteGate>();
