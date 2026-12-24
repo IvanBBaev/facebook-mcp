@@ -359,7 +359,7 @@ test('the full surface is 69 tools across 8 packages', () => {
   );
 });
 
-test('the default `core` profile ships 53 tools — everything except `ads` and `page_admin`', () => {
+test('the `default` profile ships 53 tools — everything except `ads` and `page_admin`', () => {
   // `toolPackages: undefined` is what an operator who never set FB_TOOL_PACKAGES gets.
   const byDefault = createRegistry(PACKAGES, makeSettings());
   assert.deepEqual(

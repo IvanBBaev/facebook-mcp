@@ -98,8 +98,8 @@ const m = (profile: string, bytes: number): Measurement => ({
 
 const BUDGET: Budget = {
   slack: 100,
-  targets: { core: 500, all: 800 },
-  ceilings: { core: 1000, all: 2000 },
+  targets: { default: 500, all: 800 },
+  ceilings: { default: 1000, all: 2000 },
 };
 
 // ---------------------------------------------------------------------------
@@ -111,8 +111,8 @@ test('every named profile is measured, and the default profile is non-empty', ()
     measured.map((x) => x.profile),
     Object.keys(PROFILES),
   );
-  const core = measured.find((x) => x.profile === 'core');
-  assert.ok(core !== undefined && core.tools > 0 && core.bytes > 0);
+  const dflt = measured.find((x) => x.profile === 'default');
+  assert.ok(dflt !== undefined && dflt.tools > 0 && dflt.bytes > 0);
   for (const x of measured) {
     assert.ok(
       x.descriptionBytes + x.inputSchemaBytes + x.outputSchemaBytes < x.bytes,
@@ -167,62 +167,62 @@ test('the budget file is in canonical form', () => {
 // ---------------------------------------------------------------------------
 
 test('checkBudget: growth past a ceiling is a violation', () => {
-  const check = measure.checkBudget([m('core', 1001), m('all', 2000)], BUDGET);
-  assert.deepEqual(check.grown, [{ profile: 'core', bytes: 1001, ceiling: 1000 }]);
+  const check = measure.checkBudget([m('default', 1001), m('all', 2000)], BUDGET);
+  assert.deepEqual(check.grown, [{ profile: 'default', bytes: 1001, ceiling: 1000 }]);
   assert.deepEqual(check.tighten, []);
   assert.match(
     measure.describeViolations(check)[0] ?? '',
-    /core: 1001 B is over .*--allow-growth/,
+    /default: 1001 B is over .*--allow-growth/,
   );
 });
 
 test('checkBudget: a shrink within slack passes, past slack asks to tighten', () => {
-  const within = measure.checkBudget([m('core', 900), m('all', 2000)], BUDGET);
+  const within = measure.checkBudget([m('default', 900), m('all', 2000)], BUDGET);
   assert.deepEqual(measure.describeViolations(within), []);
 
-  const past = measure.checkBudget([m('core', 899), m('all', 2000)], BUDGET);
-  assert.deepEqual(past.tighten, [{ profile: 'core', bytes: 899, ceiling: 1000 }]);
+  const past = measure.checkBudget([m('default', 899), m('all', 2000)], BUDGET);
+  assert.deepEqual(past.tighten, [{ profile: 'default', bytes: 899, ceiling: 1000 }]);
   assert.match(measure.describeViolations(past)[0] ?? '', /Lock the gain in/);
 });
 
 test('checkBudget: unbudgeted and stale profiles are violations', () => {
-  const check = measure.checkBudget([m('core', 1000), m('reader', 10)], BUDGET);
+  const check = measure.checkBudget([m('default', 1000), m('reader', 10)], BUDGET);
   assert.deepEqual(check.unbudgeted, ['reader']);
   assert.deepEqual(check.stale, ['all']);
   assert.equal(measure.describeViolations(check).length, 2);
 });
 
 test('checkBudget: targets are reported as a gap, never as a violation', () => {
-  const check = measure.checkBudget([m('core', 1000), m('all', 700)], {
+  const check = measure.checkBudget([m('default', 1000), m('all', 700)], {
     ...BUDGET,
-    ceilings: { core: 1000, all: 700 },
+    ceilings: { default: 1000, all: 700 },
   });
   assert.deepEqual(measure.describeViolations(check), []);
   assert.deepEqual(check.gaps, [
-    { profile: 'core', bytes: 1000, target: 500, over: 500 },
+    { profile: 'default', bytes: 1000, target: 500, over: 500 },
     { profile: 'all', bytes: 700, target: 800, over: 0 },
   ]);
 });
 
 test('ratchetBudget: lowers ceilings freely and keeps slack and targets', () => {
-  const next = measure.ratchetBudget([m('core', 950), m('all', 1500)], BUDGET);
-  assert.deepEqual(next, { ...BUDGET, ceilings: { core: 950, all: 1500 } });
+  const next = measure.ratchetBudget([m('default', 950), m('all', 1500)], BUDGET);
+  assert.deepEqual(next, { ...BUDGET, ceilings: { default: 950, all: 1500 } });
 });
 
 test('ratchetBudget: refuses growth unless allowGrowth is set', () => {
   assert.throws(
-    () => measure.ratchetBudget([m('core', 1200), m('all', 1500)], BUDGET),
-    /refusing to raise the ceiling of core \(1000 -> 1200 B\)/,
+    () => measure.ratchetBudget([m('default', 1200), m('all', 1500)], BUDGET),
+    /refusing to raise the ceiling of default \(1000 -> 1200 B\)/,
   );
-  const next = measure.ratchetBudget([m('core', 1200), m('all', 1500)], BUDGET, {
+  const next = measure.ratchetBudget([m('default', 1200), m('all', 1500)], BUDGET, {
     allowGrowth: true,
   });
-  assert.equal(next.ceilings.core, 1200);
+  assert.equal(next.ceilings.default, 1200);
 });
 
 test('ratchetBudget: a profile without a target is refused', () => {
   assert.throws(
-    () => measure.ratchetBudget([m('core', 900), m('reader', 10)], BUDGET),
+    () => measure.ratchetBudget([m('default', 900), m('reader', 10)], BUDGET),
     /no target for profile\(s\) reader/,
   );
 });

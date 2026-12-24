@@ -67,7 +67,6 @@ import {
   videoIdArg,
   writeArgs,
   writeGateOf,
-  type WriteToolContext,
 } from './shared.js';
 
 // ---------------------------------------------------------------------------
@@ -151,7 +150,7 @@ function gateReturning(outcome: WriteOutcome<unknown>): StubGate {
 
 /** A context carrying the supplied gate (what the bootstrap builds for a write). */
 function makeWriteCtx(gate: WriteGate, overrides: Partial<Settings> = {}): ToolContext {
-  return { ...makeReadCtx(overrides), writeGate: gate } as WriteToolContext;
+  return { ...makeReadCtx(overrides), writeGate: gate };
 }
 
 function preview(overrides: Partial<PlanPreview> = {}): PlanPreview {

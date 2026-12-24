@@ -128,7 +128,7 @@ test('each profile gets the sections its tools need', () => {
   };
   const all = Object.keys(sections);
   const expected: Record<string, readonly string[]> = {
-    core: all.filter((s) => s !== 'money' && s !== 'readOnly'),
+    default: all.filter((s) => s !== 'money' && s !== 'readOnly'),
     all: all.filter((s) => s !== 'readOnly'),
     reader: ['paging', 'readOnly'],
     publisher: ['preview', 'human', 'outbound', 'paging'],

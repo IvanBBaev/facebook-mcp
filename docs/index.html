@@ -1700,8 +1700,8 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
               while dropping its writes. <code>core</code> is always on. All three read
               the same namespace of packages <em>and</em> profiles, and a profile wins
               over a same-spelled package — so <code>FB_TOOL_PACKAGES_DENY=core</code> denies
-              the whole <!-- BEGIN GENERATED: core-profile-size -->six<!-- END GENERATED -->-package core profile, not the single <code>core</code>
-              package.
+              the whole <!-- BEGIN GENERATED: default-profile-size -->six<!-- END GENERATED -->-package <code>default</code> profile, whose old name was
+              <code>core</code>, not the single <code>core</code> package.
             </p>
             <!-- version-note: remove when the next release is cut -->
             <p class="note warn" style="margin-top: 16px">
@@ -1710,7 +1710,7 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
               <code>FB_TOOL_PACKAGES_READONLY</code>) and
               <code>FB_PACKAGES_DENY</code> (since renamed to
               <code>FB_TOOL_PACKAGES_DENY</code>). The new names need a release after
-              0.8.0.
+              0.8.0. The <code>default</code> profile is called <code>core</code> there.
             </p>
           </div>
 
@@ -2450,10 +2450,11 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                     </tr>
                     <tr>
                       <td><code>FB_TOOL_PACKAGES</code></td>
-                      <td>core profile (all packages except <code>ads</code>)</td>
+                      <td><code>default</code> profile (all packages except <code>ads</code> and <code>page_admin</code>)</td>
                       <td>
-                        Comma-separated packages or profiles to enable. <code>core</code> is always
-                        forced on; <code>ads</code> is opt-in.
+                        Comma-separated packages or profiles to enable. The <code>core</code>
+                        package is always on; <code>ads</code> and <code>page_admin</code> are
+                        opt-in.
                       </td>
                     </tr>
                     <tr>

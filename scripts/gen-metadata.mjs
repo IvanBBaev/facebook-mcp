@@ -215,7 +215,7 @@ function generatePackageJson(currentText) {
  * the config documents the default in prose instead of quoting it.
  *
  * Installers pre-fill these fields, and the operator normally accepts what they
- * see: shipping `"core profile (all packages except \`ads\`)"` as the default of
+ * see: shipping `"the default profile (all packages except \`ads\`)"` as the default of
  * `FB_TOOL_PACKAGES` hands them a config the server refuses to start with. The
  * flag is explicit rather than inferred from `format`, so a new prose default
  * cannot slip through by having a format nobody thought to exclude.

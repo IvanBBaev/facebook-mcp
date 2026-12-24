@@ -413,13 +413,13 @@ export const env = Object.freeze([
     group: 'Tool surface',
     required: 'no',
     secret: false,
-    default: 'core profile (all packages except `ads`)',
+    default: '`default` profile (all packages except `ads` and `page_admin`)',
     defaultIsProse: true,
     format: 'string',
     summary:
-      'Comma-separated packages or profiles to enable. `core` is always forced on; `ads` is opt-in.',
+      'Comma-separated packages or profiles to enable. The `core` package is always on; `ads` and `page_admin` are opt-in.',
     description:
-      'Comma-separated tool packages or profiles to expose (e.g. core,posts,reader, or the profiles core|all|reader|publisher|moderator|ads). Omit for the default profile, which excludes ads.',
+      'Comma-separated tool packages or profiles to expose (e.g. posts,reader, or the profiles default|all|reader|publisher|moderator|ads). The core package is always loaded. Omit for the default profile, which excludes ads and page_admin.',
     example: '',
     userConfig: 'tool_packages',
     userConfigTitle: 'Tool packages',
@@ -433,7 +433,7 @@ export const env = Object.freeze([
     summary:
       'Packages or profiles to exclude even if `FB_TOOL_PACKAGES` enables them; the `core` package always survives.',
     description:
-      'Comma-separated packages OR profiles to exclude even when FB_TOOL_PACKAGES enables them; deny wins over allow. Profile names expand here exactly as they do in FB_TOOL_PACKAGES, and a profile beats a same-spelled package, so FB_TOOL_PACKAGES_DENY=core denies the whole six-package core profile rather than the single core package. The core package is then forced back on regardless, because its identity and diagnostic tools are what you need to debug the surface you just narrowed. An unrecognized name is a startup error, not a silently ignored token.',
+      'Comma-separated packages OR profiles to exclude even when FB_TOOL_PACKAGES enables them; deny wins over allow. Profile names expand here exactly as they do in FB_TOOL_PACKAGES, and a profile beats a same-spelled package. FB_TOOL_PACKAGES_DENY=default denies the six default packages, and so does core, the old name of that profile. The core package is then forced back on regardless, because its identity and diagnostic tools are what you need to debug the surface you just narrowed. An unrecognized name is a startup error, not a silently ignored token.',
     example: '',
   },
   {
@@ -457,7 +457,7 @@ export const env = Object.freeze([
     summary:
       'Packages or profiles whose write tools are not registered; their read tools stay.',
     description:
-      'Comma-separated packages OR profiles whose write tools are not registered at all; the read tools of those packages stay available. Profile names expand as they do in FB_TOOL_PACKAGES, so FB_TOOL_PACKAGES_READONLY=core makes every default package read-only in one token. An unrecognized name is a startup error.',
+      'Comma-separated packages OR profiles whose write tools are not registered at all; the read tools of those packages stay available. Profile names expand as they do in FB_TOOL_PACKAGES, so FB_TOOL_PACKAGES_READONLY=default makes every default package read-only in one token. An unrecognized name is a startup error.',
     example: '',
   },
   {

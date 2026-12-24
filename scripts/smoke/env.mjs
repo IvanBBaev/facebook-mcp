@@ -276,13 +276,12 @@ export function resolveSmokeEnv({
     }
   }
   // An empty declaration has to NARROW, not widen. `core` looks like the obvious
-  // fallback and is the opposite of one: it is a reserved PROFILE token that
-  // wins the shared namespace and expands to the six default packages
-  // (`src/mcp/packages.ts` — `PROFILES.core = DEFAULT_PROFILE_PACKAGES`), i.e.
-  // the widest surface short of `ads`. There is no token that expands to the
-  // `core` PACKAGE alone — but that package is always-on and SURVIVES a deny
+  // fallback and is the opposite of one: as a token it is the old name of the
+  // `default` PROFILE (`src/mcp/packages.ts`) and expands to the six default
+  // packages, the widest surface short of `ads`. There is no token that expands
+  // to the `core` PACKAGE alone — but that package is always-on and SURVIVES a deny
   // (`src/mcp/registry.ts`: `selected.add(ALWAYS_ON)` runs after the deny
-  // filter), so "select the core profile, then deny everything" resolves to
+  // filter), so "select the default profile, then deny everything" resolves to
   // exactly one package. That is the minimal surface, and it keeps the
   // invariant above true.
   //
@@ -290,7 +289,7 @@ export function resolveSmokeEnv({
   // smoke declares no packages because every tool it calls is in `core`.
   const denyEverythingButCore = packages.size === 0;
   if (denyEverythingButCore) {
-    packages.add('core');
+    packages.add('default');
   }
 
   return {

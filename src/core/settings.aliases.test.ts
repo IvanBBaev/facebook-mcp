@@ -145,3 +145,34 @@ test('SEC-04: spend-tier ads writes need FB_ADS_BUDGET_CEILING', () => {
   const { settings } = load({ FB_ADS_BUDGET_CEILING: '5000' });
   assert.equal(adsSpendCeilingProblem(settings), undefined);
 });
+
+for (const key of ['FB_TOOL_PACKAGES', 'FB_TOOL_PACKAGES_DENY', 'FB_PACKAGES_READONLY']) {
+  test(`I30: the old profile name core in ${key} is read as before and warned about`, () => {
+    const { settings, report } = load({ [key]: 'Core, reader' });
+    assert.equal(report.ok, true);
+    const read = {
+      FB_TOOL_PACKAGES: settings.toolPackages,
+      FB_TOOL_PACKAGES_DENY: settings.packagesDeny,
+      FB_PACKAGES_READONLY: settings.packagesReadonly,
+    }[key];
+    assert.deepEqual(read, ['core', 'reader']);
+
+    const notes = byCode(report.warnings, 'deprecated-setting').filter((p) =>
+      p.message.includes('profile'),
+    );
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0]?.field, key);
+    assert.match(
+      notes[0]?.message ?? '',
+      /now called "default"; write "default" instead/,
+    );
+  });
+}
+
+test('I30: the default profile under its current name gives no warning', () => {
+  const { report } = load({
+    FB_TOOL_PACKAGES: 'default,ads',
+    FB_TOOL_PACKAGES_DENY: 'posts',
+  });
+  assert.deepEqual(byCode(report.problems, 'deprecated-setting'), []);
+});

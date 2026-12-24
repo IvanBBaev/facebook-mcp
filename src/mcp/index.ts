@@ -22,6 +22,7 @@ export {
   createWriteGate,
   authorize,
   computeDivergence,
+  isWriteGate,
   WriteGateError,
   PLAN_IN_PROGRESS_MESSAGE,
   PLAN_TTL_MS,

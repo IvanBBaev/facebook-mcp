@@ -35,8 +35,8 @@ test('DEFAULT_PROFILE set mirrors the ordered constant', () => {
   assert.equal(DEFAULT_PROFILE.size, DEFAULT_PROFILE_PACKAGES.length);
 });
 
-test('the `core` profile expands to exactly the default surface', () => {
-  assert.deepEqual(sortByCanonical(expandSelection(['core'])), [
+test('the `default` profile expands to exactly the default surface', () => {
+  assert.deepEqual(sortByCanonical(expandSelection(['default'])), [
     'core',
     'reader',
     'posts',
@@ -69,7 +69,9 @@ test('page_admin is opt-in: not in the default profile', () => {
 // same-spelled package
 // ---------------------------------------------------------------------------
 
-test('profiles resolve before packages so `core` is the profile, not the lone package', () => {
+test('`core` is the old name of the `default` profile, not the lone package', () => {
+  assert.deepEqual(expandSelection(['core']), expandSelection(['default']));
+  assert.ok(!Object.keys(PROFILES).includes('core'));
   // If the single `core` package won, this would be just ['core'].
   assert.equal(expandSelection(['core']).length, DEFAULT_PROFILE_PACKAGES.length);
 });
@@ -90,10 +92,10 @@ test('expandSelection is case-insensitive, trims, and skips blanks', () => {
 });
 
 test('expandSelection de-duplicates overlapping tokens', () => {
-  // `core` profile already includes `reader`; adding `reader` explicitly is a no-op.
+  // The `default` profile already includes `reader`; adding `reader` explicitly is a no-op.
   assert.deepEqual(
-    sortByCanonical(expandSelection(['core', 'reader'])),
-    sortByCanonical(expandSelection(['core'])),
+    sortByCanonical(expandSelection(['default', 'reader'])),
+    sortByCanonical(expandSelection(['default'])),
   );
 });
 
@@ -114,7 +116,15 @@ test('expandSelection throws PackageSelectionError listing every valid name', ()
       assert.deepEqual(err.unknownNames, ['notaprofile', 'alsobad']);
       // The valid set is surfaced for the operator.
       assert.deepEqual(err.validNames, knownSelectionNames());
-      for (const valid of ['core', 'all', 'reader', 'ads', 'posts', 'messages']) {
+      for (const valid of [
+        'default',
+        'core',
+        'all',
+        'reader',
+        'ads',
+        'posts',
+        'messages',
+      ]) {
         assert.ok(err.validNames.includes(valid), `expected ${valid} in validNames`);
       }
       // And the message names both the offenders and the valid set.

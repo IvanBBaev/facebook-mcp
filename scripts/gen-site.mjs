@@ -236,7 +236,7 @@ export function siteFacts({ identity, inventory, graphVersion }) {
     packageCount: packages.length,
     defaultOn: packages.filter((p) => p.enabledByDefault).map((p) => p.name),
     optIn: packages.filter((p) => !p.enabledByDefault).map((p) => p.name),
-    coreProfileSize: inventory.defaultPackages.length,
+    defaultProfileSize: inventory.defaultPackages.length,
     launch: `npx -y ${identity.packageName}`,
     bundleName: `${identity.packageName.split('/').pop()}-${identity.version}.mcpb`,
   };
@@ -605,7 +605,7 @@ export function renderSite(currentHtml, input) {
     'client-vscode': highlightedJson(clients.vscode),
     'client-cursor': highlightedJson(clients.cursor),
     'packages-heading': `${capitalize(numberWord(f.packageCount))} packages, ${f.toolCount} tools`,
-    'core-profile-size': numberWord(f.coreProfileSize),
+    'default-profile-size': numberWord(f.defaultProfileSize),
     'plan-default-packages': listOf(
       inventory.packages
         .filter((p) => p.writeModeDefault === 'plan')
