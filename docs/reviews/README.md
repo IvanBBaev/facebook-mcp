@@ -1,5 +1,7 @@
 # Role-Based Reviews of the Analysis Corpus
 
+> **Design record, not product documentation.** It may be out of date; to use the server, start at the [documentation index](../README.md).
+
 > **Later round:** the implemented code at 0.8.0 was reviewed on 2026-10-29 by nine roles —
 > see [v3/README.md](v3/README.md). This page describes the first, pre-code round.
 

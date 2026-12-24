@@ -1,8 +1,8 @@
 # facebook-mcp — an MCP server for Facebook Pages
 
-| [![CI](https://img.shields.io/github/actions/workflow/status/IvanBBaev/facebook-mcp/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/IvanBBaev/facebook-mcp/actions/workflows/ci.yml) | [![CodeQL](https://img.shields.io/github/actions/workflow/status/IvanBBaev/facebook-mcp/codeql.yml?branch=main&style=flat-square&logo=github&label=CodeQL)](https://github.com/IvanBBaev/facebook-mcp/actions/workflows/codeql.yml) |             [![License: MIT](https://img.shields.io/github/license/IvanBBaev/facebook-mcp?style=flat-square&color=blue&label=license)](LICENSE)             |              [![node](https://img.shields.io/badge/node-%E2%89%A522-brightgreen?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)              | [![MCP](https://img.shields.io/badge/MCP-server-orange?style=flat-square)](https://modelcontextprotocol.io) |
-| :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------: |
-|                                                                        [![status](https://img.shields.io/badge/status-pre--1.0-yellow?style=flat-square)](#status)                                                                         |              [![last commit](https://img.shields.io/github/last-commit/IvanBBaev/facebook-mcp?style=flat-square&logo=git&logoColor=white&label=last%20commit)](https://github.com/IvanBBaev/facebook-mcp/commits/main)              | [![docs](https://img.shields.io/badge/docs-github.io-1877F2?style=flat-square&logo=readthedocs&logoColor=white)](https://ivanbbaev.github.io/facebook-mcp/) | [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/IvanBBaev) |                                                                                                             |
+| [![CI](https://img.shields.io/github/actions/workflow/status/IvanBBaev/facebook-mcp/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/IvanBBaev/facebook-mcp/actions/workflows/ci.yml) | [![CodeQL](https://img.shields.io/github/actions/workflow/status/IvanBBaev/facebook-mcp/codeql.yml?branch=main&style=flat-square&logo=github&label=CodeQL)](https://github.com/IvanBBaev/facebook-mcp/actions/workflows/codeql.yml) |             [![License: MIT](https://img.shields.io/github/license/IvanBBaev/facebook-mcp?style=flat-square&color=blue&label=license)](LICENSE)             | [![node](https://img.shields.io/badge/node-%E2%89%A522-brightgreen?style=flat-square&logo=nodedotjs&logoColor=white)](package.json) | [![MCP](https://img.shields.io/badge/MCP-server-orange?style=flat-square)](https://modelcontextprotocol.io) |
+| :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------: |
+|                                                                        [![status](https://img.shields.io/badge/status-pre--1.0-yellow?style=flat-square)](#status)                                                                         |              [![last commit](https://img.shields.io/github/last-commit/IvanBBaev/facebook-mcp?style=flat-square&logo=git&logoColor=white&label=last%20commit)](https://github.com/IvanBBaev/facebook-mcp/commits/main)              | [![docs](https://img.shields.io/badge/docs-github.io-1877F2?style=flat-square&logo=readthedocs&logoColor=white)](https://ivanbbaev.github.io/facebook-mcp/) |                                                                                                                                     |                                                                                                             |
 
 📖 **[Documentation site →](https://ivanbbaev.github.io/facebook-mcp/)**
 
@@ -49,9 +49,9 @@ or a hosted service for other people's Pages — see [Not in scope](#not-in-scop
 - **Experimental tools.** Some tools are marked experimental (list under
   [Not in scope](#not-in-scope)): they may change in any minor release, even
   after 1.0.
-- **Breaking changes are planned.** 0.9 changes tool contracts (see
-  [Roadmap](#roadmap)). Read [Known limitations](#known-limitations) before you
-  rely on anything.
+- **0.9 has breaking changes.** Most are already on `main`, marked BREAKING in
+  [`changes/unreleased/`](changes/unreleased/). Read
+  [Known limitations](#known-limitations) before you rely on anything.
 
 **Contents:** [Status](#status) · [Features](#features) ·
 [Requirements](#requirements) · [Setup](#setup) ·
@@ -405,8 +405,8 @@ are reported by `facebook_whoami` in its `server` object (`name`, `version`,
 `apiVersion`, `sdkVersion`). `--help` (or `-h`) prints the command summary and
 a first-run recipe to stdout and exits 0, again without reading any credential;
 `setup-token --help` and `doctor --help` do the same instead of running. `doctor`, `setup-token`,
-`--version` and `--help` are the only arguments that exit on their own; **anything
-else starts the stdio server** and waits on JSON-RPC. An argument `doctor` does not
+`confirm` (after 0.8.0), `--version` and `--help` are the only arguments that exit on
+their own; **anything else starts the stdio server** and waits on JSON-RPC. An argument `doctor` does not
 recognise (say `--stric`) never gates, but the report names it — option names
 only, never a value — so a mistyped `--strict` in CI is visible.
 
@@ -604,6 +604,11 @@ while keeping its reads.
 > `FB_TOOL_PACKAGES_READONLY`) and `FB_PACKAGES_DENY` (since renamed to
 > `FB_TOOL_PACKAGES_DENY`). The new names need a release after 0.8.0; see
 > [Renamed variables](#renamed-variables-1x--20) for what happens otherwise.
+> Seven tools below also have older names there: `facebook_page_insights`,
+> `facebook_reel_insights`, `facebook_ads_insights`, `facebook_ads_report_status`,
+> `facebook_list_adsets`, `facebook_hide_comment` (now
+> `facebook_set_comment_visibility`) and `facebook_private_reply` (now
+> `facebook_send_private_reply`). Later releases accept both.
 
 All three package variables share one namespace of packages **and** profiles
 (`core`, `all`, `reader`, `publisher`, `moderator`, `ads`), and a profile name
@@ -757,7 +762,8 @@ Current, factual, and deliberately unflattering:
   confirmation the model cannot supply itself. Where the client advertises the
   MCP `elicitation` capability, the server asks the human operator through it.
   Where it does not, there are two routes; with neither set up, those tools return
-  `confirmation_denied`.
+  `confirmation_denied`. After 0.8.0 this also covers other writes that speak for
+  the Page, once the session has read text from other people.
   - **A one-time code per write (recommended).** Set `FB_CONFIRM_TOKEN` and
     `FB_CONFIRM_TOKEN_MODE=code` for the server; your terminal needs the same
     `FB_CONFIRM_TOKEN`. The first apply is refused; you run
@@ -788,13 +794,11 @@ Current, factual, and deliberately unflattering:
   insights tools classify a requested metric and tell you when one is renamed or
   gone instead of silently returning nothing — but the underlying data loss is
   Meta's, and no wrapper can undo it.
-- **Messaging is bound by Meta's 24-hour window.** A conversation that has gone
-  quiet for more than 24 hours cannot be replied to without a message tag. This
-  server sends no message tags (the only working one, `HUMAN_AGENT`, needs its
-  own App Review approval), so such a reply is refused with an explanation.
-- **Single maintainer, pre-1.0.** Tool names, arguments and result shapes are
-  planned to change in 0.9 (see [Roadmap](#roadmap)). Until 1.0 there is no
-  guaranteed deprecation period.
+- **Messaging is bound by Meta's 24-hour window.** Later than 24 hours after the
+  person's last message, Meta allows only the `HUMAN_AGENT` tag (it needs its own App
+  Review approval) and templates. This server supports neither and refuses the reply.
+- **Single maintainer, pre-1.0.** Tool names, arguments and result shapes change
+  in 0.9 (see [Roadmap](#roadmap)). Until 1.0 there is no guaranteed deprecation period.
 
 ## Not in scope
 
@@ -871,8 +875,8 @@ your token. Automating them does not exempt you from the rules that govern them:
   Ad Terms and Advertising Standards you accepted, and you pay for it. Boosts
   and copies start PAUSED. A boost needs a mandatory `spend_cap_minor` within
   `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` and a budget within `FB_ADS_BUDGET_CEILING`
-  (it is refused while either is unset) — but activating a
-  campaign is your decision. `facebook_boost_post` always declares **no special
+  (it is refused while either is unset; 0.8.0 accepts a missing budget ceiling, so set
+  it) — but activating a campaign is your decision. `facebook_boost_post` always declares **no special
   ad category**, and it requires `special_ad_category: "none"` as your
   attestation of that: never pass it for housing, employment, credit, or social
   issues, elections or politics. Those ads need a declared category (and, in the EU,
@@ -902,9 +906,9 @@ The plan below is a target, not a promise; the binding version is
 
 | Release   | Target                           | What it carries                                                                                                                                                                                                                                              |
 | --------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **0.8.x** | Nov 2026                         | 0.8.0 is released. Documentation fixes and directory listings. The fixes already on `main` (free-text moderation verbs plan-first, Advantage+ audience pinned off on targeting edits) ship in 0.9.0.                                                         |
+| **0.8.0** | Released                         | The current release. No 0.8.1 is planned: the fixes already on `main` (free-text moderation verbs plan-first, Advantage+ audience pinned off on targeting edits) ship in 0.9.0.                                                                              |
 | **0.9.0** | Jan 2027                         | The contract changes: a unified error shape, tool renames with deprecated aliases, pagination and argument clean-ups, a stable insights schema, security fixes. Gate: a live test subset passes and two people other than the owner complete the onboarding. |
-| **1.0.0** | Mar–Apr 2027 (before 2027-04-30) | "Verified Pages core": the first release whose core behaviour has been seen working on a real Page, by the owner and at least two other people. Also MCP SDK v2, Node ≥ 24, and removal of the 0.9 deprecations.                                             |
+| **1.0.0** | Mar–Apr 2027 (before 2027-04-30) | "Verified Pages core": the first release whose core behaviour has been seen working on a real Page, by the owner and at least two other people. Also MCP SDK v2 and Node ≥ 24.                                                                               |
 | **1.x**   | Apr 2027 – Q3 2027               | Additive minors, one theme each.                                                                                                                                                                                                                             |
 | **2.0.0** | Trigger-based, before 2028-04-30 | Removals: only current-era MCP clients, `FB_CONFIRM_TOKEN` gone, Node ≥ 26.                                                                                                                                                                                  |
 
@@ -916,10 +920,6 @@ pre-1.0 and not live-verified; their write tools are mostly
 numbers for the same releases: their "1.0" is **0.9**, their "2.0" is **1.0**,
 and their "3.0" is **2.0**. The repository's GitHub milestones still carry the
 older titles.
-
-The design behind each item is written up in advance in
-[`docs/analysis/`](docs/analysis/README.md) — the roadmap is a consequence of
-that corpus, not a replacement for it.
 
 ## Security notes
 
@@ -933,11 +933,15 @@ that corpus, not a replacement for it.
   reversible work (`apply:false` on a call still gives a preview) — and
   `FB_WRITE_MODE` overrides any package default outright, in either direction, so
   the mode is an operator decision rather than a per-tool promise. What the mode
-  cannot touch: irreversible actions (a delete, a direct message) and spend actions
+  cannot touch: irreversible actions (a delete, a story, a direct message) and spend actions
   always require an out-of-band confirmation, and anything that reaches a live audience (publishing a post or a
   Reel, publishing a scheduled post early, or a public comment,
   reply or comment edit as the Page) additionally requires a `plan_id` bound to a
-  preview of that exact call. No env flag bypasses either. A session that reads
+  preview of that exact call. No env flag bypasses either.
+  <!-- version-note: remove when the next release is cut -->
+  **Release 0.8.0 is looser:** `moderation` posts replies, comments and comment edits
+  without a preview and performs a call with `apply:false`, and a direct message needs
+  no human confirmation. On 0.8.0, set `FB_WRITE_MODE=plan`. A session that reads
   comments or the inbox should run a read-only profile or a client with
   elicitation — see [SECURITY.md](SECURITY.md). To see preview and apply once
   without publishing anything, follow
@@ -953,19 +957,17 @@ See [SECURITY.md](SECURITY.md) for the full model and vulnerability reporting.
 
 ## Documentation
 
-- **Design corpus** — the full pre-implementation analysis lives in
-  [`docs/analysis/`](docs/analysis/README.md): goals & scope, market positioning,
-  Graph API landscape, auth & security model, architecture, tool catalog, risks,
-  roadmap, corner cases, the original v1.0 release definition, and the parallel
-  task-breakdown. The current plan is in
-  [`docs/analysis/v3/`](docs/analysis/v3/README.md), and the 2026-10 role
-  reviews are in [`docs/reviews/v3/`](docs/reviews/v3/).
-- **Verification status** — what has been checked against the live Graph API, per
-  package, and how to add a result: [`docs/verification.md`](docs/verification.md).
-- **Runbooks** — operational procedures in [`docs/runbooks/`](docs/runbooks/).
-- **Error catalog** — every Graph error the server classifies, whether it is
-  retried, and what to do: [`docs/error-catalog.md`](docs/error-catalog.md).
-- **Documentation site** — [ivanbbaev.github.io/facebook-mcp](https://ivanbbaev.github.io/facebook-mcp/).
+Start at the [documentation index](docs/README.md). The pages used most:
+
+- [Onboarding](docs/runbooks/onboarding.md) — from zero to a first safe write, with
+  troubleshooting. The other [runbooks](docs/runbooks/README.md) cover credential
+  rotation, halting writes, app upkeep and uninstalling.
+- [Error catalog](docs/error-catalog.md) — what each error means, whether it is
+  retried, and what to do.
+- [Verification status](docs/verification.md) — what has been checked against the
+  live Graph API, per package, and how to add a result.
+- [Design records](docs/README.md#design-records) — planning and reviews, not product
+  documentation.
 
 The environment table, the package/tool tables and the permission tables above,
 and the error catalog, are generated from the code by `npm run metadata`; CI
@@ -975,11 +977,7 @@ fails if they drift.
 
 Best-effort, single-maintainer support runs through GitHub — see
 [SUPPORT.md](SUPPORT.md) for how to ask a question, file a bug or a feature
-request, and report a security issue privately. If you got the server working
-with a client or a live Page, a
-[verification report](https://github.com/IvanBBaev/facebook-mcp/issues/new?template=verification.yml)
-is useful too: it is how the
-[Client compatibility](#client-compatibility) table turns into ✅.
+request, report a security issue privately, and what happens if maintenance stops.
 
 If the project helps you, you can sponsor it through
 [GitHub Sponsors](https://github.com/sponsors/IvanBBaev) (other channels are
