@@ -24,6 +24,7 @@ import {
 import { DEFAULT_PAGE_LIMIT } from '../api/shared.js';
 import {
   errorResult,
+  exceedsBudget,
   shapeResult,
   type ErrorCode,
   type ErrorResult,
@@ -368,6 +369,11 @@ export function shapeOptionsOf(ctx: ToolContext): ShapeOptions {
 /** Shape an arbitrary read payload with the context's budget and redactor. */
 export function shapeFor(ctx: ToolContext, payload: unknown): ToolResult {
   return shapeResult(payload, shapeOptionsOf(ctx));
+}
+
+/** Whether {@link shapeFor} would leave part of `payload` out of the result. */
+export function isCutFor(ctx: ToolContext, payload: unknown): boolean {
+  return exceedsBudget(payload, shapeOptionsOf(ctx));
 }
 
 /** The model-facing projection of a plan preview (the internal `Plan` never leaks). */

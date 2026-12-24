@@ -6,7 +6,7 @@
 // the text can be steered by whatever the model has read. The gate masks secrets
 // and escapes hidden characters (`../mcp/evidence.ts`).
 
-import type { ResolvedPage, ToolContext, ToolResult } from '../core/index.js';
+import type { Redactor, ResolvedPage, ToolContext, ToolResult } from '../core/index.js';
 import type { WriteEvidence } from '../core/types.js';
 import {
   listConversations,
@@ -14,52 +14,29 @@ import {
   type OutboundAttachment,
 } from '../api/messaging.js';
 import { isThreadOwnerError } from '../api/thread-owner.js';
-import { MAX_EVIDENCE_VALUE_CHARS, plainLine } from '../mcp/evidence.js';
+import { splitEvidence } from '../mcp/evidence.js';
 import { shapeResult } from '../mcp/index.js';
 import { graphErrorResult, shapeOptionsOf } from './shared.js';
 
-/** One short item plus these fills the gate's limit of 12, with one left to say what is cut. */
-const MAX_TEXT_PARTS = 10;
+/** One short item plus these fills the gate's limit of 12 items. */
+const MAX_TEXT_PARTS = 11;
 
-/**
- * A long value as consecutive items. The gate cuts one item at 200 characters,
- * and an approver who sees only the start of a message has not seen the message.
- * Lengths are taken after escaping, so hidden characters cannot push text out.
- */
-export function textEvidence(label: string, text: string): WriteEvidence[] {
-  const parts: string[] = [];
-  let rest = Array.from(text);
-  while (rest.length > 0 && parts.length < MAX_TEXT_PARTS) {
-    let size = Math.min(rest.length, MAX_EVIDENCE_VALUE_CHARS);
-    while (
-      size > 1 &&
-      plainLine(rest.slice(0, size).join('')).length > MAX_EVIDENCE_VALUE_CHARS
-    ) {
-      size = Math.max(1, Math.floor(size * 0.8));
-    }
-    parts.push(rest.slice(0, size).join(''));
-    rest = rest.slice(size);
-  }
-  const items: WriteEvidence[] = parts.map((value, index) => ({
-    label: parts.length > 1 ? `${label}, part ${String(index + 1)}` : label,
-    value,
-  }));
-  if (rest.length > 0) {
-    items.push({
-      label: 'NOT SHOWN',
-      value: `the last ${String(rest.length)} characters of: ${label}`,
-      trusted: true,
-    });
-  }
-  return items;
+/** The whole of a text a person must see before they approve it. */
+export function textEvidence(
+  redactor: Pick<Redactor, 'redactString'>,
+  label: string,
+  text: string,
+): WriteEvidence[] {
+  return splitEvidence(redactor, label, text, MAX_TEXT_PARTS);
 }
 
 /** The attachment a send or an upload hands to Meta: its whole URL, or its id. */
 export function attachmentEvidence(
+  redactor: Pick<Redactor, 'redactString'>,
   attachment: OutboundAttachment | { readonly url: string },
 ): WriteEvidence[] {
   return 'url' in attachment
-    ? textEvidence('Attachment URL', attachment.url)
+    ? textEvidence(redactor, 'Attachment URL', attachment.url)
     : [{ label: 'Attachment id', value: attachment.attachmentId }];
 }
 

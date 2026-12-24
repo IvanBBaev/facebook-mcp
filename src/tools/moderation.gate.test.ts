@@ -198,7 +198,7 @@ test('a long outgoing text is split, and what is left out is counted', async () 
     await tool('facebook_reply_to_comment').handler(
       {
         comment_id: 'c1',
-        message: 'x'.repeat(1000),
+        message: 'x'.repeat(1100),
         attachment: { kind: 'image_url', url: 'https://cdn.example.com/a.jpg?d=1' },
       },
       h.ctx,
@@ -208,15 +208,15 @@ test('a long outgoing text is split, and what is left out is counted', async () 
   assert.deepEqual(
     items.map((i) => i.label),
     [
-      'Reply text (1/6)',
-      'Reply text (2/6)',
-      'Reply text (3/6)',
-      'Reply text (4/6)',
-      'Reply text, not shown',
+      'Reply text, part 1',
+      'Reply text, part 2',
+      'Reply text, part 3',
+      'Reply text, part 4',
+      'NOT SHOWN',
       'Attachment URL',
     ],
   );
-  assert.equal(items[4]?.value, '280 more characters');
+  assert.equal(items[4]?.value, 'the last 300 characters of: Reply text');
   assert.equal(items[5]?.value, 'https://cdn.example.com/a.jpg?d=1');
 });
 

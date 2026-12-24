@@ -42,7 +42,7 @@ import {
 } from '../api/activity.js';
 import { defineTool } from '../mcp/index.js';
 import { refuseArgument } from './reader-arguments.js';
-import { profileArg, shapeFor, taintedList, windowBoundArg } from './shared.js';
+import { isCutFor, profileArg, shapeFor, taintedList, windowBoundArg } from './shared.js';
 
 /**
  * `idempotentHint` stays false (AUX-13): with `mark_seen`, the default, a call
@@ -62,6 +62,15 @@ const NO_STORE_NOTE =
 const STORE_WRITE_FAILED_NOTE =
   'The local activity state file could not be written; the marks were not advanced, ' +
   'so the next call reads this window again (see facebook_doctor).';
+
+const RESULT_CUT_NOTE =
+  'The result was cut to the size limit, so no mark was advanced: the next call reads ' +
+  'the same window again. To see the rest, read one section at a time ' +
+  '(include_comments / include_conversations) or ask the operator to raise ' +
+  'FB_MAX_RESULT_CHARS.';
+
+/** What happened to the stored marks. */
+type MarkSeen = 'advanced' | 'skipped' | 'not_requested' | 'failed';
 
 const activityArgs = {
   profile: profileArg,
@@ -238,36 +247,6 @@ export function createActivitySinceTool(): ToolSpec {
         );
       }
 
-      let markSeen: 'advanced' | 'skipped' | 'not_requested' | 'failed' = 'not_requested';
-      if (input.mark_seen) {
-        const commentsOutcome = outcomeOf(collected.comments);
-        const conversationsOutcome = outcomeOf(collected.conversations);
-        const plan = planMarkAdvance({
-          sinceSource: window.sinceSource,
-          ...(argumentSinceMs !== undefined ? { argumentSinceMs } : {}),
-          stored,
-          horizonMs,
-          sections: {
-            ...(commentsOutcome !== undefined ? { comments: commentsOutcome } : {}),
-            ...(conversationsOutcome !== undefined
-              ? { conversations: conversationsOutcome }
-              : {}),
-          },
-        });
-        notes.push(...plan.notes);
-        if (plan.marks === undefined) {
-          markSeen = 'skipped';
-        } else if (store === undefined) {
-          markSeen = 'skipped';
-          notes.push(NO_STORE_NOTE);
-        } else if ((await store.set(resolved.pageId, plan.marks)) === 'ok') {
-          markSeen = 'advanced';
-        } else {
-          markSeen = 'failed';
-          notes.push(STORE_WRITE_FAILED_NOTE);
-        }
-      }
-
       // The top-level `since` is the earliest bound read; a section whose own
       // bound differs carries it.
       const bounds = sections.map((s) =>
@@ -277,7 +256,7 @@ export function createActivitySinceTool(): ToolSpec {
       const ownSince = (ms: number): string | undefined =>
         ms !== sinceMs ? new Date(ms).toISOString() : undefined;
 
-      return shapeFor(ctx, {
+      const view = (markSeen: MarkSeen): Record<string, unknown> => ({
         profile: input.profile ?? null,
         pageId: resolved.pageId,
         since: new Date(sinceMs).toISOString(),
@@ -302,6 +281,42 @@ export function createActivitySinceTool(): ToolSpec {
           : {}),
         notes,
       });
+
+      let markSeen: MarkSeen = 'not_requested';
+      if (input.mark_seen) {
+        const commentsOutcome = outcomeOf(collected.comments);
+        const conversationsOutcome = outcomeOf(collected.conversations);
+        const plan = planMarkAdvance({
+          sinceSource: window.sinceSource,
+          ...(argumentSinceMs !== undefined ? { argumentSinceMs } : {}),
+          stored,
+          horizonMs,
+          sections: {
+            ...(commentsOutcome !== undefined ? { comments: commentsOutcome } : {}),
+            ...(conversationsOutcome !== undefined
+              ? { conversations: conversationsOutcome }
+              : {}),
+          },
+        });
+        notes.push(...plan.notes);
+        if (plan.marks === undefined) {
+          markSeen = 'skipped';
+        } else if (isCutFor(ctx, view('advanced'))) {
+          // Rows that the size limit drops were never shown, so they are not seen.
+          markSeen = 'skipped';
+          notes.push(RESULT_CUT_NOTE);
+        } else if (store === undefined) {
+          markSeen = 'skipped';
+          notes.push(NO_STORE_NOTE);
+        } else if ((await store.set(resolved.pageId, plan.marks)) === 'ok') {
+          markSeen = 'advanced';
+        } else {
+          markSeen = 'failed';
+          notes.push(STORE_WRITE_FAILED_NOTE);
+        }
+      }
+
+      return shapeFor(ctx, view(markSeen));
     },
   });
 }

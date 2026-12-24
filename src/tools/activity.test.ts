@@ -235,6 +235,30 @@ test('activity_since: a stored mark is the next window; mark_seen false peeks', 
   assert.equal(store?.sets.length, 0);
 });
 
+test('activity_since: a result cut to the size limit advances no mark', async () => {
+  const { fb, store, ctx } = makeCtx();
+  fb.on(isPosts, fbOk({ data: [{ id: `${PAGE_ID}_1` }] }));
+  fb.on(isConversations, fbOk({ data: [] }));
+  fb.on(
+    (req) => req.path === `/${PAGE_ID}_1/comments`,
+    fbOk({
+      data: Array.from({ length: 50 }, (_item, i) => ({
+        id: `${PAGE_ID}_1_${String(i)}`,
+        message: 'long comment '.repeat(80),
+        created_time: graphTime(NOW - HOUR),
+      })),
+    }),
+  );
+  const parsed = body(await run(ctx));
+  assert.ok((parsed.comments as Section).items.content.length < 50);
+  assert.equal(parsed.markSeen, 'skipped');
+  assert.match(JSON.stringify(parsed.notes), /cut to the size limit/);
+  assert.equal(store?.sets.length, 0);
+  // With room for everything the same read moves the marks.
+  const roomy = { ...ctx, settings: { ...ctx.settings, maxResultChars: 200_000 } };
+  assert.equal(body(await run(roomy)).markSeen, 'advanced');
+});
+
 test('activity_since: a failed section keeps its mark, the healthy one advances', async () => {
   const { fb, store, ctx } = makeCtx();
   fb.on(isPosts, fbOk({ data: [] }));

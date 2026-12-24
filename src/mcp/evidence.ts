@@ -51,6 +51,53 @@ export function plainLine(text: string): string {
     .trim();
 }
 
+/**
+ * A long text over at most `max` items, then one that says how much is missing: an
+ * approver who sees only the start of a text has not seen the text. Secrets are masked
+ * before the cut, because half a token no longer looks like one. Lengths are taken
+ * after escaping, so hidden characters cannot push text out of sight. When the text
+ * does not fit, the last part gives its place to the item that says so.
+ */
+export function splitEvidence(
+  redactor: Pick<Redactor, 'redactString'>,
+  label: string,
+  text: string,
+  max: number,
+  trusted?: boolean,
+): WriteEvidence[] {
+  const parts: string[] = [];
+  let rest = Array.from(redactor.redactString(text));
+  while (rest.length > 0 && parts.length < max) {
+    let size = Math.min(rest.length, MAX_EVIDENCE_VALUE_CHARS);
+    while (
+      size > 1 &&
+      plainLine(rest.slice(0, size).join('')).length > MAX_EVIDENCE_VALUE_CHARS
+    ) {
+      size = Math.max(1, Math.floor(size * 0.8));
+    }
+    parts.push(rest.slice(0, size).join(''));
+    rest = rest.slice(size);
+  }
+  let hidden = rest.length;
+  if (hidden > 0 && parts.length > 1) hidden += Array.from(parts.pop() ?? '').length;
+  return [
+    ...parts.map((value, index) => ({
+      label: parts.length > 1 ? `${label}, part ${String(index + 1)}` : label,
+      value,
+      ...(trusted === true ? { trusted } : {}),
+    })),
+    ...(hidden > 0
+      ? [
+          {
+            label: 'NOT SHOWN',
+            value: `the last ${String(hidden)} characters of: ${label}`,
+            trusted: true as const,
+          },
+        ]
+      : []),
+  ];
+}
+
 /** Cut to `max` characters, never inside an escape or a surrogate pair. */
 function bound(text: string, max: number): string {
   if (text.length <= max) return text;

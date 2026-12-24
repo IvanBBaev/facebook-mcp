@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { fbErr, fbOk } from '../core/fakes/index.js';
+import { createFakeRedactor, fbErr, fbOk } from '../core/fakes/index.js';
 import type { ConfirmationRequest, WriteEvidence } from '../core/types.js';
 import { createConfirmer, createTaintLatch, createWriteGate } from '../mcp/index.js';
 import { textEvidence } from './message-evidence.js';
@@ -269,11 +269,11 @@ test('the approver sees a long message whole, and hidden characters spelled out'
 });
 
 test('text that cannot be shown whole is announced, within the gate limit of 12', () => {
-  const items = textEvidence('Message text', '\u200b'.repeat(2000));
+  const items = textEvidence(createFakeRedactor(), 'Message text', '\u200b'.repeat(2000));
   assert.ok(items.length <= 11);
   assert.match(items.at(-1)?.value ?? '', /^the last \d+ characters of: Message text$/);
   assert.equal(items.at(-1)?.trusted, true);
-  assert.deepEqual(textEvidence('Message text', ''), []);
+  assert.deepEqual(textEvidence(createFakeRedactor(), 'Message text', ''), []);
 });
 
 test('a thread owned by another app is a typed refusal, journalled failed', async () => {

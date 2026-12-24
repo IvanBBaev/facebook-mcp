@@ -12,11 +12,7 @@
 import type { Redactor, ResolvedPage } from '../../core/index.js';
 import type { WriteEvidence } from '../../core/types.js';
 import type { PostState, PublishState } from '../../api/posts-write.js';
-import {
-  MAX_EVIDENCE_ITEMS,
-  MAX_EVIDENCE_VALUE_CHARS,
-  plainLine,
-} from '../../mcp/evidence.js';
+import { MAX_EVIDENCE_ITEMS, splitEvidence } from '../../mcp/evidence.js';
 
 /** One link, photo, video or card that goes out with the post. */
 export interface OutgoingMedia {
@@ -35,52 +31,15 @@ function fact(label: string, value: string): WriteEvidence {
   return { label, value, trusted: true };
 }
 
-/**
- * A long value over at most `max` items, the last of which says what is missing.
- * Secrets are masked before the cut: half a token no longer looks like one. Lengths
- * are taken after escaping, so hidden characters cannot push text out of sight.
- */
-function split(
-  redactor: Mask,
-  label: string,
-  text: string,
-  max: number,
-  trusted: boolean,
-): WriteEvidence[] {
-  const parts: string[] = [];
-  let rest = Array.from(redactor.redactString(text));
-  const next = (): string => {
-    let size = Math.min(rest.length, MAX_EVIDENCE_VALUE_CHARS);
-    while (
-      size > 1 &&
-      plainLine(rest.slice(0, size).join('')).length > MAX_EVIDENCE_VALUE_CHARS
-    ) {
-      size = Math.max(1, Math.floor(size * 0.8));
-    }
-    const part = rest.slice(0, size).join('');
-    rest = rest.slice(size);
-    return part;
-  };
-  while (rest.length > 0 && parts.length < max) parts.push(next());
-  let hidden = rest.length;
-  if (hidden > 0 && parts.length > 1) hidden += Array.from(parts.pop() ?? '').length;
-  return [
-    ...parts.map((value, index) => ({
-      label: parts.length > 1 ? `${label}, part ${String(index + 1)}` : label,
-      value,
-      ...(trusted ? { trusted } : {}),
-    })),
-    ...(hidden > 0 ? [fact('NOT SHOWN', `${String(hidden)} more characters`)] : []),
-  ];
-}
-
 function mediaEvidence(
   redactor: Mask,
   media: readonly OutgoingMedia[],
 ): readonly WriteEvidence[] {
   if (media.length <= MAX_SPLIT_MEDIA) {
     const each = MAX_MEDIA_ITEMS / MAX_SPLIT_MEDIA;
-    return media.flatMap(({ label, value }) => split(redactor, label, value, each, true));
+    return media.flatMap(({ label, value }) =>
+      splitEvidence(redactor, label, value, each, true),
+    );
   }
   const all = media.map(({ label, value }) => fact(label, value));
   if (all.length <= MAX_MEDIA_ITEMS) return all;
@@ -135,7 +94,7 @@ export function publishEvidence(
   const each = Math.floor(room / Math.max(1, texts.length));
   return [
     ...head,
-    ...texts.flatMap(([label, text]) => split(redactor, label, text, each, true)),
+    ...texts.flatMap(([label, text]) => splitEvidence(redactor, label, text, each, true)),
     ...media,
   ];
 }
@@ -180,7 +139,7 @@ export function updateEvidence(
   const quoteOld = (label: string, max: number): readonly WriteEvidence[] =>
     old === undefined
       ? [fact(label, '(no text returned)')]
-      : split(redactor, label, old, max, isUnpublished(before));
+      : splitEvidence(redactor, label, old, max, isUnpublished(before));
 
   if (change.kind !== 'edit') {
     const when =
@@ -211,7 +170,7 @@ export function updateEvidence(
     ...flags,
     ...(change.message === ''
       ? [fact('New text', '(empty)')]
-      : split(redactor, 'New text', change.message, room, true)),
+      : splitEvidence(redactor, 'New text', change.message, room, true)),
     ...replaced,
   ];
 }

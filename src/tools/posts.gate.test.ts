@@ -174,7 +174,9 @@ test('a long post keeps its media in view and says how much text is missing', as
   assert.ok(items.length <= 12);
   assert.equal(valueOf(items, 'Link, part 1')?.length, 200);
   assert.ok(valueOf(items, 'Link, part 2')?.endsWith('zzz'));
-  const missing = /^(\d+) more characters$/.exec(valueOf(items, 'NOT SHOWN') ?? '');
+  const missing = /^the last (\d+) characters of: Post text$/.exec(
+    valueOf(items, 'NOT SHOWN') ?? '',
+  );
   const shownChars = items
     .filter((item) => item.label.startsWith('Post text'))
     .reduce((n, item) => n + item.value.replaceAll('<U+200B>', '_').length, 0);

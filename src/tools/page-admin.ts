@@ -17,7 +17,12 @@
 
 import { z } from 'zod';
 
-import type { PackageSpec, ToolAnnotations, ToolContext } from '../core/index.js';
+import type {
+  PackageSpec,
+  Redactor,
+  ToolAnnotations,
+  ToolContext,
+} from '../core/index.js';
 import { GraphApiError, classifyGraphError } from '../core/index.js';
 import {
   PROFILE_DAYS,
@@ -142,11 +147,18 @@ function changeLine(change: ProfileChange): string {
  * long text, so the gate's limit of 12 items (six fields can change at once) never
  * hides a field; it says how many items it left out.
  */
-function changeEvidence(changes: readonly ProfileChange[]): WriteEvidence[] {
+function changeEvidence(
+  redactor: Pick<Redactor, 'redactString'>,
+  changes: readonly ProfileChange[],
+): WriteEvidence[] {
   const first: WriteEvidence[] = [];
   const rest: WriteEvidence[] = [];
   const add = (label: string, value: string | boolean | null): void => {
-    const [head, ...tail] = textEvidence(label, value === null ? '' : String(value));
+    const [head, ...tail] = textEvidence(
+      redactor,
+      label,
+      value === null ? '' : String(value),
+    );
     first.push(head ?? { label, value: '(empty)', trusted: true });
     rest.push(...tail);
   };
@@ -303,7 +315,7 @@ export function createPageAdminPackage(): PackageSpec {
             ? [`Already set, not sent: ${unchanged.join(', ')}.`]
             : []),
         ],
-        evidence: changeEvidence(changes),
+        evidence: changeEvidence(ctx.redactor, changes),
         notPerformedNotice: 'This was a dry run — the Page profile was not changed.',
         readState: async () => {
           const snapshot = preflight ?? (await read());
