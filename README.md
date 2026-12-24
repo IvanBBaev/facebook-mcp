@@ -954,7 +954,9 @@ older titles.
   access tokens are derived to a boolean and their values never enter a payload.
 - **No telemetry, local-first.** The server logs only to `stderr`, collects
   nothing, and phones home nowhere. The `http` transport binds loopback
-  (`127.0.0.1`) only and fails closed without `FB_HTTP_BEARER`.
+  (`127.0.0.1`) only and fails closed without `FB_HTTP_BEARER`. It is a single
+  process: pending plans are kept in its memory, so a `plan_id` works only in the
+  process that issued it, and a restart forgets it.
 
 See [SECURITY.md](SECURITY.md) for the full model and vulnerability reporting.
 

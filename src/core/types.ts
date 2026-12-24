@@ -18,6 +18,7 @@
 //   tool.ts      ToolAnnotations, ToolResult, ToolContext, ToolSpec
 //   packages.ts  PackageSpec, PACKAGE_NAMES (integration-owned)
 //   write.ts     write tiers, plan/apply, Journal, taint, Confirmer
+//   plan-store.ts PlanStore, StoredPlan
 //   stores.ts    ActivityCursorStore, SavedReplyStore
 // This path stays as a thin facade so every importer is unchanged.
 

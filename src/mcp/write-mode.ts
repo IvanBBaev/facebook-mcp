@@ -39,7 +39,6 @@ import type {
   JournalEntryInput,
   JournalOutcome,
   JournalStatus,
-  Plan,
   PlanId,
   PlanPreview,
   Redactor,
@@ -47,8 +46,9 @@ import type {
   WriteTier,
 } from '../core/index.js';
 import type {
+  PlanStore,
+  StoredPlan,
   WriteAction,
-  WriteEvidence,
   WriteGatePort,
   WriteOutcome,
   WriteResultVerdict,
@@ -56,6 +56,7 @@ import type {
 import type { PlanBinding, PlanConfirmer } from './confirm.js';
 import { computeDivergence, deepEqual, digestPayload, pinValue } from './payload.js';
 import { previewEvidence, redactEvidence, resolveEvidence } from './evidence.js';
+import { createMemoryPlanStore } from './plan-store.js';
 
 /** Default plan lifetime: short-lived so a stale preview cannot be applied later (C4). */
 export const PLAN_TTL_MS = 5 * 60 * 1000;
@@ -367,29 +368,6 @@ function isWriteResultVerdict(value: unknown): value is WriteResultVerdict {
  */
 type GateAction = Omit<WriteAction, 'perform' | 'classifyResult'>;
 
-/**
- * The stored plan, plus the one field the shared {@link Plan} record does not
- * carry: the human-readable `summary` the preview showed.
- *
- * `params` is what the gate COMPARES; `summary` is what a PERSON reads — in the
- * out-of-band confirmation prompt, and afterwards in the journal an operator
- * reconciles a landed mutation against. Read off the apply call, that sentence
- * is authored by the same untrusted turn that is asking to be approved, and can
- * describe something other than the params it is attached to (a tool derives it
- * from state and arguments the plan never bound — an ad account's currency, for
- * one). Binding the machine-readable half of a write while letting its
- * human-readable half be rewritten between preview and apply is only half a
- * binding, so the plan keeps its own copy and the apply path uses that.
- *
- * Local to this module rather than added to `core`'s `Plan`: it is an internal
- * bookkeeping need of the gate, and `Plan` is a published type other packages
- * construct.
- */
-interface StoredPlan extends Plan {
-  readonly summary: string;
-  readonly evidence?: readonly WriteEvidence[];
-}
-
 // ---------------------------------------------------------------------------
 // Gate construction
 // ---------------------------------------------------------------------------
@@ -426,6 +404,8 @@ export interface WriteGateDeps {
   readonly sessionTainted?: () => boolean;
   /** Plan lifetime in ms; default {@link PLAN_TTL_MS}. */
   readonly planTtlMs?: number;
+  /** Where pending plans live; default a fresh in-memory store (one process). */
+  readonly planStore?: PlanStore;
   /** Mint a fresh plan id; default `crypto.randomUUID`. Injectable for tests. */
   readonly newPlanId?: () => PlanId;
 }
@@ -463,13 +443,9 @@ function defaultNotPerformedNotice(tool: string): string {
   return `This was a dry run — no change was made. The "${tool}" action was NOT performed.`;
 }
 
-/** Create a write gate backed by an in-memory plan store (one server lifetime). */
+/** Create a write gate. Its pending plans live in `deps.planStore`. */
 export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
-  const plans = new Map<PlanId, StoredPlan>();
-  // Plans claimed by an apply that has not settled yet. A claimed plan is gone
-  // from `plans`, but it is not spent: an apply that bails out before
-  // `perform()` hands it back. A racing apply must hear that, not "expired".
-  const inFlight = new Set<PlanId>();
+  const plans = deps.planStore ?? createMemoryPlanStore();
   const ttlMs = deps.planTtlMs ?? PLAN_TTL_MS;
   const mintId = deps.newPlanId ?? ((): PlanId => randomUUID());
 
@@ -488,13 +464,10 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
     return action.outbound === true && isSessionTainted();
   }
 
-  function sweepExpired(now: number): void {
-    for (const [id, plan] of plans) {
-      if (plan.expiresAt <= now) plans.delete(id);
-    }
-  }
-
-  function storePlan(action: GateAction, beforeState: unknown): StoredPlan {
+  async function storePlan(
+    action: GateAction,
+    beforeState: unknown,
+  ): Promise<StoredPlan> {
     const now = deps.clock.now();
     const evidence = resolveEvidence(action.evidence, beforeState);
     const plan: StoredPlan = {
@@ -510,7 +483,7 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
       createdAt: now,
       expiresAt: now + ttlMs,
     };
-    plans.set(plan.planId, plan);
+    await plans.add(plan);
     return plan;
   }
 
@@ -560,8 +533,7 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
     latched: boolean,
   ): Promise<Extract<WriteOutcome<never>, { kind: 'preview' }>> {
     const beforeState = action.readState ? await action.readState() : undefined;
-    sweepExpired(deps.clock.now());
-    const plan = storePlan(action, beforeState);
+    const plan = await storePlan(action, beforeState);
 
     const warnings = [...(action.warnings ?? [])];
     if (beforeState !== undefined && action.stateWarnings) {
@@ -591,8 +563,7 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
   }
 
   /**
-   * Validate the bound plan and CLAIM it: the plan is removed from the store in
-   * the same synchronous turn that looked it up.
+   * Validate the bound plan and CLAIM it, before anything else on the apply path.
    *
    * Claiming here rather than after `perform()` is what makes the plan single-use
    * under concurrency. Everything the apply path does next awaits — the
@@ -603,20 +574,27 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
    * two mutations (two posts, two messages, two budget changes). The loser of
    * the race now gets `plan_not_found`, which is the fail-safe answer.
    *
+   * The lookup only validates; two applies may both get that far. The atomic
+   * {@link PlanStore.claim} alone decides which one goes on. A stored plan never
+   * changes, so what was validated is what is claimed.
+   *
    * A caller that bails out BEFORE `perform()` returns the claim — see
    * {@link runApply}.
    */
-  function claimPlanForApply(action: GateAction, now: number): StoredPlan | undefined {
+  async function claimPlanForApply(
+    action: GateAction,
+    now: number,
+  ): Promise<StoredPlan | undefined> {
     if (!hasPlanId(action.planId)) return undefined;
-    const plan = plans.get(action.planId);
+    // A plan another call is applying right now is neither expired nor (yet)
+    // applied, and it comes back if that call is refused before the write.
+    // Telling the caller it is gone sends it to re-plan and apply again — a
+    // second mutation racing the first. Same code, true reason.
+    const inProgress = (): WriteGateError =>
+      new WriteGateError('plan_not_found', PLAN_IN_PROGRESS_MESSAGE, action);
+    const plan = await plans.get(action.planId);
+    if (plan === 'claimed') throw inProgress();
     if (!plan) {
-      // A plan another call is applying right now is neither expired nor
-      // (yet) applied, and it comes back if that call is refused before the
-      // write. Telling the caller it is gone sends it to re-plan and apply
-      // again — a second mutation racing the first. Same code, true reason.
-      if (inFlight.has(action.planId)) {
-        throw new WriteGateError('plan_not_found', PLAN_IN_PROGRESS_MESSAGE, action);
-      }
       throw new WriteGateError(
         'plan_not_found',
         'no such plan_id (expired, already applied, or never created)',
@@ -624,7 +602,9 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
       );
     }
     if (plan.expiresAt <= now) {
-      plans.delete(action.planId);
+      // Claimed first: only the owner of a claim may remove a plan.
+      if (!(await plans.claim(plan.planId))) throw inProgress();
+      await endClaim('finish', plan.planId);
       throw new WriteGateError(
         'plan_expired',
         'this plan_id has expired — re-run in plan mode',
@@ -674,8 +654,21 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
         action,
       );
     }
-    plans.delete(plan.planId);
+    if (!(await plans.claim(plan.planId))) throw inProgress();
     return plan;
+  }
+
+  /**
+   * End a claim without letting a store fault replace the outcome of the apply:
+   * a landed write must not be reported as failed. If the store fails, the plan
+   * stays claimed, so it can never be applied again.
+   */
+  async function endClaim(how: 'release' | 'finish', planId: PlanId): Promise<void> {
+    try {
+      await plans[how](planId);
+    } catch {
+      // See above: staying claimed is the safe state.
+    }
   }
 
   async function runApply<T>(
@@ -683,13 +676,16 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
     confirmer: PlanConfirmer,
     latched: boolean,
   ): Promise<WriteOutcome<T>> {
-    const plan = claimPlanForApply(action, deps.clock.now());
-    if (!plan) return applyClaimed(action, confirmer, plan, latched);
-    inFlight.add(plan.planId);
+    const plan = await claimPlanForApply(action, deps.clock.now());
+    // Ended exactly once: after a release the next apply may hold the claim, and
+    // a second call from here would end that one. Spent unless told otherwise.
+    let ending: 'release' | 'finish' = 'finish';
     try {
-      return await applyClaimed(action, confirmer, plan, latched);
+      return await applyClaimed(action, confirmer, plan, latched, () => {
+        ending = 'release';
+      });
     } finally {
-      inFlight.delete(plan.planId);
+      if (plan) await endClaim(ending, plan.planId);
     }
   }
 
@@ -698,6 +694,8 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
     confirmer: PlanConfirmer,
     plan: StoredPlan | undefined,
     latched: boolean,
+    /** Called when the apply is refused before `perform`: the plan stays usable. */
+    handBack: () => void,
   ): Promise<WriteOutcome<T>> {
     // The sentence a human is asked to approve, and the one the audit trail
     // keeps. It comes from the PLAN whenever this apply is bound to one; only an
@@ -785,7 +783,7 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
         }
       }
     } catch (err) {
-      if (plan) plans.set(plan.planId, plan);
+      handBack();
       throw err;
     }
 
