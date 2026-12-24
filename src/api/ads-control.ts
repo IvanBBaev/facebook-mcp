@@ -47,6 +47,7 @@ import {
   HUNDREDTH_OFFSET_THREE_DECIMAL_CURRENCIES,
   SPEND_CAP_REMOVAL_SENTINEL,
   ZERO_DECIMAL_CURRENCIES,
+  adsRefusal,
   assertSpendCapMaxReachable,
   enforceCeiling,
   enforceSpendCapMax,
@@ -55,6 +56,7 @@ import {
   validateBudgetMinor,
   validateSpendCapMinor,
   zeroDecimalNote,
+  withAction,
 } from './ads-money.js';
 
 // The money helpers moved to `./ads-money.js`; re-exported so existing imports
@@ -120,7 +122,7 @@ export const SPEND_CAP_STOP_NOTE =
  * cap: a cap at or below what the campaign has already spent stops it at once.
  */
 export const SPEND_CAP_SPENT_UNKNOWN_NOTE =
-  "The campaign's lifetime spend was not read for this preview. If it has already spent the new cap or more, the campaign stops delivering immediately — check the campaign's lifetime spend in facebook_ads_insights (date_preset=maximum) before applying.";
+  "The campaign's lifetime spend was not read for this preview. If it has already spent the new cap or more, the campaign stops delivering immediately — check the campaign's lifetime spend in facebook_get_ads_insights (date_preset=maximum) before applying.";
 
 // ---------------------------------------------------------------------------
 // 2. Errors
@@ -148,6 +150,21 @@ const OBJECT_GONE_MESSAGE_RE =
   /unsupported (?:post|get) request|does not exist|cannot be loaded|does not support this operation/i;
 
 /**
+ * Meta's refusal of a write on an Advantage+ shopping / app campaign. Its subcode
+ * is not documented (doc 12 L3), so the text decides. An ambiguous, throttled,
+ * auth or permission failure keeps its own diagnosis.
+ */
+export function isAdvantagePlusRefusal(err: GraphApiError): boolean {
+  const category = err.action?.category;
+  return (
+    (category === undefined || category === 'validation' || category === 'unknown') &&
+    ADVANTAGE_PLUS_RE.test(
+      `${err.message} ${err.userTitle ?? ''} ${err.userMessage ?? ''}`,
+    )
+  );
+}
+
+/**
  * Re-map the write's Graph failure when it is the "object is gone or archived"
  * case (CC-ADS-4). Graph answers a status/budget write on a deleted or archived
  * object with a bare code 100, whose stock text ("Unsupported post request")
@@ -162,6 +179,13 @@ const OBJECT_GONE_MESSAGE_RE =
  */
 export function mapUpdateError(err: unknown, objectId: string): unknown {
   if (!(err instanceof GraphApiError)) return err;
+  if (isAdvantagePlusRefusal(err)) {
+    return withAction(err, {
+      category: 'unsupported',
+      retryable: false,
+      operatorText: `Meta refused this write on ${objectId} because of its Advantage+ campaign. ${ADVANTAGE_PLUS_ACTION}`,
+    });
+  }
   if (err.code !== 100) return err;
   // Graph's real wire shape for this refusal is 100 WITH error_subcode 33 —
   // the subcode itself names "object does not exist / cannot be loaded / does
@@ -289,6 +313,13 @@ export const OUT_OF_SCOPE_ADVANTAGE_STATES: ReadonlySet<string> = new Set([
   'ADVANTAGE_PLUS_SALES',
   'ADVANTAGE_PLUS_APP',
 ]);
+
+/** What to do about a campaign this server does not edit. */
+const ADVANTAGE_PLUS_ACTION =
+  'Edit it in Ads Manager. Pausing it with status:"PAUSED" and no budget field is still allowed here; if Meta refuses that too, pause it in Ads Manager.';
+
+/** Graph refusing a write because the object belongs to an Advantage+ campaign. */
+const ADVANTAGE_PLUS_RE = /advantage\+|advantage plus|advantage_plus|\basc\b|\baac\b/i;
 
 /** The normalised `advantage.state` of a record, upper-cased; absent when not read. */
 function advantageStateOf(record: AdRecord): string | undefined {
@@ -466,8 +497,10 @@ export function planAdObjectUpdate(
     OUT_OF_SCOPE_ADVANTAGE_STATES.has(advantageState) &&
     !pauseOnly
   ) {
-    throw validationError(
-      `${req.objectId} is an Advantage+ ${advantageState === 'ADVANTAGE_PLUS_APP' ? 'app' : 'shopping'} campaign (${advantageState}): Advantage+ shopping/app campaigns are out of scope for this server. Nothing was changed. Edit it in Ads Manager; pausing it with status:"PAUSED" and no budget field is still allowed here.`,
+    throw adsRefusal(
+      'unsupported',
+      `${req.objectId} is an Advantage+ ${advantageState === 'ADVANTAGE_PLUS_APP' ? 'app' : 'shopping'} campaign (${advantageState}): Advantage+ shopping/app campaigns are out of scope for this server. Nothing was changed.`,
+      ADVANTAGE_PLUS_ACTION,
     );
   }
 

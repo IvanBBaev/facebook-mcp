@@ -207,7 +207,7 @@ function stubBoostReads(fb: FakeFbRequest, post: Record<string, unknown> = {}): 
 }
 
 const BOOST_ARGS = {
-  page_id: BOOST_PAGE_ID,
+  profile: BOOST_PAGE_ID,
   post_id: '444555666',
   daily_budget_minor: 1000,
   spend_cap_minor: 10_000,

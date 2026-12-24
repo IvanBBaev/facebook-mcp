@@ -102,7 +102,6 @@ export interface PendingDestructiveFix {
  */
 export const PENDING_DESTRUCTIVE_FIXES: Readonly<Record<string, PendingDestructiveFix>> =
   {
-    facebook_boost_post: { owner: 'L2.ads', finding: 'AUX-04' },
     facebook_create_story: { owner: 'L2.posts', finding: 'AUX-04, OD-7' },
     facebook_edit_comment: { owner: 'L2.moderation', finding: 'AUX-04 (derivation)' },
     facebook_set_moderation_settings: { owner: 'L2.moderation', finding: 'AUX-04' },

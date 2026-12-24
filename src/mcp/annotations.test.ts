@@ -428,7 +428,7 @@ test('the surface splits 35 read / 34 write (23 reversible, 9 irreversible, 2 sp
  * stderr has been reviewed for stderr, and a key that has not cannot reach it
  * through a package nobody audited.
  *
- * What is in here and why: `profile`/`ad_account_id`/`adset_id`/`object_id`/`post_id`/
+ * What is in here and why: `profile`/`ad_account_id`/`ad_set_id`/`object_id`/`post_id`/
  * `comment_id`/`conversation_id`/`label_id` are opaque Graph handles the log needs in order
  * to be worth keeping at all; `apply`/`plan_id` are the preview-versus-performed
  * distinction, which is the single most valuable thing in the line; `action`/
@@ -445,7 +445,7 @@ test('the surface splits 35 read / 34 write (23 reversible, 9 irreversible, 2 sp
 const LOGGABLE_VOCABULARY: ReadonlySet<string> = new Set([
   'action',
   'ad_account_id',
-  'adset_id',
+  'ad_set_id',
   'album_id',
   'allow_repeat',
   'apply',
@@ -468,7 +468,6 @@ const LOGGABLE_VOCABULARY: ReadonlySet<string> = new Set([
   'objective',
   'order',
   'overwrite',
-  'page_id',
   'plan_id',
   'post_id',
   'posts',

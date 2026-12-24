@@ -2856,12 +2856,12 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
-      "description": "List campaigns under one ad account, a cursor page at a time. Each record carries the delivery truth, not just the configuration: `status` is the configured setting; `effective_status` is the real delivery state after review and parent status are applied. ACTIVE in `status` does NOT mean the object is delivering — read `effective_status` and the `delivering` flag. Budgets come back as integer `*_minor` fields in the account currency (USD 1000 = 10.00; a zero-decimal currency such as JPY has no sub-unit, so 1000 = 1000), never as floats. Filter server-side with effective_status; archived and deleted campaigns are hidden by Graph unless you ask for them. Marketing API calls are metered per ad account and the development tier is small (roughly 300 + 40 x active ads per hour). Check headroom with facebook_usage before a polling loop; on a rate-limit error the message carries how many minutes until access returns.",
+      "description": "List campaigns under one ad account. Each record carries the delivery truth, not just the configuration: `status` is the configured setting; `effective_status` is the real delivery state after review and parent status are applied. ACTIVE in `status` does NOT mean the object is delivering — read `effective_status` and the `delivering` flag. Budgets are integer `*_minor` fields in the account currency (USD 1000 = 10.00, JPY 1000 = 1000). Filter server-side with effective_status; archived and deleted campaigns are hidden by Graph unless you ask for them. Marketing API calls are metered per ad account and the development tier is small (roughly 300 + 40 x active ads per hour). Check headroom with facebook_usage before a polling loop; on a rate-limit error the message carries how many minutes until access returns.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -2878,9 +2878,16 @@
             "type": "array"
           },
           "fields": {
-            "description": "Comma-separated Graph field list overriding this tool's default selection (e.g. \"id,name,status,effective_status,daily_budget\"). Creative blobs and targeting specs are deliberately outside the defaults because they blow the result budget; request them explicitly if you need them.",
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "items": { "minLength": 1, "type": "string" },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              { "minLength": 1, "type": "string" }
+            ],
+            "description": "Graph field names that REPLACE the default set (e.g. [\"id\",\"name\",\"status\"]). Creative and targeting are not in it: ask for them by name, they are large."
           },
           "limit": {
             "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
@@ -2901,12 +2908,12 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
-      "description": "List ad sets under one ad account, a cursor page at a time. Ad sets are where budget, schedule and targeting live, so this is the level most budget questions are answered at. Each record carries `effective_status` plus a derived `delivering` flag and a one-line explanation — an ad set with status ACTIVE under a PAUSED campaign is NOT delivering, and the record says exactly that. Budgets are integer `*_minor` fields in the account currency. Targeting specs are omitted from the default field set because they are large; request them with `fields` if you need them.",
+      "description": "List ad sets under one ad account. Ad sets are where budget, schedule and targeting live, so this is the level most budget questions are answered at. Each record carries `effective_status` plus a derived `delivering` flag and a one-line explanation — an ad set with status ACTIVE under a PAUSED campaign is NOT delivering. Budgets are integer `*_minor` fields in the account currency. Targeting specs are omitted from the default field set because they are large; request them with `fields` if you need them.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -2923,9 +2930,16 @@
             "type": "array"
           },
           "fields": {
-            "description": "Comma-separated Graph field list overriding this tool's default selection (e.g. \"id,name,status,effective_status,daily_budget\"). Creative blobs and targeting specs are deliberately outside the defaults because they blow the result budget; request them explicitly if you need them.",
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "items": { "minLength": 1, "type": "string" },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              { "minLength": 1, "type": "string" }
+            ],
+            "description": "Graph field names that REPLACE the default set (e.g. [\"id\",\"name\",\"status\"]). Creative and targeting are not in it: ask for them by name, they are large."
           },
           "limit": {
             "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
@@ -2936,7 +2950,7 @@
         },
         "type": "object"
       },
-      "name": "facebook_list_adsets",
+      "name": "facebook_list_ad_sets",
       "title": "List Ad Sets"
     },
     {
@@ -2946,12 +2960,12 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
-      "description": "List individual ads under one ad account, a cursor page at a time. This is the level where review outcomes surface: `effective_status` values such as PENDING_REVIEW, DISAPPROVED and WITH_ISSUES appear here, each with a one-line explanation, so a rejected ad is never reported as \"running\". Ads have no budget of their own — budgets live on the ad set (or the campaign under campaign budget optimisation). Creative blobs are omitted from the default field set.",
+      "description": "List individual ads under one ad account. This is the level where review outcomes surface: `effective_status` values such as PENDING_REVIEW, DISAPPROVED and WITH_ISSUES appear here, each with a one-line explanation, so a rejected ad is never reported as \"running\". Ads have no budget of their own — budgets live on the ad set (or the campaign under campaign budget optimisation). Creative blobs are omitted from the default field set.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -2968,9 +2982,16 @@
             "type": "array"
           },
           "fields": {
-            "description": "Comma-separated Graph field list overriding this tool's default selection (e.g. \"id,name,status,effective_status,daily_budget\"). Creative blobs and targeting specs are deliberately outside the defaults because they blow the result budget; request them explicitly if you need them.",
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "items": { "minLength": 1, "type": "string" },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              { "minLength": 1, "type": "string" }
+            ],
+            "description": "Graph field names that REPLACE the default set (e.g. [\"id\",\"name\",\"status\"]). Creative and targeting are not in it: ask for them by name, they are large."
           },
           "limit": {
             "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
@@ -2996,12 +3017,19 @@
         "additionalProperties": false,
         "properties": {
           "fields": {
-            "description": "Comma-separated Graph field list overriding this tool's default selection (e.g. \"id,name,status,effective_status,daily_budget\"). Creative blobs and targeting specs are deliberately outside the defaults because they blow the result budget; request them explicitly if you need them.",
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "items": { "minLength": 1, "type": "string" },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              { "minLength": 1, "type": "string" }
+            ],
+            "description": "Graph field names that REPLACE the default set (e.g. [\"id\",\"name\",\"status\"]). Creative and targeting are not in it: ask for them by name, they are large."
           },
           "level": {
-            "description": "Which kind of object this id is: \"campaign\", \"adset\" or \"ad\". Optional but recommended — with it the read returns the richer per-level field set and a budget write is validated against the level (an ad has no budget of its own).",
+            "description": "What this id is. Recommended: the read then returns the full field set of the level, and a budget write is checked against it.",
             "enum": ["campaign", "adset", "ad"],
             "type": "string"
           },
@@ -3030,7 +3058,7 @@
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -3082,12 +3110,12 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
-      "description": "Read performance numbers (impressions, clicks, spend, reach, cpc, ctr) for an ad account, campaign, ad set or ad. The call is tried SYNCHRONOUSLY first; when Graph refuses the query for being too large, an async report run is started automatically and the result comes back with mode:\"async\" and a `reportRunId` and NO rows — poll it with facebook_ads_report_status rather than retrying this tool. Windows are either a `date_preset` or a since/until pair (both or neither). Breakdowns multiply rows, so add them one at a time; use time_increment:\"all_days\" for totals. Empty rows with no `nextCursor` mean the object did not deliver in the window — that is data, not an error; an empty page that still has a `nextCursor` means more pages follow. Money metrics (spend, cpc, cpm, cost_per_*) are decimal amounts in the row's `account_currency`, not minor units. Attribution lags leave the last day or two incomplete.",
+      "description": "Read performance numbers (impressions, clicks, spend, reach, cpc, ctr) for an ad account, campaign, ad set or ad. The call is tried SYNCHRONOUSLY first; when Graph refuses the query for being too large, an async report run is started automatically and the result comes back with mode:\"async\" and a `reportRunId` and NO rows — poll it with facebook_get_ads_report_status rather than retrying this tool. Windows are either a `date_preset` or a since/until pair (both or neither). Breakdowns multiply rows, so add them one at a time; use time_increment:\"all_days\" for totals. Empty rows with no `nextCursor` mean the object did not deliver in the window — that is data, not an error; an empty page that still has a `nextCursor` means more pages follow. Money metrics (spend, cpc, cpm, cost_per_*) are decimal amounts in the row's `account_currency`, not minor units. Attribution lags leave the last day or two incomplete.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -3097,7 +3125,7 @@
             "type": "string"
           },
           "breakdowns": {
-            "description": "Graph breakdown dimensions, e.g. [\"age\",\"gender\"] or [\"publisher_platform\"]. Each breakdown MULTIPLIES the row count, which is the fastest way to hit the row cap or to push the query onto the async path — add them one at a time.",
+            "description": "Graph breakdown dimensions, e.g. [\"age\",\"gender\"] or [\"publisher_platform\"]. Each one MULTIPLIES the row count, up to the row cap or the async path.",
             "items": { "minLength": 1, "type": "string" },
             "maxItems": 4,
             "minItems": 1,
@@ -3109,16 +3137,23 @@
             "type": "string"
           },
           "fields": {
-            "description": "Comma-separated Graph field list overriding this tool's default selection (e.g. \"id,name,status,effective_status,daily_budget\"). Creative blobs and targeting specs are deliberately outside the defaults because they blow the result budget; request them explicitly if you need them.",
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "items": { "minLength": 1, "type": "string" },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              { "minLength": 1, "type": "string" }
+            ],
+            "description": "Graph field names that REPLACE the default set (e.g. [\"id\",\"name\",\"status\"]). Creative and targeting are not in it: ask for them by name, they are large."
           },
           "force_async": {
-            "description": "True ⇒ skip the synchronous attempt and start an async report run immediately. Use it when a query already failed as too large. The call returns a report_run_id and NO rows — it never waits for the run.",
+            "description": "True ⇒ start an async report run at once, for a query that failed as too large. Returns a report_run_id and NO rows.",
             "type": "boolean"
           },
           "level": {
-            "description": "Aggregation level Graph reports at — one row per object of that level under the requested id. Omitted ⇒ Graph aggregates at the level of the id itself.",
+            "description": "One row per object of this level under the requested id. Omitted ⇒ the level of the id itself.",
             "enum": ["account", "campaign", "adset", "ad"],
             "type": "string"
           },
@@ -3129,7 +3164,7 @@
             "type": "integer"
           },
           "max_rows": {
-            "description": "Lower the row cap for this call (1-200; the default and the ceiling are both 200 — this argument can only shrink it). Rows past the cap are dropped and the result says so.",
+            "description": "Lower the row cap (default and most: 200). Rows past it are dropped and the result says so.",
             "maximum": 200,
             "minimum": 1,
             "type": "integer"
@@ -3141,24 +3176,24 @@
             "type": "string"
           },
           "since": {
-            "description": "Window start as \"YYYY-MM-DD\" (inclusive, ad-account timezone). Must be paired with `until` and may not be after it — a lone end, a reversed window or a date in any other form is rejected before the request. No per-call span cap: totals reach back up to 37 months, but unique-count fields (possibly `reach`) and hourly breakdowns only 13 months and frequency breakdowns only 6.",
+            "description": "First day, \"YYYY-MM-DD\" (inclusive, ad-account timezone). Must be paired with `until` and may not be after it — a lone end, a reversed window or a date in any other form is rejected before the request. No per-call span cap: totals reach back up to 37 months, but unique-count fields (possibly `reach`) and hourly breakdowns only 13 months and frequency breakdowns only 6.",
             "minLength": 1,
             "type": "string"
           },
           "time_increment": {
-            "description": "Row granularity: \"1\" for a daily series, \"all_days\" for a single aggregate row, or a number of days. Use \"all_days\" when you only need totals — it is the cheapest way to stay inside the result budget.",
+            "description": "Row granularity: \"1\" for a daily series, \"all_days\" for a single aggregate row, or a number of days. \"all_days\" is the cheapest way to get totals.",
             "minLength": 1,
             "type": "string"
           },
           "until": {
-            "description": "Window end as \"YYYY-MM-DD\" (inclusive). Must be paired with `since`. Attribution lags, so the last day or two of any window is still moving.",
+            "description": "Last day, \"YYYY-MM-DD\", INCLUSIVE (unlike the other tools, where `until` is exclusive): since = until reads that one day. Must be paired with `since`. Attribution lags, so the last day or two of any window is still moving.",
             "minLength": 1,
             "type": "string"
           }
         },
         "type": "object"
       },
-      "name": "facebook_ads_insights",
+      "name": "facebook_get_ads_insights",
       "title": "Ads Insights"
     },
     {
@@ -3178,7 +3213,7 @@
             "type": "string"
           },
           "fetch_results": {
-            "description": "True ⇒ also read the rows when (and only when) the run has completed. On an unfinished run nothing is read and the phase is reported instead, because an unfinished run answers with an EMPTY page that is indistinguishable from \"this query genuinely has no data\".",
+            "description": "True ⇒ also read the rows, once the run has completed. On an unfinished run nothing is read, because its EMPTY page would look like \"no data\".",
             "type": "boolean"
           },
           "limit": {
@@ -3188,13 +3223,13 @@
             "type": "integer"
           },
           "max_rows": {
-            "description": "Lower the row cap for this call (1-200; the default and the ceiling are both 200 — this argument can only shrink it). Rows past the cap are dropped and the result says so.",
+            "description": "Lower the row cap (default and most: 200). Rows past it are dropped and the result says so.",
             "maximum": 200,
             "minimum": 1,
             "type": "integer"
           },
           "report_run_id": {
-            "description": "The async run to probe, as returned by facebook_ads_insights (`reportRunId`). Ids resolve for about 30 days.",
+            "description": "The async run to probe, as returned by facebook_get_ads_insights (`reportRunId`). Ids resolve for about 30 days.",
             "minLength": 1,
             "pattern": "^[0-9]+$",
             "type": "string"
@@ -3203,7 +3238,7 @@
         "required": ["report_run_id"],
         "type": "object"
       },
-      "name": "facebook_ads_report_status",
+      "name": "facebook_get_ads_report_status",
       "title": "Ads Report Status"
     },
     {
@@ -3213,12 +3248,12 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Pause or resume an ads object, change its budget, or set a campaign spend cap. Plan-first: without apply:true this returns a preview naming the exact before → after values and changes NOTHING. Applying requires apply:true plus the plan_id from that preview, because both writes move money — resuming starts spending again, and a budget write OVERWRITES the previous value with no way to read it back afterwards. Budgets are MINOR currency units of the ad account — the unit Meta counts for that currency, its currency offset (USD 1000 = 10.00; zero-decimal JPY or TWD 1000 = 1000), integers only — and are refused, never clamped, when they exceed FB_ADS_BUDGET_CEILING. A campaign `spend_cap_minor` is bounded by FB_ADS_CAMPAIGN_SPEND_CAP_MAX and is never removed. Only campaigns and ad sets have budgets; archived and deleted objects are read-only and are refused before the request. Setting status:\"ACTIVE\" sets the CONFIGURATION — check `effective_status` afterwards to learn whether the object actually delivers. This tool never creates ads objects (a boost uses facebook_boost_post); to archive or delete one, use facebook_archive_ad_object / facebook_delete_ad_object. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
+      "description": "Pause or resume an ads object, change its budget, or set a campaign spend cap. Plan-first: the preview names the exact before → after values, and apply needs its `plan_id`, because both writes move money — resuming starts spending again, and a budget write OVERWRITES the previous value with no way to read it back afterwards. Budgets are MINOR currency units of the ad account — the unit Meta counts for that currency, its currency offset (USD 1000 = 10.00; zero-decimal JPY or TWD 1000 = 1000), integers only — and are refused, never clamped, when they exceed FB_ADS_BUDGET_CEILING. Resuming, raising a budget or a cap needs that ceiling set, and resuming without a spend cap needs `level`; pausing and lowering do not. A campaign `spend_cap_minor` is bounded by FB_ADS_CAMPAIGN_SPEND_CAP_MAX and is never removed. Archived and deleted objects are refused. Setting status:\"ACTIVE\" sets the CONFIGURATION — check `effective_status` afterwards to learn whether the object actually delivers. To boost a post use facebook_boost_post; to archive or delete an object, facebook_archive_ad_object / facebook_delete_ad_object. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -3232,18 +3267,18 @@
             "type": "string"
           },
           "daily_budget_minor": {
-            "description": "New daily budget in MINOR currency units of the ad account. The unit is the one Meta counts for that currency (its currency offset), which is not always the ISO subunit: USD or EUR 1000 = 10.00; a zero-decimal currency such as JPY, KRW, TWD, HUF, IDR, COP or CRC 1000 = 1000; BHD or JOD count hundredths, so 1000 = 10.00. Integers only — there is no float budget. Campaign or ad-set level only; an ad has no budget of its own. The previous value is overwritten and cannot be recovered through the API.",
+            "description": "New daily budget in MINOR currency units of the ad account. The unit is the one Meta counts for that currency (its currency offset), which is not always the ISO subunit: USD or EUR 1000 = 10.00; a zero-decimal currency such as JPY, KRW, TWD, HUF, IDR, COP or CRC 1000 = 1000; BHD or JOD count hundredths, so 1000 = 10.00. Integers only — there is no float budget. Campaign or ad-set level only; an ad has no budget of its own.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
           },
           "level": {
-            "description": "Which kind of object this id is: \"campaign\", \"adset\" or \"ad\". Optional but recommended — with it the read returns the richer per-level field set and a budget write is validated against the level (an ad has no budget of its own).",
+            "description": "What this id is. Recommended: the read then returns the full field set of the level, and a budget write is checked against it.",
             "enum": ["campaign", "adset", "ad"],
             "type": "string"
           },
           "lifetime_budget_minor": {
-            "description": "New lifetime budget in MINOR currency units of the ad account — the unit Meta counts for that currency, its currency offset (USD 1000 = 10.00; zero-decimal JPY or TWD 1000 = 1000). Mutually exclusive with `daily_budget_minor`. A lifetime budget requires the object to have an end time — without one Graph rejects the write.",
+            "description": "New lifetime budget in MINOR currency units of the ad account — the unit Meta counts for that currency, its currency offset (USD 1000 = 10.00; zero-decimal JPY or TWD 1000 = 1000). Not with `daily_budget_minor`. The object needs an end time, or Graph rejects the write.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -3260,13 +3295,13 @@
             "type": "string"
           },
           "spend_cap_minor": {
-            "description": "New campaign spend cap — the total the campaign may spend over its lifetime — in MINOR currency units of the ad account (same unit as the budgets). Campaign level only: pass level=\"campaign\". Setting a first cap or lowering one is irreversible (it can stop delivery); raising one is a spend write. Refused above FB_ADS_CAMPAIGN_SPEND_CAP_MAX (raise or first set; lowering is always allowed) and below the account's minimum campaign spend cap. Removing a cap is not offered.",
+            "description": "New campaign spend cap, the most the campaign may ever spend, in the same MINOR currency units. Pass level=\"campaign\". A first or lower cap can stop delivery; raising one is a spend write. Refused above FB_ADS_CAMPAIGN_SPEND_CAP_MAX (raise or first set; lowering is always allowed) and below the account's minimum campaign spend cap. Removing a cap is not offered.",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
             "type": "integer"
           },
           "status": {
-            "description": "New configured status: \"PAUSED\" stops delivery, \"ACTIVE\" resumes it. Resuming SPENDS MONEY. Note this sets `status`, the configuration — the object still may not deliver afterwards (parent paused, still in review, disapproved); read `effective_status` after applying. DELETED and ARCHIVED are not settable here.",
+            "description": "\"PAUSED\" stops delivery, \"ACTIVE\" resumes it and SPENDS MONEY. It may still not deliver (parent paused, in review, disapproved): read `effective_status` after applying.",
             "enum": ["ACTIVE", "PAUSED"],
             "type": "string"
           }
@@ -3275,6 +3310,42 @@
         "type": "object"
       },
       "name": "facebook_update_ad_object",
+      "outputSchema": {
+        "additionalProperties": {},
+        "properties": {
+          "_truncation": { "type": "string" },
+          "applied": { "type": "boolean" },
+          "diverged": {
+            "items": {
+              "additionalProperties": {},
+              "properties": { "field": { "type": "string" } },
+              "required": ["field"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dropped": { "type": "string" },
+          "evidence": {},
+          "expiresAt": { "type": "string" },
+          "journalStatus": { "enum": ["ok", "failed"], "type": "string" },
+          "nextStep": { "type": "string" },
+          "notPerformedNotice": { "type": "string" },
+          "outcome": { "enum": ["applied", "attempted", "failed"], "type": "string" },
+          "pageId": { "type": "string" },
+          "planId": { "type": "string" },
+          "result": {},
+          "status": {
+            "enum": ["preview", "applied", "not_applied", "diverged"],
+            "type": "string"
+          },
+          "summary": { "type": "string" },
+          "tier": { "type": "string" },
+          "tool": { "type": "string" },
+          "warnings": { "items": { "type": "string" }, "type": "array" }
+        },
+        "required": ["status", "applied", "tool"],
+        "type": "object"
+      },
       "title": "Update Ad Object"
     },
     {
@@ -3284,12 +3355,12 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Archive one campaign, ad set or ad by id. Its ad sets and ads are archived with it. Archived objects stop delivering and can only be renamed or deleted afterwards — the API cannot resume them. Plan-first: without apply:true this returns a preview (current status, children affected) and changes NOTHING; applying requires apply:true plus the plan_id from that preview. Pass `level` so the children can be counted. An already archived or deleted object is refused. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
+      "description": "Archive one campaign, ad set or ad by id. Its ad sets and ads are archived with it. Archived objects stop delivering and can only be renamed or deleted afterwards — the API cannot resume them. Plan-first: the preview shows the current status and the children affected; apply needs its `plan_id`. Pass `level` so the children can be counted. An already archived or deleted object is refused. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -3303,7 +3374,7 @@
             "type": "string"
           },
           "level": {
-            "description": "Which kind of object this id is: \"campaign\", \"adset\" or \"ad\". Optional but recommended — with it the read returns the richer per-level field set and a budget write is validated against the level (an ad has no budget of its own).",
+            "description": "What this id is. Recommended: the read then returns the full field set of the level, and a budget write is checked against it.",
             "enum": ["campaign", "adset", "ad"],
             "type": "string"
           },
@@ -3323,6 +3394,42 @@
         "type": "object"
       },
       "name": "facebook_archive_ad_object",
+      "outputSchema": {
+        "additionalProperties": {},
+        "properties": {
+          "_truncation": { "type": "string" },
+          "applied": { "type": "boolean" },
+          "diverged": {
+            "items": {
+              "additionalProperties": {},
+              "properties": { "field": { "type": "string" } },
+              "required": ["field"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dropped": { "type": "string" },
+          "evidence": {},
+          "expiresAt": { "type": "string" },
+          "journalStatus": { "enum": ["ok", "failed"], "type": "string" },
+          "nextStep": { "type": "string" },
+          "notPerformedNotice": { "type": "string" },
+          "outcome": { "enum": ["applied", "attempted", "failed"], "type": "string" },
+          "pageId": { "type": "string" },
+          "planId": { "type": "string" },
+          "result": {},
+          "status": {
+            "enum": ["preview", "applied", "not_applied", "diverged"],
+            "type": "string"
+          },
+          "summary": { "type": "string" },
+          "tier": { "type": "string" },
+          "tool": { "type": "string" },
+          "warnings": { "items": { "type": "string" }, "type": "array" }
+        },
+        "required": ["status", "applied", "tool"],
+        "type": "object"
+      },
       "title": "Archive Ad Object"
     },
     {
@@ -3332,12 +3439,12 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Delete one campaign, ad set or ad by id — permanently. Its ad sets and ads are deleted with it, and a deleted object cannot be restored or edited. Plan-first: without apply:true this returns a preview (current status, children affected, a warning when it delivered in the last 28 days) and changes NOTHING; applying requires apply:true plus the plan_id from that preview. An archived object can be deleted; an already deleted one is refused. Pass `level` so the children can be counted. Never deletes more than this one object tree. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
+      "description": "Delete one campaign, ad set or ad by id — permanently. Its ad sets and ads are deleted with it, and a deleted object cannot be restored or edited. Plan-first: the preview shows the current status, the children affected and whether it delivered in the last 28 days; apply needs its `plan_id`. An archived object can be deleted; an already deleted one is refused. Pass `level` so the children can be counted. Never deletes more than this one object tree. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -3351,7 +3458,7 @@
             "type": "string"
           },
           "level": {
-            "description": "Which kind of object this id is: \"campaign\", \"adset\" or \"ad\". Optional but recommended — with it the read returns the richer per-level field set and a budget write is validated against the level (an ad has no budget of its own).",
+            "description": "What this id is. Recommended: the read then returns the full field set of the level, and a budget write is checked against it.",
             "enum": ["campaign", "adset", "ad"],
             "type": "string"
           },
@@ -3371,6 +3478,42 @@
         "type": "object"
       },
       "name": "facebook_delete_ad_object",
+      "outputSchema": {
+        "additionalProperties": {},
+        "properties": {
+          "_truncation": { "type": "string" },
+          "applied": { "type": "boolean" },
+          "diverged": {
+            "items": {
+              "additionalProperties": {},
+              "properties": { "field": { "type": "string" } },
+              "required": ["field"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dropped": { "type": "string" },
+          "evidence": {},
+          "expiresAt": { "type": "string" },
+          "journalStatus": { "enum": ["ok", "failed"], "type": "string" },
+          "nextStep": { "type": "string" },
+          "notPerformedNotice": { "type": "string" },
+          "outcome": { "enum": ["applied", "attempted", "failed"], "type": "string" },
+          "pageId": { "type": "string" },
+          "planId": { "type": "string" },
+          "result": {},
+          "status": {
+            "enum": ["preview", "applied", "not_applied", "diverged"],
+            "type": "string"
+          },
+          "summary": { "type": "string" },
+          "tier": { "type": "string" },
+          "tool": { "type": "string" },
+          "warnings": { "items": { "type": "string" }, "type": "array" }
+        },
+        "required": ["status", "applied", "tool"],
+        "type": "object"
+      },
       "title": "Delete Ad Object"
     },
     {
@@ -3380,12 +3523,12 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Upload one local image (JPEG, PNG, GIF, BMP, TIFF or WEBP, at most 30 MB, inside FB_MEDIA_DIR) to the ad account's image library and return its hash, which creatives reference it by. Creates no ad and changes no delivery. Plan-first: without apply:true this returns a preview (file, size, account) and uploads NOTHING; applying requires apply:true plus the plan_id from that preview. Uploads are deduplicated by content hash, so re-running one is safe. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
+      "description": "Upload one local image (JPEG, PNG, GIF, BMP, TIFF or WEBP, at most 30 MB, inside FB_MEDIA_DIR) to the ad account's image library and return its hash, which creatives reference it by. Creates no ad and changes no delivery. Plan-first: the preview shows file, size and account; apply needs its `plan_id`. Uploads are deduplicated by content hash, so re-running one is safe. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -3433,21 +3576,22 @@
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
-          "adset_id": {
-            "description": "The ad set, by id (from facebook_list_adsets).",
+          "ad_set_id": {
+            "description": "The ad set, by id (from facebook_list_ad_sets).",
             "pattern": "^\\d+$",
             "type": "string"
           },
+          "adset_id": { "description": "Deprecated: use ad_set_id." },
           "include_raw": {
             "description": "Also return the raw targeting spec. It can be large; default false.",
             "type": "boolean"
           }
         },
-        "required": ["adset_id"],
+        "required": ["ad_set_id"],
         "type": "object"
       },
       "name": "facebook_get_ad_set_targeting",
@@ -3460,20 +3604,21 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Change only the countries and/or the age range of one ad set's audience; everything else in its targeting is kept exactly as it is, except that an unset Advantage+ audience is written explicitly OFF so Meta cannot default it on. Refused when the audience is more complex than that (custom audiences, detailed targeting, regions/cities/zips, exclusions, Advantage+ audience on) — check editable_by_this_server with facebook_get_ad_set_targeting first. Adding EU countries to an audience that had none needs DSA payor/beneficiary info on the ad set or the account. Plan-first: without apply:true this returns a preview (before → after) and changes NOTHING; applying requires apply:true plus the plan_id from that preview, and is refused if the targeting changed in between. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
+      "description": "Change only the countries and/or the age range of one ad set's audience; everything else in its targeting is kept exactly as it is, except that an unset Advantage+ audience is written explicitly OFF so Meta cannot default it on. Refused when the audience is more complex than that (custom audiences, detailed targeting, regions/cities/zips, exclusions, Advantage+ audience on) — check editable_by_this_server with facebook_get_ad_set_targeting first. Adding EU countries to an audience that had none needs DSA payor/beneficiary info on the ad set or the account. Plan-first: the preview shows before → after; apply needs its `plan_id` and is refused if the targeting changed in between. Needs FB_ADS_BUDGET_CEILING. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
-          "adset_id": {
-            "description": "The ad set, by id (from facebook_list_adsets).",
+          "ad_set_id": {
+            "description": "The ad set, by id (from facebook_list_ad_sets).",
             "pattern": "^\\d+$",
             "type": "string"
           },
+          "adset_id": { "description": "Deprecated: use ad_set_id." },
           "age_max": {
             "description": "New maximum age (13–65).",
             "maximum": 65,
@@ -3508,10 +3653,46 @@
             "type": "string"
           }
         },
-        "required": ["adset_id"],
+        "required": ["ad_set_id"],
         "type": "object"
       },
       "name": "facebook_update_ad_set_targeting",
+      "outputSchema": {
+        "additionalProperties": {},
+        "properties": {
+          "_truncation": { "type": "string" },
+          "applied": { "type": "boolean" },
+          "diverged": {
+            "items": {
+              "additionalProperties": {},
+              "properties": { "field": { "type": "string" } },
+              "required": ["field"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dropped": { "type": "string" },
+          "evidence": {},
+          "expiresAt": { "type": "string" },
+          "journalStatus": { "enum": ["ok", "failed"], "type": "string" },
+          "nextStep": { "type": "string" },
+          "notPerformedNotice": { "type": "string" },
+          "outcome": { "enum": ["applied", "attempted", "failed"], "type": "string" },
+          "pageId": { "type": "string" },
+          "planId": { "type": "string" },
+          "result": {},
+          "status": {
+            "enum": ["preview", "applied", "not_applied", "diverged"],
+            "type": "string"
+          },
+          "summary": { "type": "string" },
+          "tier": { "type": "string" },
+          "tool": { "type": "string" },
+          "warnings": { "items": { "type": "string" }, "type": "array" }
+        },
+        "required": ["status", "applied", "tool"],
+        "type": "object"
+      },
       "title": "Update Ad Set Targeting"
     },
     {
@@ -3521,12 +3702,12 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Copy one campaign, ad set or ad into a new PAUSED copy (an ad set copy stays in its campaign, an ad copy in its ad set). The copy is ALWAYS created paused; activating it is a separate facebook_update_ad_object call. deep_copy:true also copies the children (at most 3 ads). Refused when the campaign has no spend cap or one above FB_ADS_CAMPAIGN_SPEND_CAP_MAX, when a copied budget is above FB_ADS_BUDGET_CEILING, and for special-ad-category or Advantage+ shopping/app campaigns. Plan-first: without apply:true this returns a preview (budgets, spend cap, worst-case spend if activated, children) and creates NOTHING; applying requires apply:true plus the plan_id. Never retry an apply whose outcome is unknown — every call makes another copy. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
+      "description": "Copy one campaign, ad set or ad into a new PAUSED copy (an ad set copy stays in its campaign, an ad copy in its ad set). The copy is ALWAYS created paused; activating it is a separate facebook_update_ad_object call. deep_copy:true also copies the children (at most 3 ads). Refused when the campaign has no spend cap or one above FB_ADS_CAMPAIGN_SPEND_CAP_MAX, when a copied budget is above FB_ADS_BUDGET_CEILING, and for special-ad-category or Advantage+ shopping/app campaigns. A copy that carries a budget needs FB_ADS_BUDGET_CEILING set. Plan-first: the preview shows budgets, spend cap, worst-case spend if activated and children; apply needs its `plan_id`. Never retry an apply whose outcome is unknown — every call makes another copy. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -3545,7 +3726,7 @@
             "type": "boolean"
           },
           "level": {
-            "description": "Which kind of object this id is: \"campaign\", \"adset\" or \"ad\". Required: it decides which campaign is checked and what the answer names.",
+            "description": "What this id is: it decides which campaign is checked.",
             "enum": ["campaign", "adset", "ad"],
             "type": "string"
           },
@@ -3570,21 +3751,57 @@
         "type": "object"
       },
       "name": "facebook_duplicate_ad_object",
+      "outputSchema": {
+        "additionalProperties": {},
+        "properties": {
+          "_truncation": { "type": "string" },
+          "applied": { "type": "boolean" },
+          "diverged": {
+            "items": {
+              "additionalProperties": {},
+              "properties": { "field": { "type": "string" } },
+              "required": ["field"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dropped": { "type": "string" },
+          "evidence": {},
+          "expiresAt": { "type": "string" },
+          "journalStatus": { "enum": ["ok", "failed"], "type": "string" },
+          "nextStep": { "type": "string" },
+          "notPerformedNotice": { "type": "string" },
+          "outcome": { "enum": ["applied", "attempted", "failed"], "type": "string" },
+          "pageId": { "type": "string" },
+          "planId": { "type": "string" },
+          "result": {},
+          "status": {
+            "enum": ["preview", "applied", "not_applied", "diverged"],
+            "type": "string"
+          },
+          "summary": { "type": "string" },
+          "tier": { "type": "string" },
+          "tool": { "type": "string" },
+          "warnings": { "items": { "type": "string" }, "type": "array" }
+        },
+        "required": ["status", "applied", "tool"],
+        "type": "object"
+      },
       "title": "Duplicate Ad Object"
     },
     {
       "annotations": {
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Boost one existing Page post: create a campaign, ad set, ad creative and ad that promote it. Everything is created PAUSED; nothing spends until the campaign is activated with a separate facebook_update_ad_object call. Requires a campaign spend cap (spend_cap_minor) within FB_ADS_CAMPAIGN_SPEND_CAP_MAX and a budget within FB_ADS_BUDGET_CEILING, and special_ad_category:\"none\", the operator's attestation that the ad is not housing, employment, credit or politics (those are not supported). Audience is countries plus an age range only. EU/EEA targeting needs DSA payor/beneficiary info. Plan-first: without apply:true this returns the four planned requests, the worst-case spend once activated, and creates NOTHING (facebook_get_ad_preview renders the ad); applying requires apply:true plus the plan_id. If a step fails, the objects already created are deleted again. Never retry an apply whose outcome is unknown — every call creates another campaign. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
+      "description": "Boost one existing Page post: create a campaign, ad set, ad creative and ad that promote it. Everything is created PAUSED; nothing spends until the campaign is activated with a separate facebook_update_ad_object call. Requires a campaign spend cap (spend_cap_minor) within FB_ADS_CAMPAIGN_SPEND_CAP_MAX and a budget within FB_ADS_BUDGET_CEILING (both must be set), and special_ad_category:\"none\", the operator's attestation that the ad is not housing, employment, credit or politics (those are not supported). Audience is countries plus an age range only. EU/EEA targeting needs DSA payor/beneficiary info. Plan-first: the preview shows the four planned requests and the worst-case spend once activated (facebook_get_ad_preview renders the ad); apply needs its `plan_id`. If a step fails, the objects already created are deleted again. Never retry an apply whose outcome is unknown — every call creates another campaign. Changes are made in the operator's ad account under Meta's Self-Serve Ad Terms; the operator is billed and responsible for the result.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "ad_account_id": {
-            "description": "Ad account to read, as \"act_1234567890\" or the bare digits. Omitted ⇒ the account configured in FB_AD_ACCOUNT_ID. A Page id or a Business id will not work here.",
+            "description": "Ad account: \"act_1234567890\" or the digits, not a Page or Business id. Omitted ⇒ FB_AD_ACCOUNT_ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -3668,11 +3885,7 @@
             "enum": ["OUTCOME_ENGAGEMENT", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS"],
             "type": "string"
           },
-          "page_id": {
-            "description": "The Page that owns the post: a profile key or a raw Page ID.",
-            "minLength": 1,
-            "type": "string"
-          },
+          "page_id": { "description": "Deprecated: use profile." },
           "plan_id": {
             "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
@@ -3680,6 +3893,11 @@
           },
           "post_id": {
             "description": "The post to boost: its id, bare or as \"<page-id>_<post-id>\".",
+            "minLength": 1,
+            "type": "string"
+          },
+          "profile": {
+            "description": "Page that owns the post: profile key or Page ID.",
             "minLength": 1,
             "type": "string"
           },
@@ -3701,7 +3919,7 @@
           }
         },
         "required": [
-          "page_id",
+          "profile",
           "post_id",
           "spend_cap_minor",
           "countries",
@@ -3710,6 +3928,42 @@
         "type": "object"
       },
       "name": "facebook_boost_post",
+      "outputSchema": {
+        "additionalProperties": {},
+        "properties": {
+          "_truncation": { "type": "string" },
+          "applied": { "type": "boolean" },
+          "diverged": {
+            "items": {
+              "additionalProperties": {},
+              "properties": { "field": { "type": "string" } },
+              "required": ["field"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dropped": { "type": "string" },
+          "evidence": {},
+          "expiresAt": { "type": "string" },
+          "journalStatus": { "enum": ["ok", "failed"], "type": "string" },
+          "nextStep": { "type": "string" },
+          "notPerformedNotice": { "type": "string" },
+          "outcome": { "enum": ["applied", "attempted", "failed"], "type": "string" },
+          "pageId": { "type": "string" },
+          "planId": { "type": "string" },
+          "result": {},
+          "status": {
+            "enum": ["preview", "applied", "not_applied", "diverged"],
+            "type": "string"
+          },
+          "summary": { "type": "string" },
+          "tier": { "type": "string" },
+          "tool": { "type": "string" },
+          "warnings": { "items": { "type": "string" }, "type": "array" }
+        },
+        "required": ["status", "applied", "tool"],
+        "type": "object"
+      },
       "title": "Boost Page Post"
     },
     {
@@ -3805,6 +4059,39 @@
       },
       "name": "facebook_update_page_profile",
       "title": "Update Page profile"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Deprecated: use facebook_list_ad_sets.",
+      "inputSchema": { "additionalProperties": {}, "properties": {}, "type": "object" },
+      "name": "facebook_list_adsets"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Deprecated: use facebook_get_ads_insights.",
+      "inputSchema": { "additionalProperties": {}, "properties": {}, "type": "object" },
+      "name": "facebook_ads_insights"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Deprecated: use facebook_get_ads_report_status.",
+      "inputSchema": { "additionalProperties": {}, "properties": {}, "type": "object" },
+      "name": "facebook_ads_report_status"
     }
   ]
 }

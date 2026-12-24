@@ -912,7 +912,7 @@ test('A5: an Advantage+ shopping or app campaign refuses a resume or a budget ch
       );
       assert.match(err.message, /Advantage\+ shopping\/app campaigns are out of scope/);
       assert.match(err.message, /Nothing was changed/);
-      assert.equal(err.action?.category, 'validation');
+      assert.equal(err.action?.category, 'unsupported');
     }
   }
 });

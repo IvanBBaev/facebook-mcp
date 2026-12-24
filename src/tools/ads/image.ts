@@ -65,7 +65,7 @@ export const uploadAdImageTool = defineTool({
   name: 'facebook_upload_ad_image',
   title: 'Upload Ad Image',
   description:
-    "Upload one local image (JPEG, PNG, GIF, BMP, TIFF or WEBP, at most 30 MB, inside FB_MEDIA_DIR) to the ad account's image library and return its hash, which creatives reference it by. Creates no ad and changes no delivery. Plan-first: without apply:true this returns a preview (file, size, account) and uploads NOTHING; applying requires apply:true plus the plan_id from that preview. Uploads are deduplicated by content hash, so re-running one is safe. " +
+    "Upload one local image (JPEG, PNG, GIF, BMP, TIFF or WEBP, at most 30 MB, inside FB_MEDIA_DIR) to the ad account's image library and return its hash, which creatives reference it by. Creates no ad and changes no delivery. Plan-first: the preview shows file, size and account; apply needs its `plan_id`. Uploads are deduplicated by content hash, so re-running one is safe. " +
     ADS_TERMS_NOTE,
   inputSchema: z.object({
     ad_account_id: adAccountIdArg,
@@ -122,6 +122,8 @@ export const uploadAdImageTool = defineTool({
         sha256: bound.sha256,
         ...(input.name !== undefined ? { name: input.name } : {}),
       },
+      // FB_WRITE_MODE=apply must not turn this into an upload on the first call.
+      requirePlanId: true,
       ...gateArgs(input),
       summary:
         `Upload ${resolved.filename} (${String(bound.bytes)} bytes, sha256 ` +

@@ -12,6 +12,14 @@ import {
 } from '../../api/ads-control.js';
 import type { AdUpdateOutcome, SettableStatus } from '../../api/ads-control.js';
 import {
+  assertActivationAllowed,
+  lifecycleEvidence,
+  ownExposure,
+  readExposure,
+  updateEvidence,
+} from '../../api/ads-evidence.js';
+import { assertSpendCeilingSet } from '../../api/ads-money.js';
+import {
   applyLifecycleChange,
   childrenTotal,
   planLifecycleChange,
@@ -25,6 +33,7 @@ import {
   defineTool,
   type WriteResultVerdict,
 } from '../../mcp/index.js';
+import { writeResultSchema } from '../../mcp/define.js';
 import {
   applyArg,
   confirmTokenArg,
@@ -42,6 +51,7 @@ import {
 import {
   UPDATE_ANNOTATIONS,
   assertObjectInAccount,
+  isPreview,
   levelArg,
   objectIdArg,
   ownerAccountForWrite,
@@ -55,7 +65,7 @@ const statusArg = z
   .enum(SETTABLE_STATUSES)
   .optional()
   .describe(
-    'New configured status: "PAUSED" stops delivery, "ACTIVE" resumes it. Resuming SPENDS MONEY. Note this sets `status`, the configuration — the object still may not deliver afterwards (parent paused, still in review, disapproved); read `effective_status` after applying. DELETED and ARCHIVED are not settable here.',
+    '"PAUSED" stops delivery, "ACTIVE" resumes it and SPENDS MONEY. It may still not deliver (parent paused, in review, disapproved): read `effective_status` after applying.',
   );
 
 const dailyBudgetMinorArg = z
@@ -64,7 +74,7 @@ const dailyBudgetMinorArg = z
   .min(0)
   .optional()
   .describe(
-    'New daily budget in MINOR currency units of the ad account. The unit is the one Meta counts for that currency (its currency offset), which is not always the ISO subunit: USD or EUR 1000 = 10.00; a zero-decimal currency such as JPY, KRW, TWD, HUF, IDR, COP or CRC 1000 = 1000; BHD or JOD count hundredths, so 1000 = 10.00. Integers only — there is no float budget. Campaign or ad-set level only; an ad has no budget of its own. The previous value is overwritten and cannot be recovered through the API.',
+    'New daily budget in MINOR currency units of the ad account. The unit is the one Meta counts for that currency (its currency offset), which is not always the ISO subunit: USD or EUR 1000 = 10.00; a zero-decimal currency such as JPY, KRW, TWD, HUF, IDR, COP or CRC 1000 = 1000; BHD or JOD count hundredths, so 1000 = 10.00. Integers only — there is no float budget. Campaign or ad-set level only; an ad has no budget of its own.',
   );
 
 const lifetimeBudgetMinorArg = z
@@ -73,7 +83,7 @@ const lifetimeBudgetMinorArg = z
   .min(0)
   .optional()
   .describe(
-    'New lifetime budget in MINOR currency units of the ad account — the unit Meta counts for that currency, its currency offset (USD 1000 = 10.00; zero-decimal JPY or TWD 1000 = 1000). Mutually exclusive with `daily_budget_minor`. A lifetime budget requires the object to have an end time — without one Graph rejects the write.',
+    'New lifetime budget in MINOR currency units of the ad account — the unit Meta counts for that currency, its currency offset (USD 1000 = 10.00; zero-decimal JPY or TWD 1000 = 1000). Not with `daily_budget_minor`. The object needs an end time, or Graph rejects the write.',
   );
 
 const spendCapMinorArg = z
@@ -82,7 +92,7 @@ const spendCapMinorArg = z
   .positive()
   .optional()
   .describe(
-    'New campaign spend cap — the total the campaign may spend over its lifetime — in MINOR currency units of the ad account (same unit as the budgets). Campaign level only: pass level="campaign". Setting a first cap or lowering one is irreversible (it can stop delivery); raising one is a spend write. Refused above FB_ADS_CAMPAIGN_SPEND_CAP_MAX (raise or first set; lowering is always allowed) and below the account\'s minimum campaign spend cap. Removing a cap is not offered.',
+    'New campaign spend cap, the most the campaign may ever spend, in the same MINOR currency units. Pass level="campaign". A first or lower cap can stop delivery; raising one is a spend write. Refused above FB_ADS_CAMPAIGN_SPEND_CAP_MAX (raise or first set; lowering is always allowed) and below the account\'s minimum campaign spend cap. Removing a cap is not offered.',
   );
 
 // ---------------------------------------------------------------------------
@@ -156,15 +166,13 @@ export function lifecycleTool(target: LifecycleTarget) {
     description: archive
       ? 'Archive one campaign, ad set or ad by id. Its ad sets and ads are archived with it. ' +
         'Archived objects stop delivering and can only be renamed or deleted afterwards — the API ' +
-        'cannot resume them. Plan-first: without apply:true this returns a preview (current status, ' +
-        'children affected) and changes NOTHING; applying requires apply:true plus the plan_id from ' +
-        'that preview. Pass `level` so the children can be counted. An already archived or deleted ' +
+        'cannot resume them. Plan-first: the preview shows the current status and the children ' +
+        'affected; apply needs its `plan_id`. Pass `level` so the children can be counted. An already archived or deleted ' +
         `object is refused. ${ADS_TERMS_NOTE}`
       : 'Delete one campaign, ad set or ad by id — permanently. Its ad sets and ads are deleted with ' +
-        'it, and a deleted object cannot be restored or edited. Plan-first: without apply:true this ' +
-        'returns a preview (current status, children affected, a warning when it delivered in the ' +
-        'last 28 days) and changes NOTHING; applying requires apply:true plus the plan_id from that ' +
-        'preview. An archived object can be deleted; an already deleted one is refused. Pass `level` ' +
+        'it, and a deleted object cannot be restored or edited. Plan-first: the preview ' +
+        'shows the current status, the children affected and whether it delivered in the last 28 ' +
+        'days; apply needs its `plan_id`. An archived object can be deleted; an already deleted one is refused. Pass `level` ' +
         `so the children can be counted. Never deletes more than this one object tree. ${ADS_TERMS_NOTE}`,
     inputSchema: z.object({
       object_id: objectIdArg,
@@ -174,6 +182,7 @@ export function lifecycleTool(target: LifecycleTarget) {
       plan_id: planIdArg,
       confirm_token: confirmTokenArg,
     }),
+    outputSchema: writeResultSchema,
     annotations: UPDATE_ANNOTATIONS,
     writeTier: 'irreversible',
     logFields: ['object_id', 'level', 'apply', 'plan_id'],
@@ -257,6 +266,13 @@ export function lifecycleTool(target: LifecycleTarget) {
         ...gateArgs(input),
         summary: plan.summary,
         warnings: [...plan.warnings, ADS_RATE_LIMIT_NOTE],
+        evidence: lifecycleEvidence(current.object, {
+          fromStatus: plan.fromStatus,
+          target,
+          children: plan.childrenAffected,
+          exposure: ownExposure(input.object_id, input.level, current.object),
+          currency: account?.currency,
+        }),
         notPerformedNotice: `This was a dry run — nothing was ${archive ? 'archived' : 'deleted'}.`,
         readState,
         perform: () => {
@@ -287,22 +303,21 @@ export function createUpdateAdObjectTool() {
     name: 'facebook_update_ad_object',
     title: 'Update Ad Object',
     description:
-      'Pause or resume an ads object, change its budget, or set a campaign spend cap. Plan-first: without ' +
-      'apply:true this returns a preview naming the exact before → after values ' +
-      'and changes NOTHING. Applying requires apply:true plus the plan_id from ' +
-      'that preview, because both writes move money — resuming starts spending ' +
+      'Pause or resume an ads object, change its budget, or set a campaign spend cap. Plan-first: the preview ' +
+      'names the exact before → after values, and apply needs its `plan_id`, because ' +
+      'both writes move money — resuming starts spending ' +
       'again, and a budget write OVERWRITES the previous value with no way to ' +
       'read it back afterwards. Budgets are MINOR currency units of the ad ' +
       'account — the unit Meta counts for that currency, its currency offset ' +
       '(USD 1000 = 10.00; zero-decimal JPY or TWD 1000 = 1000), integers only — and are refused, never ' +
       'clamped, when ' +
-      'they exceed FB_ADS_BUDGET_CEILING. A campaign `spend_cap_minor` is bounded by ' +
-      'FB_ADS_CAMPAIGN_SPEND_CAP_MAX and is never removed. Only campaigns and ad sets have ' +
-      'budgets; archived and deleted objects are read-only and are refused before ' +
-      'the request. Setting status:"ACTIVE" sets the CONFIGURATION — check ' +
+      'they exceed FB_ADS_BUDGET_CEILING. Resuming, raising a budget or a cap needs that ' +
+      'ceiling set, and resuming without a spend cap needs `level`; pausing and lowering do not. A campaign `spend_cap_minor` is bounded by ' +
+      'FB_ADS_CAMPAIGN_SPEND_CAP_MAX and is never removed. Archived and deleted objects ' +
+      'are refused. Setting status:"ACTIVE" sets the CONFIGURATION — check ' +
       '`effective_status` afterwards to learn whether the object actually ' +
-      'delivers. This tool never creates ads objects (a boost uses facebook_boost_post); to archive or ' +
-      `delete one, use facebook_archive_ad_object / facebook_delete_ad_object. ${ADS_TERMS_NOTE}`,
+      'delivers. To boost a post use facebook_boost_post; to archive or ' +
+      `delete an object, facebook_archive_ad_object / facebook_delete_ad_object. ${ADS_TERMS_NOTE}`,
     inputSchema: z.object({
       object_id: objectIdArg,
       level: levelArg,
@@ -315,6 +330,7 @@ export function createUpdateAdObjectTool() {
       plan_id: planIdArg,
       confirm_token: confirmTokenArg,
     }),
+    outputSchema: writeResultSchema,
     annotations: UPDATE_ANNOTATIONS,
     // `spend`, not `irreversible`, because the declaration is a claim about the
     // WORST tier any call can reach (see ToolSpec.writeTier) and this handler
@@ -382,6 +398,47 @@ export function createUpdateAdObjectTool() {
         },
       );
 
+      // SEC-04: a write that can spend needs the operator's ceiling, and a resume
+      // is held to it on the budget the object already has. What only stops or
+      // reduces spend is `irreversible` and passes without one.
+      if (plan.tier === 'spend') assertSpendCeilingSet(ctx.settings.adsBudgetCeiling);
+      const pendingAmounts = {
+        ...(input.daily_budget_minor !== undefined
+          ? { dailyBudgetMinor: input.daily_budget_minor }
+          : {}),
+        ...(input.lifetime_budget_minor !== undefined
+          ? { lifetimeBudgetMinor: input.lifetime_budget_minor }
+          : {}),
+        ...(input.spend_cap_minor !== undefined
+          ? { spendCapMinor: input.spend_cap_minor }
+          : {}),
+      };
+      const activating = input.status === 'ACTIVE';
+      // The parents are read only when the answer decides something: a resume, or
+      // the evidence of a preview. A pause never waits for them.
+      const exposure =
+        activating || (isPreview(input) && input.status !== 'PAUSED')
+          ? await readExposure(ctx.fbRequest, {
+              objectId: input.object_id,
+              level: input.level,
+              record: current.object,
+              pending: pendingAmounts,
+              ...signalOf(ctx),
+            })
+          : ownExposure(input.object_id, input.level, current.object, pendingAmounts);
+      if (
+        activating &&
+        exposure !== undefined &&
+        ctx.settings.adsBudgetCeiling !== undefined
+      ) {
+        assertActivationAllowed(
+          input.object_id,
+          exposure,
+          ctx.settings.adsBudgetCeiling,
+          account?.currency,
+        );
+      }
+
       // The gate calls readState once per execute. In plan mode that is the read
       // we just did, so the first call is answered from it; the apply call runs
       // in a later process/turn and re-reads for real.
@@ -439,6 +496,7 @@ export function createUpdateAdObjectTool() {
         ...gateArgs(input),
         summary: plan.summary,
         warnings: [...plan.warnings, ADS_RATE_LIMIT_NOTE],
+        evidence: updateEvidence(current.object, plan, exposure),
         notPerformedNotice:
           'This was a dry run — nothing was changed on the ads object and no money was spent.',
         readState,

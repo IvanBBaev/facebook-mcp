@@ -1013,7 +1013,7 @@ test('the insights description does not read an empty page with a forward cursor
   // Graph can answer `data: []` beside `paging.next` (CC-PAGE-1); the api layer
   // notes it (EMPTY_INSIGHTS_PAGE_MORE_FOLLOWS_NOTE). An unconditional "Empty rows
   // mean the object did not deliver" in the description contradicts that note.
-  const { description } = tool('facebook_ads_insights');
+  const { description } = tool('facebook_get_ads_insights');
   assert.doesNotMatch(description, /Empty rows mean the object did not deliver/);
   assert.match(description, /no `nextCursor`/);
 });
@@ -1022,7 +1022,7 @@ test('the insights description names the currency and unit of money metrics', ()
   // The api layer pins `account_currency` onto every money read; without saying so
   // here, a caller reads "48.10" as dollars on a JPY account, or as minor units the
   // way budgets are reported.
-  const { description } = tool('facebook_ads_insights');
+  const { description } = tool('facebook_get_ads_insights');
   assert.match(description, /`account_currency`/);
   assert.match(description, /not minor units/);
 });

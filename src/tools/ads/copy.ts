@@ -12,6 +12,8 @@ import {
   planCopy,
   readCopyTree,
 } from '../../api/ads-copy.js';
+import { copyEvidence } from '../../api/ads-evidence.js';
+import { assertSpendCeilingSet } from '../../api/ads-money.js';
 import type { CopyOutcome, CopyTree } from '../../api/ads-copy.js';
 import {
   APPLIED_VERDICT,
@@ -19,6 +21,7 @@ import {
   defineTool,
   type WriteResultVerdict,
 } from '../../mcp/index.js';
+import { writeResultSchema } from '../../mcp/define.js';
 import {
   applyArg,
   confirmTokenArg,
@@ -84,16 +87,14 @@ export const duplicateAdObjectTool = defineTool({
     'facebook_update_ad_object call. deep_copy:true also copies the children (at most 3 ads). ' +
     'Refused when the campaign has no spend cap or one above FB_ADS_CAMPAIGN_SPEND_CAP_MAX, when a ' +
     'copied budget is above FB_ADS_BUDGET_CEILING, and for special-ad-category or Advantage+ ' +
-    'shopping/app campaigns. Plan-first: without apply:true this returns a preview (budgets, spend ' +
-    'cap, worst-case spend if activated, children) and creates NOTHING; applying requires apply:true ' +
-    `plus the plan_id. Never retry an apply whose outcome is unknown — every call makes another copy. ${ADS_TERMS_NOTE}`,
+    'shopping/app campaigns. A copy that carries a budget needs FB_ADS_BUDGET_CEILING set. Plan-first: ' +
+    'the preview shows budgets, spend cap, worst-case spend if activated and children; apply needs its ' +
+    `\`plan_id\`. Never retry an apply whose outcome is unknown — every call makes another copy. ${ADS_TERMS_NOTE}`,
   inputSchema: z.object({
     object_id: objectIdArg,
     level: z
       .enum(AD_LEVELS)
-      .describe(
-        'Which kind of object this id is: "campaign", "adset" or "ad". Required: it decides which campaign is checked and what the answer names.',
-      ),
+      .describe('What this id is: it decides which campaign is checked.'),
     deep_copy: z
       .boolean()
       .default(false)
@@ -112,6 +113,7 @@ export const duplicateAdObjectTool = defineTool({
     plan_id: planIdArg,
     confirm_token: confirmTokenArg,
   }),
+  outputSchema: writeResultSchema,
   annotations: COPY_ANNOTATIONS,
   writeTier: 'irreversible',
   logFields: ['object_id', 'level', 'deep_copy', 'apply', 'plan_id'],
@@ -149,6 +151,9 @@ export const duplicateAdObjectTool = defineTool({
       now: ctx.clock.now(),
     });
 
+    // The copy brings a budget into the account, so it needs the ceiling (SEC-04).
+    if (plan.carriesBudget) assertSpendCeilingSet(ctx.settings.adsBudgetCeiling);
+
     let pending: CopyTree | undefined = tree;
     const readState = async (): Promise<unknown> => {
       if (pending !== undefined) {
@@ -174,6 +179,7 @@ export const duplicateAdObjectTool = defineTool({
       ...gateArgs(input),
       summary: plan.summary,
       warnings: [...plan.warnings, ADS_RATE_LIMIT_NOTE],
+      evidence: copyEvidence(tree.source, plan, account?.currency),
       notPerformedNotice: 'This was a dry run — nothing was copied.',
       readState,
       perform: async () => {

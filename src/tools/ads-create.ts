@@ -9,6 +9,8 @@ import { GraphApiError, classifyGraphError } from '../core/index.js';
 import type { ToolAnnotations } from '../core/index.js';
 import { ADS_RATE_LIMIT_NOTE } from '../api/ads-read.js';
 import type { AdWriteIntent } from '../api/ads-read.js';
+import { boostEvidence } from '../api/ads-evidence.js';
+import { assertSpendCeilingSet } from '../api/ads-money.js';
 import {
   MAX_TARGETING_AGE,
   MAX_TARGETING_COUNTRIES,
@@ -44,6 +46,7 @@ import {
   defineTool,
   type WriteResultVerdict,
 } from '../mcp/index.js';
+import { writeResultSchema } from '../mcp/define.js';
 import {
   applyArg,
   confirmTokenArg,
@@ -62,12 +65,12 @@ import {
 const TOOL = 'facebook_boost_post';
 
 /**
- * Every call creates new objects and overwrites nothing, so it is neither
- * destructive nor idempotent: a repeat creates another campaign.
+ * Not idempotent: a repeat creates another campaign. Destructive (SEC-01): it
+ * overwrites nothing, but it commits the operator's account to a budget.
  */
 const BOOST_ANNOTATIONS: ToolAnnotations = {
   readOnlyHint: false,
-  destructiveHint: false,
+  destructiveHint: true,
   idempotentHint: false,
   openWorldHint: true,
 };
@@ -130,19 +133,18 @@ export const boostPostTool = defineTool({
     'Boost one existing Page post: create a campaign, ad set, ad creative and ad that promote it. ' +
     'Everything is created PAUSED; nothing spends until the campaign is activated with a separate ' +
     'facebook_update_ad_object call. Requires a campaign spend cap (spend_cap_minor) within ' +
-    'FB_ADS_CAMPAIGN_SPEND_CAP_MAX and a budget within FB_ADS_BUDGET_CEILING, and special_ad_category:"none", ' +
+    'FB_ADS_CAMPAIGN_SPEND_CAP_MAX and a budget within FB_ADS_BUDGET_CEILING (both must be set), and special_ad_category:"none", ' +
     "the operator's attestation that the ad is not housing, employment, credit or politics (those are not supported). Audience is " +
     'countries plus an age range only. EU/EEA targeting needs DSA payor/beneficiary info. ' +
-    'Plan-first: without apply:true this returns the four planned requests, the worst-case spend ' +
-    'once activated, and creates NOTHING (facebook_get_ad_preview renders the ad); applying requires apply:true plus ' +
-    'the plan_id. If a step fails, the objects already created are deleted again. Never retry an ' +
+    'Plan-first: the preview shows the four planned requests and the worst-case spend once activated ' +
+    '(facebook_get_ad_preview renders the ad); apply needs its `plan_id`. If a step fails, the objects already created are deleted again. Never retry an ' +
     `apply whose outcome is unknown — every call creates another campaign. ${ADS_TERMS_NOTE}`,
   inputSchema: z.object({
-    page_id: z
+    profile: z
       .string()
       .trim()
       .min(1)
-      .describe('The Page that owns the post: a profile key or a raw Page ID.'),
+      .describe('Page that owns the post: profile key or Page ID.'),
     post_id: z
       .string()
       .trim()
@@ -235,10 +237,12 @@ export const boostPostTool = defineTool({
     plan_id: planIdArg,
     confirm_token: confirmTokenArg,
   }),
+  outputSchema: writeResultSchema,
+  argumentAliases: { page_id: 'profile' },
   annotations: BOOST_ANNOTATIONS,
   writeTier: 'irreversible',
   logFields: [
-    'page_id',
+    'profile',
     'post_id',
     'objective',
     'special_ad_category',
@@ -256,6 +260,7 @@ export const boostPostTool = defineTool({
         'Pass exactly one of daily_budget_minor and lifetime_budget_minor. Nothing was created.',
       );
     }
+    assertSpendCeilingSet(ctx.settings.adsBudgetCeiling);
     const intent: AdWriteIntent = { stopsDelivery: false };
     const account = await accountForWrite(ctx, input.ad_account_id, intent);
     if (account === undefined) {
@@ -263,7 +268,7 @@ export const boostPostTool = defineTool({
         'facebook_boost_post needs an ad account: pass ad_account_id or set FB_AD_ACCOUNT_ID. Nothing was created.',
       );
     }
-    const resolved = await ctx.pages.resolvePage(input.page_id);
+    const resolved = await ctx.pages.resolvePage(input.profile);
     const objectStoryId = boostStoryId(resolved.pageId, input.post_id);
     const readPost = () =>
       readBoostPost(ctx.fbRequest, {
@@ -361,6 +366,7 @@ export const boostPostTool = defineTool({
         `To see the ad, call facebook_get_ad_preview with source {kind:"post", id:"${objectStoryId}"}.`,
       ].join('\n'),
       warnings: [...plan.warnings, ADS_RATE_LIMIT_NOTE],
+      evidence: boostEvidence(plan, post),
       notPerformedNotice: 'This was a dry run — nothing was created.',
       readState,
       perform: async () => {

@@ -147,12 +147,12 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
 
   // ads (V08/V09/V10)
   facebook_list_campaigns: ['ads_read'],
-  facebook_list_adsets: ['ads_read'],
+  facebook_list_ad_sets: ['ads_read'],
   facebook_list_ads: ['ads_read'],
   facebook_get_ad_object: ['ads_read'],
   facebook_get_ad_preview: ['ads_read'],
-  facebook_ads_insights: ['ads_read'],
-  facebook_ads_report_status: ['ads_read'],
+  facebook_get_ads_insights: ['ads_read'],
+  facebook_get_ads_report_status: ['ads_read'],
   facebook_update_ad_object: ['ads_management'],
   facebook_archive_ad_object: ['ads_management'],
   facebook_delete_ad_object: ['ads_management'],

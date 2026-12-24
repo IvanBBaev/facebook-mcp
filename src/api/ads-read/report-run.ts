@@ -184,7 +184,7 @@ export function reportRunAdvice(input: {
       : '';
   switch (input.phase) {
     case 'complete':
-      return 'The run finished. Read the rows with facebook_ads_report_status by passing fetch_results=true, or re-run the query synchronously over a narrower window.';
+      return 'The run finished. Read the rows with facebook_get_ads_report_status by passing fetch_results=true, or re-run the query synchronously over a narrower window.';
     case 'failed':
       return "The run FAILED on Meta's side and produced nothing. Do not keep polling this id — start a new run over a narrower window or with fewer breakdowns.";
     case 'skipped':
