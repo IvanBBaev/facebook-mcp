@@ -11,7 +11,8 @@
 // The sweep is marker-driven, not ledger-driven: it re-reads the test Page and
 // deletes everything carrying `[FBMCP-SMOKE …]`, including markers from OTHER
 // runs. That is the property that makes cleanup survive a crash — a ledger held
-// in the crashed process's memory would not.
+// in the crashed process's memory would not. The ads sweeper is the exception: it
+// archives only this run's objects and names the others (sweepers/ads.sweep.mjs).
 //
 // Nothing here throws. An artifact that could not be deleted is a REPORTED
 // leak, not a swallowed error and not an exception that would skip the
@@ -19,7 +20,7 @@
 // the reason, so a human can finish the job by hand.
 
 import { unwrapTainted } from './client.mjs';
-import { listSweepers } from './registry.mjs';
+import { activeSweepers } from './registry.mjs';
 import { findMarkerNonce, isMarked, MARKER_RE } from './nonce.mjs';
 
 /** Upper bound on deletions per sweep — a runaway loop must not eat a Page. */
@@ -61,13 +62,13 @@ function describe(item) {
  * @param {object} opts
  * @param {'start'|'end'} opts.phase
  * @param {object} opts.session  the object returned by `startSmokeClient`
- * @param {{testProfile: string, testPageId: string}} opts.pages
+ * @param {{testProfile: string, testPageId: string, testAdAccountId?: string}} opts.pages
  * @param {string} opts.nonce
  * @param {ReturnType<import('./log.mjs').createLogger>} opts.log
  * @returns {Promise<{phase: string, items: object[], deleted: object[], leaked: object[]}>}
  */
 export async function runSweep({ phase, session, pages, nonce, log }) {
-  const sweepers = listSweepers();
+  const sweepers = activeSweepers();
   const items = [];
 
   if (sweepers.length === 0) {
@@ -88,6 +89,7 @@ export async function runSweep({ phase, session, pages, nonce, log }) {
       callTool: session.callTool,
       callToolRaw: session.callToolRaw,
       applyWrite: session.applyWrite,
+      archiveAdObject: session.archiveAdObject,
     };
     try {
       const produced = (await sweeper.sweep(ctx)) ?? [];

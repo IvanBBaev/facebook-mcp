@@ -1,5 +1,7 @@
 # facebook-mcp — Pre-Implementation Analysis Corpus
 
+> **Design record, not product documentation.** It may be out of date; to use the server, start at the [documentation index](../README.md).
+
 Analysis performed **2026-07-21**, before any code was written. This corpus is the
 single source of truth for what the project is, why, and how it will be built.
 Raw research inputs (local-only) live in `docs/ai/research/`; this directory is the

@@ -7,11 +7,8 @@ channel below so issues stay searchable and triage stays sane.
 
 ## Before you ask
 
-- **Design & rationale** — read the [README](README.md) and the
-  pre-implementation corpus in
-  [`docs/analysis/`](docs/analysis/README.md). Most "why does it work this way?"
-  questions (auth/token strategy, architecture, tool catalog, corner cases, the
-  v1.0 definition) are answered there.
+- **Anything about using the server** — start with the [README](README.md) and the
+  [documentation index](docs/README.md).
 - **Setup problems** — the
   [onboarding runbook](docs/runbooks/onboarding.md#it-didnt-work) has a table of
   symptoms, causes and fixes.
@@ -26,6 +23,9 @@ channel below so issues stay searchable and triage stays sane.
   (`npx -y @ivanbaev/facebook-mcp doctor`); it reports token type, validity,
   scopes, expiry, and which tools will and won't work. Its output (with secrets
   redacted) is exactly what a good bug report needs.
+- **"Why does it work this way?"** — the
+  [design records](docs/README.md#design-records) hold the reasoning. They may be out
+  of date.
 
 ## Where to get help
 
@@ -62,8 +62,8 @@ that promise was fixed **before** launch rather than after enthusiasm ran out
 - The **minimum maintained core** is `core` + `reader` + `posts` + `insights`.
   These packages get bug fixes and Meta-changelog upkeep for as long as the
   project stays published on npm.
-- `moderation`, `messages` and `ads` ship on the same terms as everything else
-  today, but they are the packages a scope reduction would touch first.
+- `moderation`, `messages`, `ads` and `page_admin` ship on the same terms as
+  everything else today, but they are the packages a scope reduction would touch first.
 - The project is measured **once** against a pre-committed adoption bar. The first
   date was 2026-11-25. On 2026-10-30 it was replaced, because the project was
   listed in too few places for the result to mean much: the measurement now happens
@@ -82,10 +82,33 @@ This is written down so you can plan around it. If a package outside the minimum
 core is load-bearing for you, say so in an issue — usage that is visible is
 usage that counts at the checkpoint.
 
+## Maintenance and its end
+
+One person maintains this project in their spare time, next to other work. No
+number of hours is promised. When time is short, this is kept working first, in
+this order:
+
+1. Security fixes, for the latest release only (see [SECURITY.md](SECURITY.md#supported-versions)).
+2. The pinned Graph API version, before Meta retires it.
+3. The core Page tools: the minimum maintained core above.
+
+New features and the other packages wait.
+
+If the maintainer decides to stop, this is what happens:
+
+- A notice at the top of the README says that the project is no longer maintained.
+- The npm package is marked deprecated, so that every new install shows a warning.
+  Nothing is unpublished, and installed versions keep working until Meta retires the
+  Graph API version they use.
+- The GitHub repository is archived: still public, but read-only, with no new issues,
+  pull requests or security fixes.
+- The code stays under the MIT licence, so anyone may fork it and continue under
+  another name.
+
 ## If the maintainer is unavailable
 
-There is one maintainer and no deputy, and nobody else can publish under this
-package name. Plan for that before you depend on the server:
+The steps above need the maintainer. There is no deputy, and nobody else can publish
+under this package name. Plan for that before you depend on the server:
 
 - **What you installed keeps working.** The server needs no service run by this
   project, only Meta's API. It does target a fixed Graph API version, and Meta

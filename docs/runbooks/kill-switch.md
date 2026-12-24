@@ -69,8 +69,9 @@ you still want insights/reads but no mutations.
    read surfaces (`core`, `reader`, `insights`). The corpus describes this as the
    recommended posture for unattended untrusted-content ingestion. Achieve it by
    either:
-   - setting `FB_TOOL_PACKAGES` to a reader-only set (e.g. `core,reader,insights`),
-     or
+   - setting `FB_TOOL_PACKAGES` to a reader-only set: `reader,insights`. The `core`
+     package is always loaded, so do not name it: the token `core` is the old name
+     of the `default` profile and loads the write packages too; or
    - applying the read-only preset or the deny override. Both are read at
      startup, and they are **not** the same operation: `FB_TOOL_PACKAGES_READONLY`
      keeps the named packages but drops every write-tier tool from them, while
@@ -117,11 +118,12 @@ that holds if the process itself is compromised.
 > **Read this before typing a name into `FB_TOOL_PACKAGES_DENY`.** All three package
 > variables share one namespace of packages **and** profiles, and a profile name
 > wins over a same-spelled package. `FB_TOOL_PACKAGES_DENY=core` therefore does **not**
-> remove the `core` package — it denies the whole six-package `core` profile, and
-> the `core` package comes back anyway because it is always-on. That is **not**
-> the same collapse as `all`: the `core` profile does not include `ads`, so on an
-> install whose selection contains it (`FB_TOOL_PACKAGES=all`, or `ads` named
-> explicitly) `FB_TOOL_PACKAGES_DENY=core` leaves the entire `ads` package loaded —
+> remove the `core` package: `core` is the old name of the six-package `default`
+> profile, so it denies all six, and the `core` package comes back anyway because
+> it is always-on. That is **not** the same collapse as `all`: the `default`
+> profile does not include `ads`, so on an install whose selection contains it
+> (`FB_TOOL_PACKAGES=all`, or `ads` named explicitly)
+> `FB_TOOL_PACKAGES_DENY=core` leaves the entire `ads` package loaded —
 > including `facebook_update_ad_object`, the only spend-tier tool in the server.
 > Only `FB_TOOL_PACKAGES_DENY=all` collapses the surface unconditionally: during an
 > incident, type `all`. A name that matches neither a package nor a profile

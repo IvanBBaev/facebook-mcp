@@ -73,6 +73,9 @@ call can settle it:
 - How Meta treats the bid strategy and targeting that `facebook_boost_post`
   sends.
 
+The [live gate](../scripts/smoke/README.md#live-gate) lists every check with an
+id, the way to run it, when it passes and what it blocks. None has been run.
+
 ## Add a result
 
 **You use the server on your own Page or in your own client.** Open a

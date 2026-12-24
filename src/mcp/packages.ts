@@ -12,11 +12,11 @@
 //
 // No runtime Zod here (Arch nit — Zod is quarantined to `define.ts`).
 
-import { PACKAGE_NAMES, type PackageName } from '../core/index.js';
+import { PACKAGE_NAMES, PROFILE_ALIASES, type PackageName } from '../core/index.js';
 
 /**
- * The default `FB_TOOL_PACKAGES` expansion (C5): the `core` profile. `ads` and
- * `page_admin` are excluded by default and must be enabled explicitly. This ordered constant is
+ * The default `FB_TOOL_PACKAGES` expansion (C5): the `default` profile. `ads`
+ * and `page_admin` must be enabled explicitly. This ordered constant is
  * the single source of truth for the out-of-box surface and is snapshot-tested
  * in `packages.test.ts` so the surface can never drift silently.
  */
@@ -37,17 +37,18 @@ export const DEFAULT_PROFILE: ReadonlySet<PackageName> = new Set(
 /**
  * Named profiles: reserved selection tokens that expand to a set of package
  * names. Profiles and packages share ONE namespace (CC-CFG-3); a reserved
- * profile name WINS over a same-spelled package name, which is why `core` here
- * expands to the six-package default rather than the single `core` package.
+ * profile name WINS over a same-spelled package name. That includes the old
+ * names in `PROFILE_ALIASES`: `core` is the former name of `default`, so it
+ * expands to the six packages rather than the single `core` package.
  *
- *  - `core` — the default profile (six packages; `ads` and `page_admin` excluded).
+ *  - `default` — the default profile (six packages; `ads` and `page_admin` excluded).
  *  - `all`  — every package including `ads` and `page_admin`.
  *  - `reader`/`publisher`/`moderator`/`ads` — single-package persona aliases
- *    (doc 06 package headers). `core` is always forced on by the registry, so a
- *    `reader`-only install is still a read-only posture (all `core` tools read).
+ *    (doc 06 package headers). The registry always forces the `core` package on,
+ *    so a `reader`-only install is still read-only (all `core` tools read).
  */
 export const PROFILES = {
-  core: DEFAULT_PROFILE_PACKAGES,
+  default: DEFAULT_PROFILE_PACKAGES,
   all: PACKAGE_NAMES,
   reader: ['reader'],
   publisher: ['posts'],
@@ -58,9 +59,10 @@ export const PROFILES = {
 /** The reserved profile names (keys of {@link PROFILES}). */
 export type ProfileName = keyof typeof PROFILES;
 
-const PROFILE_LOOKUP: ReadonlyMap<string, readonly PackageName[]> = new Map(
-  Object.entries(PROFILES),
-);
+const PROFILE_LOOKUP: ReadonlyMap<string, readonly PackageName[]> = new Map([
+  ...Object.entries(PROFILES),
+  ...Object.entries(PROFILE_ALIASES).map(([old, name]) => [old, PROFILES[name]] as const),
+]);
 const PACKAGE_NAME_SET: ReadonlySet<string> = new Set(PACKAGE_NAMES);
 
 /**

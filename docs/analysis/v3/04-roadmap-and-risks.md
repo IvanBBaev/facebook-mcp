@@ -9,7 +9,7 @@ work are defined in [doc 05](05-parallel-task-breakdown.md).
 |---|---|---|---|---|
 | A | **0.8.0** | Nov 2026 | A | `npm run check` and `metadata:check` green; 42 commits pushed; PR #41 decided; listings submitted |
 | B | **0.9.0** (was 1.0.0) | Jan 2027 | 0, 1a, 1, 2, 3 | All contract items from [02 §3](02-v3-scope.md) merged; SEC-01…04 fixes (R02, C04 ext., C08, C09) merged; golden snapshots (R10) green; U30a live subset passed; U31 onboarding trials done by two people other than the owner; deprecations documented |
-| C | **1.0.0** (was 2.0.0) | Mar–Apr 2027 (before 2027-04-30) | 4 | SDK v2 + zod 4; dual-era conformance; Node ≥ 24; 0.9 deprecations removed; the "verified Pages core" of V3-D12 |
+| C | **1.0.0** (was 2.0.0) | Mar–Apr 2027 (before 2027-04-30) | 4 | SDK v2 + zod 4; dual-era conformance; Node ≥ 24; the "verified Pages core" of V3-D12 |
 | D | **1.x** (was 2.x) | Apr 2027 – Q3 2027 | 5 | One minor per theme; ads pin bump ≈ 2027-06 |
 | E | **2.0.0** (was 3.0.0) | trigger-based, before 2028-04-30 | 6 | Modern-only; `FB_CONFIRM_TOKEN` gone; Node ≥ 26; conditional SDK v3 / result shape |
 

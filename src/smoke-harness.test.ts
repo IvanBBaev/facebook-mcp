@@ -491,10 +491,9 @@ test('an empty package declaration narrows to the core package instead of wideni
     },
     smokes: [smokeStub('fake/read', 'read')],
   });
-  // `core` here is the reserved PROFILE token, which expands to the six default
-  // packages — so selecting it and denying everything is what actually yields
+  // `default` is the profile that expands to the six default packages — so selecting it and denying everything is what actually yields
   // the minimal surface. The deny list is the half that does the narrowing.
-  assert.deepEqual(resolved.packages, ['core']);
+  assert.deepEqual(resolved.packages, ['default']);
   assert.ok(
     (resolved.childEnv.FB_PACKAGES_DENY ?? '').length > 0,
     'an empty declaration must deny, not just select',

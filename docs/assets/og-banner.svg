@@ -1,79 +1,56 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  facebook-mcp social banner — 1200x630, self-contained (no external refs).
-  Nice-to-have: export a rasterised PNG (assets/og-banner.png) for scrapers
-  that reject SVG Open Graph images, e.g.
-    npx sharp-cli -i og-banner.svg -o og-banner.png
-  or any headless-browser screenshot of this file at 1200x630.
+  facebook-mcp social banner, 1200x630, self-contained (no external refs).
+  The mark is a page with a socket and a tool waiting in front of it. The same
+  shape is the favicon and the header mark in docs/index.html: change all three
+  together. It must not resemble a Meta logo (LEG-03).
+
+  og-banner.png is this file rendered at 1200x630. Regenerate it after an edit:
+    chrome -headless -hide-scrollbars -window-size=1200,630 \
+      -screenshot=og-banner.png og-banner.svg   (each flag takes two dashes)
 -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="facebook-mcp — Facebook Pages MCP Server for the Meta Graph API">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="facebook-mcp — MCP server for Facebook Pages (Meta Graph API)">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0b1017" />
-      <stop offset="0.55" stop-color="#0a0d12" />
-      <stop offset="1" stop-color="#070a0e" />
-    </linearGradient>
-    <radialGradient id="glow" cx="0.78" cy="0.12" r="0.75">
-      <stop offset="0" stop-color="#1877F2" stop-opacity="0.42" />
-      <stop offset="0.5" stop-color="#1877F2" stop-opacity="0.12" />
-      <stop offset="1" stop-color="#1877F2" stop-opacity="0" />
+    <radialGradient id="glow" cx="0.85" cy="0.1" r="0.75">
+      <stop offset="0" stop-color="#3b2f8f" stop-opacity="0.55" />
+      <stop offset="1" stop-color="#3b2f8f" stop-opacity="0" />
     </radialGradient>
-    <radialGradient id="glow2" cx="0.06" cy="0.9" r="0.6">
-      <stop offset="0" stop-color="#1877F2" stop-opacity="0.16" />
-      <stop offset="1" stop-color="#1877F2" stop-opacity="0" />
-    </radialGradient>
-    <linearGradient id="logoFill" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1877F2" />
-      <stop offset="1" stop-color="#0f5fc9" />
-    </linearGradient>
-    <pattern id="grid" width="46" height="46" patternUnits="userSpaceOnUse">
-      <path d="M46 0H0V46" fill="none" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1" />
-    </pattern>
   </defs>
 
   <!-- Base -->
-  <rect width="1200" height="630" fill="url(#bg)" />
-  <rect width="1200" height="630" fill="url(#grid)" />
+  <rect width="1200" height="630" fill="#0b0f14" />
   <rect width="1200" height="630" fill="url(#glow)" />
-  <rect width="1200" height="630" fill="url(#glow2)" />
 
-  <!-- Accent hairline frame -->
-  <rect x="1" y="1" width="1198" height="628" fill="none" stroke="#1877F2" stroke-opacity="0.16" stroke-width="2" />
-
-  <!-- Logo + eyebrow -->
-  <g transform="translate(96, 150)">
-    <rect x="0" y="0" width="96" height="96" rx="22" fill="url(#logoFill)" />
-    <path d="M63 30h-8.4c-2.7 0-4.2 1.7-4.2 4.5V42h12l-1.7 12.4H50.4V88H37V54.4H27V42h10v-8.7C37 23.2 43.1 17 53.4 17c3.4 0 6.6.3 9.6.7z" fill="#ffffff" />
-    <text x="128" y="42" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" letter-spacing="3" fill="#4d9bff">MODEL CONTEXT PROTOCOL SERVER</text>
-    <text x="128" y="80" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="30" fill="#9aa6b4">Meta Graph API · Facebook Pages</text>
+  <!-- Mark (64x64 grid, scaled to 96) + eyebrow -->
+  <g transform="translate(84 76) scale(1.5)">
+    <rect width="64" height="64" rx="14" fill="#3b2f8f" />
+    <path d="M12 8h16l12 12v4a12 12 0 0 0 0 24v8H12z" fill="#ffffff" />
+    <circle cx="44" cy="36" r="8" fill="#ffb731" />
   </g>
+  <text x="208" y="115" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="600" font-size="23" letter-spacing="3" fill="#b0a6ff">MODEL CONTEXT PROTOCOL SERVER</text>
+  <text x="208" y="156" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="28" fill="#9aa6b4">Meta Graph API · Facebook Pages</text>
 
-  <!-- Wordmark -->
-  <text x="94" y="360" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-weight="800" font-size="128" letter-spacing="-4" fill="#f4f8fd">facebook-mcp</text>
+  <!-- Name, as plain descriptive text -->
+  <text x="80" y="306" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-weight="800" font-size="120" letter-spacing="-4" fill="#f4f8fd">facebook-mcp</text>
 
   <!-- Subtitle -->
-  <text x="98" y="430" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-weight="500" font-size="40" fill="#cfdae8">Drive your Facebook Page from your AI assistant.</text>
+  <text x="84" y="376" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="38" fill="#cfdae8">Drive your Facebook Page from your AI assistant.</text>
 
   <!-- Feature chips -->
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" fill="#a9cdff">
-    <g transform="translate(98, 494)">
-      <rect x="0" y="0" width="230" height="52" rx="12" fill="#1877F2" fill-opacity="0.10" stroke="#1877F2" stroke-opacity="0.30" />
-      <text x="24" y="34">Publish &amp; schedule</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="21" text-anchor="middle" fill="#d9d4ff">
+    <g fill="#b0a6ff" fill-opacity="0.1" stroke="#b0a6ff" stroke-opacity="0.4">
+      <rect x="84" y="428" width="272" height="50" rx="25" />
+      <rect x="370" y="428" width="306" height="50" rx="25" />
+      <rect x="690" y="428" width="374" height="50" rx="25" />
     </g>
-    <g transform="translate(348, 494)">
-      <rect x="0" y="0" width="216" height="52" rx="12" fill="#1877F2" fill-opacity="0.10" stroke="#1877F2" stroke-opacity="0.30" />
-      <text x="24" y="34">Read insights</text>
-    </g>
-    <g transform="translate(584, 494)">
-      <rect x="0" y="0" width="200" height="52" rx="12" fill="#1877F2" fill-opacity="0.10" stroke="#1877F2" stroke-opacity="0.30" />
-      <text x="24" y="34">Moderate</text>
-    </g>
-    <g transform="translate(804, 494)">
-      <rect x="0" y="0" width="270" height="52" rx="12" fill="#1877F2" fill-opacity="0.10" stroke="#1877F2" stroke-opacity="0.30" />
-      <text x="24" y="34">Local-first · no telemetry</text>
-    </g>
+    <text x="220" y="460">Publish &amp; schedule</text>
+    <text x="523" y="460">Plan-and-apply writes</text>
+    <text x="877" y="460">Local-first · no telemetry</text>
   </g>
 
-  <!-- Corner meta -->
-  <text x="1104" y="586" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" fill="#6f7d8c">TypeScript · MIT · Node 22+ · pre-1.0</text>
+  <!-- Footer -->
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" fill="#9aa6b4">
+    <text x="84" y="562">Independent project, not affiliated with or endorsed by Meta.</text>
+    <text x="1116" y="562" text-anchor="end">TypeScript · MIT · Node 22+</text>
+  </g>
 </svg>

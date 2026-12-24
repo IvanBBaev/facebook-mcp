@@ -2,8 +2,7 @@
 //
 // The `tools` layer sits at the top of the DAG (core ← api ← mcp ← tools) and
 // is the only layer allowed to import from every layer below, so this module is
-// where the frozen `ToolContext` is bound to the write-gate seam that the server
-// bootstrap attaches per call. Vertical packages import these helpers instead of
+// where a handler's `ToolContext` meets the write gate. Vertical packages import these helpers instead of
 // re-deriving the contract, so the `profile` argument, the plan/apply arguments
 // and the shape of a preview / applied / diverged result are byte-identical
 // across every package.
@@ -25,6 +24,7 @@ import { DEFAULT_PAGE_LIMIT } from '../api/shared.js';
 import {
   errorResult,
   exceedsBudget,
+  isWriteGate,
   shapeResult,
   type ErrorCode,
   type ErrorResult,
@@ -301,13 +301,7 @@ export function gateArgs(input: WriteInput): GateArgs {
 // 2. The write-gate seam
 // ---------------------------------------------------------------------------
 
-/**
- * `ToolContext` plus the write gate. The frozen `ToolContext` deliberately does
- * not carry the gate (it lives in the `mcp` layer, which `core` may not import);
- * the server bootstrap attaches it to the per-call context object it builds, so
- * every write handler receives it at runtime. This interface is the typed view
- * of that fact — obtain it via {@link writeGateOf} rather than casting.
- */
+/** A context that is known to carry the gate, as the server builds it. */
 export interface WriteToolContext extends ToolContext {
   readonly writeGate: WriteGate;
 }
@@ -324,37 +318,16 @@ export class MissingWriteGateError extends Error {
 }
 
 /**
- * Is this actually a gate? The whole point of the check is that the value did
- * NOT come through the type system — `ToolContext` does not declare `writeGate`,
- * so whatever the bootstrap attached is unverified at this seam.
- *
- * `null` is the shape that has to be named explicitly. Testing only for
- * `undefined` and then reaching for `.execute` turns the one mis-wiring that
- * writes an absence down as a value — `writeGate: lookup() ?? null`, a context
- * rebuilt from JSON, a JS consumer of the package barrel who meets no type
- * checker at all — into `TypeError: Cannot read properties of null (reading
- * 'execute')`. That names no tool, names no cause, and reads like a crash in the
- * write path rather than a server that was never wired, which is the exact
- * confusion {@link MissingWriteGateError} exists to prevent.
- */
-function isWriteGate(value: unknown): value is WriteGate {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { execute?: unknown }).execute === 'function'
-  );
-}
-
-/**
- * Runtime-checked accessor for the write gate. Fails loudly and immediately
- * instead of letting a mis-wired context reach `perform()`.
+ * The write gate of this context, or {@link MissingWriteGateError}. The value is
+ * checked at runtime too: a JS caller, or a context rebuilt from JSON, can carry
+ * `null` or an object that is no gate, and must fail here, before `perform()`.
  */
 export function writeGateOf(ctx: ToolContext, tool: string): WriteGate {
-  const candidate: unknown = (ctx as Partial<WriteToolContext>).writeGate;
-  if (!isWriteGate(candidate)) {
+  const { writeGate } = ctx;
+  if (!isWriteGate(writeGate)) {
     throw new MissingWriteGateError(tool);
   }
-  return candidate;
+  return writeGate;
 }
 
 // ---------------------------------------------------------------------------

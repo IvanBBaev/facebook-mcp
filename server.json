@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.IvanBBaev/facebook-mcp",
-  "description": "Facebook Pages MCP server for the Meta Graph API — publishing, insights, moderation, messaging",
+  "description": "MCP server for Facebook Pages — publishing, insights, moderation, messaging (Meta Graph API)",
   "repository": {
     "url": "https://github.com/IvanBBaev/facebook-mcp",
     "source": "github"
@@ -158,13 +158,13 @@
         },
         {
           "name": "FB_TOOL_PACKAGES",
-          "description": "Comma-separated tool packages or profiles to expose (e.g. core,posts,reader, or the profiles core|all|reader|publisher|moderator|ads). Omit for the default profile, which excludes ads.",
+          "description": "Comma-separated tool packages or profiles to expose (e.g. posts,reader, or the profiles default|all|reader|publisher|moderator|ads). The core package is always loaded. Omit for the default profile, which excludes ads and page_admin.",
           "isRequired": false,
           "format": "string"
         },
         {
           "name": "FB_TOOL_PACKAGES_DENY",
-          "description": "Comma-separated packages OR profiles to exclude even when FB_TOOL_PACKAGES enables them; deny wins over allow. Profile names expand here exactly as they do in FB_TOOL_PACKAGES, and a profile beats a same-spelled package, so FB_TOOL_PACKAGES_DENY=core denies the whole six-package core profile rather than the single core package. The core package is then forced back on regardless, because its identity and diagnostic tools are what you need to debug the surface you just narrowed. An unrecognized name is a startup error, not a silently ignored token.",
+          "description": "Comma-separated packages OR profiles to exclude even when FB_TOOL_PACKAGES enables them; deny wins over allow. Profile names expand here exactly as they do in FB_TOOL_PACKAGES, and a profile beats a same-spelled package. FB_TOOL_PACKAGES_DENY=default denies the six default packages, and so does core, the old name of that profile. The core package is then forced back on regardless, because its identity and diagnostic tools are what you need to debug the surface you just narrowed. An unrecognized name is a startup error, not a silently ignored token.",
           "isRequired": false,
           "format": "string"
         },
@@ -176,7 +176,7 @@
         },
         {
           "name": "FB_TOOL_PACKAGES_READONLY",
-          "description": "Comma-separated packages OR profiles whose write tools are not registered at all; the read tools of those packages stay available. Profile names expand as they do in FB_TOOL_PACKAGES, so FB_TOOL_PACKAGES_READONLY=core makes every default package read-only in one token. An unrecognized name is a startup error.",
+          "description": "Comma-separated packages OR profiles whose write tools are not registered at all; the read tools of those packages stay available. Profile names expand as they do in FB_TOOL_PACKAGES, so FB_TOOL_PACKAGES_READONLY=default makes every default package read-only in one token. An unrecognized name is a startup error.",
           "isRequired": false,
           "format": "string"
         },

@@ -54,12 +54,22 @@ interface RecordedRequest {
   readonly path: string;
 }
 
+/** One create or status change the fake ad account received. */
+interface AdWrite {
+  readonly account: string;
+  readonly step: string;
+  readonly status?: string;
+  readonly body?: Readonly<Record<string, unknown>>;
+}
+
 interface RehearsalResult {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
   readonly requests: readonly RecordedRequest[];
   readonly unhandled: readonly RecordedRequest[];
+  readonly adWrites: readonly AdWrite[];
+  readonly ids: Readonly<Record<string, string>>;
 }
 
 interface RehearseModule {
@@ -68,6 +78,13 @@ interface RehearseModule {
     timeoutMs?: number;
     echo?: boolean;
     adVersionWarning?: string;
+    ads?: {
+      failStep?: string;
+      failRollback?: boolean;
+      adsetBidStrategy?: string;
+      leftover?: string;
+      leftoverStatus?: string;
+    };
   }): Promise<RehearsalResult>;
   rehearsalEnv(input: {
     origin: string;
@@ -242,6 +259,17 @@ test('the insights permalink refusal fragment is still in the server message', a
 // The whole harness, end to end
 // ---------------------------------------------------------------------------
 
+/** What every rehearsal must prove about the ad account, whatever else happened. */
+function assertOnlyPausedOnTestAccount(result: RehearsalResult): void {
+  assert.ok(result.adWrites.length > 0, 'the run wrote to the ad account');
+  for (const write of result.adWrites) {
+    assert.equal(write.account, result.ids.testAdAccountId, write.step);
+    // A creative is created without a status; it has no delivery of its own.
+    if (write.step === 'creative') assert.equal(write.status, undefined);
+    else assert.match(String(write.status), /^(PAUSED|ARCHIVED|DELETED)$/, write.step);
+  }
+}
+
 test(
   'the full harness passes against the fake Graph with no unmodelled request',
   { timeout: 120_000 },
@@ -262,7 +290,14 @@ test(
     // run proves the drift check stays silent on a version Meta still serves.
     assert.doesNotMatch(`${result.stdout}${result.stderr}`, /VERSION DRIFT/, context);
     assert.match(result.stdout, /✔ start sweep/);
-    assert.match(result.stdout, /✔ end sweep: nothing marked on the test Page/);
+    // The three boosts leave their cleanup to the sweep: a campaign and a post
+    // each. Everything else was already deleted by its own smoke.
+    assert.match(result.stdout, /end sweep: 6 deleted, 0 left behind/, context);
+    assertOnlyPausedOnTestAccount(result);
+    assert.deepEqual(
+      result.adWrites.filter((write) => write.status === 'ARCHIVED').map((w) => w.step),
+      ['campaign', 'campaign', 'campaign'],
+    );
     // The G-TOOL-3 probe ran to its verdict, inside its own section, not after it.
     const probe = result.stdout.indexOf('reels/lifecycle-probe');
     const verdict = result.stdout.indexOf('G-TOOL-3 verdict:');
@@ -350,5 +385,107 @@ test(
       .split('\n')
       .filter((line) => line.includes('"msg":"fbRequest.versionDrift"'));
     assert.equal(logged.length, 1, context);
+  },
+);
+
+// ---------------------------------------------------------------------------
+// The boost: a chain that fails, and a Meta that answers differently
+// ---------------------------------------------------------------------------
+
+const boostRun = (ads: NonNullable<Parameters<RehearseModule['rehearse']>[0]>['ads']) =>
+  rehearsal.rehearse({
+    args: ['--only', 'boost/engagement'],
+    timeoutMs: 50_000,
+    ...(ads === undefined ? {} : { ads }),
+  });
+
+const outputOf = (result: RehearsalResult): string =>
+  `\n--- stdout ---\n${result.stdout}\n--- stderr ---\n${result.stderr}`;
+
+test(
+  'a boost that fails at the ad and cannot roll back is archived by the sweeper',
+  { timeout: 60_000 },
+  async () => {
+    const result = await boostRun({ failStep: 'ad', failRollback: true });
+    const context = outputOf(result);
+
+    assert.deepEqual(rehearsal.summarizeRequests(result.unhandled), [], context);
+    assert.equal(result.code, 1, `the smoke failed, so the run must${context}`);
+    assert.match(result.stdout, /the ad step failed \(100\); rolled back: nothing;/);
+    assert.match(result.stdout, /left behind: adset \d+, campaign \d+/, context);
+    assert.match(result.stdout, /D3 verdict: objective=engagement; created=no/, context);
+    // The campaign takes its ad set along, so one archive cleans the account.
+    assert.match(result.stdout, /end sweep: 2 deleted, 0 left behind/, context);
+    assert.match(result.stdout, /deleted campaign \d+ .*archived/, context);
+    assertOnlyPausedOnTestAccount(result);
+    assert.deepEqual(
+      result.adWrites.map((write) => `${write.step}:${String(write.status)}`),
+      [
+        'campaign:PAUSED',
+        'adset:PAUSED',
+        'creative:undefined',
+        'ad:PAUSED',
+        'adset:DELETED',
+        'campaign:DELETED',
+        'campaign:ARCHIVED',
+      ],
+      context,
+    );
+  },
+);
+
+test(
+  'a boost that rolls back leaves the ad account with nothing to archive',
+  { timeout: 60_000 },
+  async () => {
+    const result = await boostRun({ failStep: 'creative' });
+    const context = outputOf(result);
+
+    assert.equal(result.code, 1, context);
+    assert.match(
+      result.stdout,
+      /rolled back: adset \d+, campaign \d+; left behind: nothing/,
+    );
+    assert.match(result.stdout, /end sweep: 1 deleted, 0 left behind/, 'the post');
+    assertOnlyPausedOnTestAccount(result);
+    assert.ok(!result.adWrites.some((write) => write.status === 'ARCHIVED'), context);
+  },
+);
+
+test(
+  'an ad set without the bid strategy fails D3, prints the verdict and is still swept',
+  { timeout: 60_000 },
+  async () => {
+    const result = await boostRun({ adsetBidStrategy: '' });
+    const context = outputOf(result);
+
+    assert.equal(result.code, 1, context);
+    assert.match(result.stdout, /campaign-bid=COST_CAP; adset-bid=absent;/, context);
+    assert.match(result.stdout, /META-03: the ad set bid strategy reads back absent/);
+    assert.match(result.stdout, /ad-review=PAUSED/, 'the later read-backs still ran');
+    assert.match(result.stdout, /end sweep: 2 deleted, 0 left behind/, context);
+  },
+);
+
+test(
+  'the campaign of another run is named and left alone',
+  { timeout: 60_000 },
+  async () => {
+    const leftover = '20260101t0000z-000000';
+    const result = await boostRun({ leftover });
+    const context = outputOf(result);
+
+    assert.equal(result.code, 0, context);
+    assert.match(result.stderr, new RegExp(`${leftover}\\) is left from another run`));
+    assert.equal(
+      result.adWrites.filter((write) => write.status === 'ARCHIVED').length,
+      1,
+      `only this run's campaign is archived${context}`,
+    );
+
+    const active = await boostRun({ leftover, leftoverStatus: 'ACTIVE' });
+    assert.equal(active.code, 1, outputOf(active));
+    assert.match(active.stdout, /DELIVERING — pause it now/);
+    assertOnlyPausedOnTestAccount(active);
   },
 );

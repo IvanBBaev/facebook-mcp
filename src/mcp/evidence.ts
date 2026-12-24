@@ -14,12 +14,10 @@
 
 import { createRedactor } from '../core/index.js';
 import type { PlanPreview, Redactor } from '../core/index.js';
-import type { WriteEvidence } from '../core/types.js';
+import type { EvidenceSource, WriteEvidence } from '../core/types.js';
 import { neutralizeDelimiters, taint } from './taint.js';
 
-/** What a tool may supply: facts, or a function of the captured before-state. */
-export type EvidenceSource =
-  readonly WriteEvidence[] | ((beforeState: unknown) => readonly WriteEvidence[]);
+export type { EvidenceSource };
 
 /** Longest value shown, escapes included (SEC-03). */
 export const MAX_EVIDENCE_VALUE_CHARS = 200;

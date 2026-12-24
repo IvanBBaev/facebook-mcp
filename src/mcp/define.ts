@@ -30,7 +30,7 @@ import {
   type ArgumentAliases,
 } from './aliases.js';
 import { mirrorStructured } from './result.js';
-import { bindDeclaredTier, type WriteGate } from './write-mode.js';
+import { bindDeclaredTier, isWriteGate } from './write-mode.js';
 
 /**
  * Authoring shape accepted by {@link defineTool}. Generic over the input schema
@@ -345,25 +345,14 @@ export function hasDeclaredTierGate(spec: ToolSpec): boolean {
   return spec.writeTier !== undefined && TIER_BOUND_HANDLERS.has(spec.handler);
 }
 
-function isWriteGate(value: unknown): value is WriteGate {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { execute?: unknown }).execute === 'function'
-  );
-}
-
 /**
  * The context a write handler runs with: the same capabilities, with the write
- * gate (attached by the bootstrap outside the `ToolContext` type) bound to the
- * declared tier and to this server's redactor. A context without a gate is passed through untouched, so the
- * handler still fails with `MissingWriteGateError` when it reaches for one.
+ * gate bound to the declared tier and to this server's redactor. A context
+ * without a gate is passed through untouched, so the handler still fails with
+ * `MissingWriteGateError` when it reaches for one.
  */
 function withDeclaredTier(ctx: ToolContext, declared: WriteTier): ToolContext {
-  const gate: unknown = (ctx as { readonly writeGate?: unknown }).writeGate;
-  if (!isWriteGate(gate)) return ctx;
-  return {
-    ...ctx,
-    writeGate: bindDeclaredTier(gate, declared, ctx.redactor),
-  } as ToolContext;
+  const { writeGate } = ctx;
+  if (!isWriteGate(writeGate)) return ctx;
+  return { ...ctx, writeGate: bindDeclaredTier(writeGate, declared, ctx.redactor) };
 }

@@ -1,8 +1,8 @@
 # facebook-mcp — an MCP server for Facebook Pages
 
-| [![CI](https://img.shields.io/github/actions/workflow/status/IvanBBaev/facebook-mcp/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/IvanBBaev/facebook-mcp/actions/workflows/ci.yml) | [![CodeQL](https://img.shields.io/github/actions/workflow/status/IvanBBaev/facebook-mcp/codeql.yml?branch=main&style=flat-square&logo=github&label=CodeQL)](https://github.com/IvanBBaev/facebook-mcp/actions/workflows/codeql.yml) |             [![License: MIT](https://img.shields.io/github/license/IvanBBaev/facebook-mcp?style=flat-square&color=blue&label=license)](LICENSE)             |              [![node](https://img.shields.io/badge/node-%E2%89%A522-brightgreen?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)              | [![MCP](https://img.shields.io/badge/MCP-server-orange?style=flat-square)](https://modelcontextprotocol.io) |
-| :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------: |
-|                                                                        [![status](https://img.shields.io/badge/status-pre--1.0-yellow?style=flat-square)](#status)                                                                         |              [![last commit](https://img.shields.io/github/last-commit/IvanBBaev/facebook-mcp?style=flat-square&logo=git&logoColor=white&label=last%20commit)](https://github.com/IvanBBaev/facebook-mcp/commits/main)              | [![docs](https://img.shields.io/badge/docs-github.io-1877F2?style=flat-square&logo=readthedocs&logoColor=white)](https://ivanbbaev.github.io/facebook-mcp/) | [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/IvanBBaev) |                                                                                                             |
+| [![CI](https://img.shields.io/github/actions/workflow/status/IvanBBaev/facebook-mcp/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/IvanBBaev/facebook-mcp/actions/workflows/ci.yml) | [![CodeQL](https://img.shields.io/github/actions/workflow/status/IvanBBaev/facebook-mcp/codeql.yml?branch=main&style=flat-square&logo=github&label=CodeQL)](https://github.com/IvanBBaev/facebook-mcp/actions/workflows/codeql.yml) |             [![License: MIT](https://img.shields.io/github/license/IvanBBaev/facebook-mcp?style=flat-square&color=blue&label=license)](LICENSE)             | [![node](https://img.shields.io/badge/node-%E2%89%A522-brightgreen?style=flat-square&logo=nodedotjs&logoColor=white)](package.json) | [![MCP](https://img.shields.io/badge/MCP-server-orange?style=flat-square)](https://modelcontextprotocol.io) |
+| :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------: |
+|                                                                        [![status](https://img.shields.io/badge/status-pre--1.0-yellow?style=flat-square)](#status)                                                                         |              [![last commit](https://img.shields.io/github/last-commit/IvanBBaev/facebook-mcp?style=flat-square&logo=git&logoColor=white&label=last%20commit)](https://github.com/IvanBBaev/facebook-mcp/commits/main)              | [![docs](https://img.shields.io/badge/docs-github.io-1877F2?style=flat-square&logo=readthedocs&logoColor=white)](https://ivanbbaev.github.io/facebook-mcp/) |                                                                                                                                     |                                                                                                             |
 
 📖 **[Documentation site →](https://ivanbbaev.github.io/facebook-mcp/)**
 
@@ -49,9 +49,9 @@ or a hosted service for other people's Pages — see [Not in scope](#not-in-scop
 - **Experimental tools.** Some tools are marked experimental (list under
   [Not in scope](#not-in-scope)): they may change in any minor release, even
   after 1.0.
-- **Breaking changes are planned.** 0.9 changes tool contracts (see
-  [Roadmap](#roadmap)). Read [Known limitations](#known-limitations) before you
-  rely on anything.
+- **0.9 has breaking changes.** Most are already on `main`, marked BREAKING in
+  [`changes/unreleased/`](changes/unreleased/). Read
+  [Known limitations](#known-limitations) before you rely on anything.
 
 **Contents:** [Status](#status) · [Features](#features) ·
 [Requirements](#requirements) · [Setup](#setup) ·
@@ -405,8 +405,8 @@ are reported by `facebook_whoami` in its `server` object (`name`, `version`,
 `apiVersion`, `sdkVersion`). `--help` (or `-h`) prints the command summary and
 a first-run recipe to stdout and exits 0, again without reading any credential;
 `setup-token --help` and `doctor --help` do the same instead of running. `doctor`, `setup-token`,
-`--version` and `--help` are the only arguments that exit on their own; **anything
-else starts the stdio server** and waits on JSON-RPC. An argument `doctor` does not
+`confirm` (after 0.8.0), `--version` and `--help` are the only arguments that exit on
+their own; **anything else starts the stdio server** and waits on JSON-RPC. An argument `doctor` does not
 recognise (say `--stric`) never gates, but the report names it — option names
 only, never a value — so a mistyped `--strict` in CI is visible.
 
@@ -417,45 +417,45 @@ Provide at least one token and `FB_APP_SECRET`; everything else is optional tuni
 
 <!-- BEGIN GENERATED: env -->
 
-| Variable                        | Required |                 Default                  | Description                                                                                                                                                                                                        |
-| ------------------------------- | :------: | :--------------------------------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `FB_SYSTEM_TOKEN`               | one of¹  |                    —                     | **Secret.** System User token (Business Manager). Recommended; wins over the other two.                                                                                                                            |
-| `FB_ACCESS_TOKEN`               | one of¹  |                    —                     | **Secret.** Meta user access token (a long-lived one preferred).                                                                                                                                                   |
-| `FB_PAGE_TOKEN`                 | one of¹  |                    —                     | **Secret.** Long-lived Page token — the no-Business-Manager fallback. Belongs to exactly one Page: set `FB_PAGE_ID` to that Page alongside it, or no Page-scoped tool can use it.                                  |
-| `FB_APP_ID`                     |    no    |                    —                     | Meta app ID. With `FB_APP_SECRET` it forms the app token used to inspect tokens.                                                                                                                                   |
-| `FB_APP_SECRET`                 |   yes²   |                    —                     | **Secret.** Attaches `appsecret_proof` to every call. Turn on "Require App Secret" in the Meta app too, and a stolen bare token is unusable.                                                                       |
-| `FB_ALLOW_NO_APPSECRET`         |    no    |                    —                     | `1` lets the server start without `FB_APP_SECRET`. Calls then carry no `appsecret_proof`, and every start warns about it.                                                                                          |
-| `FB_PAGE_ID`                    |    no    |                    —                     | Default Page ID for Page-scoped tools when a call omits `profile`. Required when `FB_PAGE_TOKEN` is the only credential (it names the Page the token belongs to).                                                  |
-| `FB_API_VERSION`                |    no    |                 `v26.0`                  | Graph API version to pin. Off-default values are accepted, but only the default is tested.                                                                                                                         |
-| `FB_ADS_API_VERSION`            |    no    |                 `v26.0`                  | Marketing API version for the ads tools (own lifecycle, separate from FB_API_VERSION). Off-default values are accepted, but only the default is tested.                                                            |
-| `FB_REQUEST_TIMEOUT_MS`         |    no    |                 `60000`                  | Per-request timeout in milliseconds (1–600000).                                                                                                                                                                    |
-| `FB_HOST_CONCURRENCY`           |    no    |                   `4`                    | Max parallel requests per Graph host (1–64).                                                                                                                                                                       |
-| `FB_MAX_RESULT_CHARS`           |    no    |                 `25000`                  | Character budget before a tool result is truncated (500–10000000).                                                                                                                                                 |
-| `FB_WRITE_MODE`                 |    no    |                  `plan`                  | `plan` (default) previews a write without mutating; `apply` executes. Never covers the irreversible/spend tiers.                                                                                                   |
-| `FB_CONFIRM_TOKEN`              |    no    |                    —                     | **Secret.** Out-of-band confirmation token authorizing gated write / spend actions, for clients that cannot prompt. At least 16 characters.                                                                        |
-| `FB_CONFIRM_TOKEN_MODE`         |    no    |                    —                     | `code`: each gated write needs its own one-time code from `facebook-mcp confirm <plan_id>`. `static` (deprecated; used when unset, until 1.0 makes `code` the default): `FB_CONFIRM_TOKEN` itself is the approval. |
-| `FB_CONFIRM_REQUIRE`            |    no    |                    —                     | `token`: a prompt in the client never approves a gated write; it always needs the `FB_CONFIRM_TOKEN` value or one-time code. For clients that may accept prompts by themselves.                                    |
-| `FB_MEDIA_DIR`                  |    no    |                    —                     | Directory permitted as a source for local media uploads. Unset ⇒ URL-only, local file access disabled.                                                                                                             |
-| `FB_JOURNAL_PATH`               |    no    |        XDG / %APPDATA% state path        | Path to the append-only, rotating write journal (0600).                                                                                                                                                            |
-| `FB_JOURNAL_RETENTION_DAYS`     |    no    |                   `90`                   | Days a write-journal entry is kept (0 = no age limit).                                                                                                                                                             |
-| `FB_ACTIVITY_STATE_PATH`        |    no    |        XDG / %APPDATA% state path        | Path to the local high-water marks of facebook_get_activity_since (0600).                                                                                                                                          |
-| `FB_EXPORT_DIR`                 |    no    |        XDG / %APPDATA% state path        | Directory for insights file exports (`output` argument; 0700 dir, 0600 files).                                                                                                                                     |
-| `FB_TOOL_PACKAGES`              |    no    | core profile (all packages except `ads`) | Comma-separated packages or profiles to enable. `core` is always forced on; `ads` is opt-in.                                                                                                                       |
-| `FB_TOOL_PACKAGES_DENY`         |    no    |                    —                     | Packages or profiles to exclude even if `FB_TOOL_PACKAGES` enables them; the `core` package always survives.                                                                                                       |
-| `FB_PACKAGES_DENY`              |    no    |                    —                     | Deprecated alias of `FB_TOOL_PACKAGES_DENY`; still read in 1.x with a startup warning, removed in 2.0.                                                                                                             |
-| `FB_TOOL_PACKAGES_READONLY`     |    no    |                    —                     | Packages or profiles whose write tools are not registered; their read tools stay.                                                                                                                                  |
-| `FB_PACKAGES_READONLY`          |    no    |                    —                     | Deprecated alias of `FB_TOOL_PACKAGES_READONLY`; still read in 1.x with a startup warning, removed in 2.0.                                                                                                         |
-| `FB_TRANSPORT`                  |    no    |                 `stdio`                  | `stdio` (default) or `http` (loopback-only Streamable HTTP for local agent clients).                                                                                                                               |
-| `FB_HTTP_BEARER`                | if http  |                    —                     | **Secret.** Bearer token required by the `http` transport; it fails closed without it. At least 16 characters.                                                                                                     |
-| `FB_HTTP_TOKEN`                 |    no    |                    —                     | Deprecated alias of `FB_HTTP_BEARER`; still read in 1.x with a startup warning, removed in 2.0.                                                                                                                    |
-| `FB_HTTP_PORT`                  |    no    |                  `3000`                  | TCP port for the `http` transport (the bind host is fixed to loopback `127.0.0.1`).                                                                                                                                |
-| `FB_AD_ACCOUNT_ID`              |    no    |                    —                     | Ad account ID for the opt-in `ads` package.                                                                                                                                                                        |
-| `FB_ADS_BUDGET_CEILING`         |    no    |                    —                     | Hard budget ceiling for ads writes, in minor units of the ad account currency (non-negative integer, no currency conversion). Required for ads writes that can spend: they are refused while it is unset.          |
-| `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` |    no    |                    —                     | Largest campaign spend cap an ads write may set, in minor units of the ad account currency (non-negative integer, no currency conversion).                                                                         |
-| `FB_LOG_LEVEL`                  |    no    |                  `info`                  | Stderr log verbosity: `debug`, `info`, `warn`, `error`.                                                                                                                                                            |
-| `FB_SETUP_TOKEN`                |    no    |                    —                     | **Secret.** Short-lived user token consumed once by `setup-token`; the safe alternative to passing it as a CLI argument.                                                                                           |
-| `FB_PROFILE_<NAME>_PAGE_ID`     |    no    |                    —                     | Page ID for a named profile, e.g. FB_PROFILE_BRAND_A_PAGE_ID.                                                                                                                                                      |
-| `FB_PROFILE_<NAME>_TOKEN`       |    no    |                    —                     | **Secret.** Optional per-profile token override for the matching FB_PROFILE_<NAME>_PAGE_ID.                                                                                                                        |
+| Variable                        | Required |                            Default                             | Description                                                                                                                                                                                                        |
+| ------------------------------- | :------: | :------------------------------------------------------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FB_SYSTEM_TOKEN`               | one of¹  |                               —                                | **Secret.** System User token (Business Manager). Recommended; wins over the other two.                                                                                                                            |
+| `FB_ACCESS_TOKEN`               | one of¹  |                               —                                | **Secret.** Meta user access token (a long-lived one preferred).                                                                                                                                                   |
+| `FB_PAGE_TOKEN`                 | one of¹  |                               —                                | **Secret.** Long-lived Page token — the no-Business-Manager fallback. Belongs to exactly one Page: set `FB_PAGE_ID` to that Page alongside it, or no Page-scoped tool can use it.                                  |
+| `FB_APP_ID`                     |    no    |                               —                                | Meta app ID. With `FB_APP_SECRET` it forms the app token used to inspect tokens.                                                                                                                                   |
+| `FB_APP_SECRET`                 |   yes²   |                               —                                | **Secret.** Attaches `appsecret_proof` to every call. Turn on "Require App Secret" in the Meta app too, and a stolen bare token is unusable.                                                                       |
+| `FB_ALLOW_NO_APPSECRET`         |    no    |                               —                                | `1` lets the server start without `FB_APP_SECRET`. Calls then carry no `appsecret_proof`, and every start warns about it.                                                                                          |
+| `FB_PAGE_ID`                    |    no    |                               —                                | Default Page ID for Page-scoped tools when a call omits `profile`. Required when `FB_PAGE_TOKEN` is the only credential (it names the Page the token belongs to).                                                  |
+| `FB_API_VERSION`                |    no    |                            `v26.0`                             | Graph API version to pin. Off-default values are accepted, but only the default is tested.                                                                                                                         |
+| `FB_ADS_API_VERSION`            |    no    |                            `v26.0`                             | Marketing API version for the ads tools (own lifecycle, separate from FB_API_VERSION). Off-default values are accepted, but only the default is tested.                                                            |
+| `FB_REQUEST_TIMEOUT_MS`         |    no    |                            `60000`                             | Per-request timeout in milliseconds (1–600000).                                                                                                                                                                    |
+| `FB_HOST_CONCURRENCY`           |    no    |                              `4`                               | Max parallel requests per Graph host (1–64).                                                                                                                                                                       |
+| `FB_MAX_RESULT_CHARS`           |    no    |                            `25000`                             | Character budget before a tool result is truncated (500–10000000).                                                                                                                                                 |
+| `FB_WRITE_MODE`                 |    no    |                             `plan`                             | `plan` (default) previews a write without mutating; `apply` executes. Never covers the irreversible/spend tiers.                                                                                                   |
+| `FB_CONFIRM_TOKEN`              |    no    |                               —                                | **Secret.** Out-of-band confirmation token authorizing gated write / spend actions, for clients that cannot prompt. At least 16 characters.                                                                        |
+| `FB_CONFIRM_TOKEN_MODE`         |    no    |                               —                                | `code`: each gated write needs its own one-time code from `facebook-mcp confirm <plan_id>`. `static` (deprecated; used when unset, until 1.0 makes `code` the default): `FB_CONFIRM_TOKEN` itself is the approval. |
+| `FB_CONFIRM_REQUIRE`            |    no    |                               —                                | `token`: a prompt in the client never approves a gated write; it always needs the `FB_CONFIRM_TOKEN` value or one-time code. For clients that may accept prompts by themselves.                                    |
+| `FB_MEDIA_DIR`                  |    no    |                               —                                | Directory permitted as a source for local media uploads. Unset ⇒ URL-only, local file access disabled.                                                                                                             |
+| `FB_JOURNAL_PATH`               |    no    |                   XDG / %APPDATA% state path                   | Path to the append-only, rotating write journal (0600).                                                                                                                                                            |
+| `FB_JOURNAL_RETENTION_DAYS`     |    no    |                              `90`                              | Days a write-journal entry is kept (0 = no age limit).                                                                                                                                                             |
+| `FB_ACTIVITY_STATE_PATH`        |    no    |                   XDG / %APPDATA% state path                   | Path to the local high-water marks of facebook_get_activity_since (0600).                                                                                                                                          |
+| `FB_EXPORT_DIR`                 |    no    |                   XDG / %APPDATA% state path                   | Directory for insights file exports (`output` argument; 0700 dir, 0600 files).                                                                                                                                     |
+| `FB_TOOL_PACKAGES`              |    no    | `default` profile (all packages except `ads` and `page_admin`) | Comma-separated packages or profiles to enable. The `core` package is always on; `ads` and `page_admin` are opt-in.                                                                                                |
+| `FB_TOOL_PACKAGES_DENY`         |    no    |                               —                                | Packages or profiles to exclude even if `FB_TOOL_PACKAGES` enables them; the `core` package always survives.                                                                                                       |
+| `FB_PACKAGES_DENY`              |    no    |                               —                                | Deprecated alias of `FB_TOOL_PACKAGES_DENY`; still read in 1.x with a startup warning, removed in 2.0.                                                                                                             |
+| `FB_TOOL_PACKAGES_READONLY`     |    no    |                               —                                | Packages or profiles whose write tools are not registered; their read tools stay.                                                                                                                                  |
+| `FB_PACKAGES_READONLY`          |    no    |                               —                                | Deprecated alias of `FB_TOOL_PACKAGES_READONLY`; still read in 1.x with a startup warning, removed in 2.0.                                                                                                         |
+| `FB_TRANSPORT`                  |    no    |                            `stdio`                             | `stdio` (default) or `http` (loopback-only Streamable HTTP for local agent clients).                                                                                                                               |
+| `FB_HTTP_BEARER`                | if http  |                               —                                | **Secret.** Bearer token required by the `http` transport; it fails closed without it. At least 16 characters.                                                                                                     |
+| `FB_HTTP_TOKEN`                 |    no    |                               —                                | Deprecated alias of `FB_HTTP_BEARER`; still read in 1.x with a startup warning, removed in 2.0.                                                                                                                    |
+| `FB_HTTP_PORT`                  |    no    |                             `3000`                             | TCP port for the `http` transport (the bind host is fixed to loopback `127.0.0.1`).                                                                                                                                |
+| `FB_AD_ACCOUNT_ID`              |    no    |                               —                                | Ad account ID for the opt-in `ads` package.                                                                                                                                                                        |
+| `FB_ADS_BUDGET_CEILING`         |    no    |                               —                                | Hard budget ceiling for ads writes, in minor units of the ad account currency (non-negative integer, no currency conversion). Required for ads writes that can spend: they are refused while it is unset.          |
+| `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` |    no    |                               —                                | Largest campaign spend cap an ads write may set, in minor units of the ad account currency (non-negative integer, no currency conversion).                                                                         |
+| `FB_LOG_LEVEL`                  |    no    |                             `info`                             | Stderr log verbosity: `debug`, `info`, `warn`, `error`.                                                                                                                                                            |
+| `FB_SETUP_TOKEN`                |    no    |                               —                                | **Secret.** Short-lived user token consumed once by `setup-token`; the safe alternative to passing it as a CLI argument.                                                                                           |
+| `FB_PROFILE_<NAME>_PAGE_ID`     |    no    |                               —                                | Page ID for a named profile, e.g. FB_PROFILE_BRAND_A_PAGE_ID.                                                                                                                                                      |
+| `FB_PROFILE_<NAME>_TOKEN`       |    no    |                               —                                | **Secret.** Optional per-profile token override for the matching FB_PROFILE_<NAME>_PAGE_ID.                                                                                                                        |
 
 ¹ Provide at least one of `FB_SYSTEM_TOKEN`, `FB_ACCESS_TOKEN` or `FB_PAGE_TOKEN`.
 
@@ -604,13 +604,21 @@ while keeping its reads.
 > `FB_TOOL_PACKAGES_READONLY`) and `FB_PACKAGES_DENY` (since renamed to
 > `FB_TOOL_PACKAGES_DENY`). The new names need a release after 0.8.0; see
 > [Renamed variables](#renamed-variables-1x--20) for what happens otherwise.
+> Seven tools below also have older names there: `facebook_page_insights`,
+> `facebook_reel_insights`, `facebook_ads_insights`, `facebook_ads_report_status`,
+> `facebook_list_adsets`, `facebook_hide_comment` (now
+> `facebook_set_comment_visibility`) and `facebook_private_reply` (now
+> `facebook_send_private_reply`). Later releases accept both. The `default`
+> profile is called `core` there; 0.8.0 refuses to start on `default`.
 
 All three package variables share one namespace of packages **and** profiles
-(`core`, `all`, `reader`, `publisher`, `moderator`, `ads`), and a profile name
-wins over a same-spelled package. That matters most in `FB_TOOL_PACKAGES_DENY`:
-`FB_TOOL_PACKAGES_DENY=core` denies the six-package **core profile**, not the single
-`core` package — and the `core` package is then forced back on anyway, since its
-identity and rate-limit tools are how you diagnose the surface you just narrowed.
+(`default`, `all`, `reader`, `publisher`, `moderator`, `ads`), and a profile name
+wins over a same-spelled package. The `default` profile was called `core` up to 0.8.0;
+the old name is still read in 1.x with a `deprecated-setting` warning. In all three
+variables `core` therefore means the six default packages, not the single `core`
+package. `FB_TOOL_PACKAGES_DENY=default` (or `core`) denies those six, and the `core`
+package is then forced back on anyway, since its identity and rate-limit tools are how
+you diagnose the surface you just narrowed.
 A name none of them recognize fails at startup rather than being ignored.
 
 <!-- BEGIN GENERATED: packages -->
@@ -757,7 +765,8 @@ Current, factual, and deliberately unflattering:
   confirmation the model cannot supply itself. Where the client advertises the
   MCP `elicitation` capability, the server asks the human operator through it.
   Where it does not, there are two routes; with neither set up, those tools return
-  `confirmation_denied`.
+  `confirmation_denied`. After 0.8.0 this also covers other writes that speak for
+  the Page, once the session has read text from other people.
   - **A one-time code per write (recommended).** Set `FB_CONFIRM_TOKEN` and
     `FB_CONFIRM_TOKEN_MODE=code` for the server; your terminal needs the same
     `FB_CONFIRM_TOKEN`. The first apply is refused; you run
@@ -788,13 +797,11 @@ Current, factual, and deliberately unflattering:
   insights tools classify a requested metric and tell you when one is renamed or
   gone instead of silently returning nothing — but the underlying data loss is
   Meta's, and no wrapper can undo it.
-- **Messaging is bound by Meta's 24-hour window.** A conversation that has gone
-  quiet for more than 24 hours cannot be replied to without a message tag. This
-  server sends no message tags (the only working one, `HUMAN_AGENT`, needs its
-  own App Review approval), so such a reply is refused with an explanation.
-- **Single maintainer, pre-1.0.** Tool names, arguments and result shapes are
-  planned to change in 0.9 (see [Roadmap](#roadmap)). Until 1.0 there is no
-  guaranteed deprecation period.
+- **Messaging is bound by Meta's 24-hour window.** Later than 24 hours after the
+  person's last message, Meta allows only the `HUMAN_AGENT` tag (it needs its own App
+  Review approval) and templates. This server supports neither and refuses the reply.
+- **Single maintainer, pre-1.0.** Tool names, arguments and result shapes change
+  in 0.9 (see [Roadmap](#roadmap)). Until 1.0 there is no guaranteed deprecation period.
 
 ## Not in scope
 
@@ -871,8 +878,8 @@ your token. Automating them does not exempt you from the rules that govern them:
   Ad Terms and Advertising Standards you accepted, and you pay for it. Boosts
   and copies start PAUSED. A boost needs a mandatory `spend_cap_minor` within
   `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` and a budget within `FB_ADS_BUDGET_CEILING`
-  (it is refused while either is unset) — but activating a
-  campaign is your decision. `facebook_boost_post` always declares **no special
+  (it is refused while either is unset; 0.8.0 accepts a missing budget ceiling, so set
+  it) — but activating a campaign is your decision. `facebook_boost_post` always declares **no special
   ad category**, and it requires `special_ad_category: "none"` as your
   attestation of that: never pass it for housing, employment, credit, or social
   issues, elections or politics. Those ads need a declared category (and, in the EU,
@@ -902,9 +909,9 @@ The plan below is a target, not a promise; the binding version is
 
 | Release   | Target                           | What it carries                                                                                                                                                                                                                                              |
 | --------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **0.8.x** | Nov 2026                         | 0.8.0 is released. Documentation fixes and directory listings. The fixes already on `main` (free-text moderation verbs plan-first, Advantage+ audience pinned off on targeting edits) ship in 0.9.0.                                                         |
+| **0.8.0** | Released                         | The current release. No 0.8.1 is planned: the fixes already on `main` (free-text moderation verbs plan-first, Advantage+ audience pinned off on targeting edits) ship in 0.9.0.                                                                              |
 | **0.9.0** | Jan 2027                         | The contract changes: a unified error shape, tool renames with deprecated aliases, pagination and argument clean-ups, a stable insights schema, security fixes. Gate: a live test subset passes and two people other than the owner complete the onboarding. |
-| **1.0.0** | Mar–Apr 2027 (before 2027-04-30) | "Verified Pages core": the first release whose core behaviour has been seen working on a real Page, by the owner and at least two other people. Also MCP SDK v2, Node ≥ 24, and removal of the 0.9 deprecations.                                             |
+| **1.0.0** | Mar–Apr 2027 (before 2027-04-30) | "Verified Pages core": the first release whose core behaviour has been seen working on a real Page, by the owner and at least two other people. Also MCP SDK v2 and Node ≥ 24.                                                                               |
 | **1.x**   | Apr 2027 – Q3 2027               | Additive minors, one theme each.                                                                                                                                                                                                                             |
 | **2.0.0** | Trigger-based, before 2028-04-30 | Removals: only current-era MCP clients, `FB_CONFIRM_TOKEN` gone, Node ≥ 26.                                                                                                                                                                                  |
 
@@ -916,10 +923,6 @@ pre-1.0 and not live-verified; their write tools are mostly
 numbers for the same releases: their "1.0" is **0.9**, their "2.0" is **1.0**,
 and their "3.0" is **2.0**. The repository's GitHub milestones still carry the
 older titles.
-
-The design behind each item is written up in advance in
-[`docs/analysis/`](docs/analysis/README.md) — the roadmap is a consequence of
-that corpus, not a replacement for it.
 
 ## Security notes
 
@@ -933,11 +936,15 @@ that corpus, not a replacement for it.
   reversible work (`apply:false` on a call still gives a preview) — and
   `FB_WRITE_MODE` overrides any package default outright, in either direction, so
   the mode is an operator decision rather than a per-tool promise. What the mode
-  cannot touch: irreversible actions (a delete, a direct message) and spend actions
+  cannot touch: irreversible actions (a delete, a story, a direct message) and spend actions
   always require an out-of-band confirmation, and anything that reaches a live audience (publishing a post or a
   Reel, publishing a scheduled post early, or a public comment,
   reply or comment edit as the Page) additionally requires a `plan_id` bound to a
-  preview of that exact call. No env flag bypasses either. A session that reads
+  preview of that exact call. No env flag bypasses either.
+  <!-- version-note: remove when the next release is cut -->
+  **Release 0.8.0 is looser:** `moderation` posts replies, comments and comment edits
+  without a preview and performs a call with `apply:false`, and a direct message needs
+  no human confirmation. On 0.8.0, set `FB_WRITE_MODE=plan`. A session that reads
   comments or the inbox should run a read-only profile or a client with
   elicitation — see [SECURITY.md](SECURITY.md). To see preview and apply once
   without publishing anything, follow
@@ -953,19 +960,17 @@ See [SECURITY.md](SECURITY.md) for the full model and vulnerability reporting.
 
 ## Documentation
 
-- **Design corpus** — the full pre-implementation analysis lives in
-  [`docs/analysis/`](docs/analysis/README.md): goals & scope, market positioning,
-  Graph API landscape, auth & security model, architecture, tool catalog, risks,
-  roadmap, corner cases, the original v1.0 release definition, and the parallel
-  task-breakdown. The current plan is in
-  [`docs/analysis/v3/`](docs/analysis/v3/README.md), and the 2026-10 role
-  reviews are in [`docs/reviews/v3/`](docs/reviews/v3/).
-- **Verification status** — what has been checked against the live Graph API, per
-  package, and how to add a result: [`docs/verification.md`](docs/verification.md).
-- **Runbooks** — operational procedures in [`docs/runbooks/`](docs/runbooks/).
-- **Error catalog** — every Graph error the server classifies, whether it is
-  retried, and what to do: [`docs/error-catalog.md`](docs/error-catalog.md).
-- **Documentation site** — [ivanbbaev.github.io/facebook-mcp](https://ivanbbaev.github.io/facebook-mcp/).
+Start at the [documentation index](docs/README.md). The pages used most:
+
+- [Onboarding](docs/runbooks/onboarding.md) — from zero to a first safe write, with
+  troubleshooting. The other [runbooks](docs/runbooks/README.md) cover credential
+  rotation, halting writes, app upkeep and uninstalling.
+- [Error catalog](docs/error-catalog.md) — what each error means, whether it is
+  retried, and what to do.
+- [Verification status](docs/verification.md) — what has been checked against the
+  live Graph API, per package, and how to add a result.
+- [Design records](docs/README.md#design-records) — planning and reviews, not product
+  documentation.
 
 The environment table, the package/tool tables and the permission tables above,
 and the error catalog, are generated from the code by `npm run metadata`; CI
@@ -975,11 +980,7 @@ fails if they drift.
 
 Best-effort, single-maintainer support runs through GitHub — see
 [SUPPORT.md](SUPPORT.md) for how to ask a question, file a bug or a feature
-request, and report a security issue privately. If you got the server working
-with a client or a live Page, a
-[verification report](https://github.com/IvanBBaev/facebook-mcp/issues/new?template=verification.yml)
-is useful too: it is how the
-[Client compatibility](#client-compatibility) table turns into ✅.
+request, report a security issue privately, and what happens if maintenance stops.
 
 If the project helps you, you can sponsor it through
 [GitHub Sponsors](https://github.com/sponsors/IvanBBaev) (other channels are

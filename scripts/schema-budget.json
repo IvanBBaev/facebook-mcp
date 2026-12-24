@@ -2,7 +2,7 @@
   "$comment": "tools/list byte budget per profile (R13, OD-4). Ceilings ratchet down; see scripts/measure-schema.mjs.",
   "slack": 1000,
   "targets": {
-    "core": 90000,
+    "default": 90000,
     "all": 110000,
     "reader": 40000,
     "publisher": 40000,
@@ -10,7 +10,7 @@
     "ads": 40000
   },
   "ceilings": {
-    "core": 122607,
+    "default": 122607,
     "all": 168357,
     "reader": 18838,
     "publisher": 31636,

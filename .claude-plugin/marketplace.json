@@ -5,7 +5,7 @@
     "url": "https://github.com/IvanBBaev"
   },
   "metadata": {
-    "description": "Facebook Pages MCP server for the Meta Graph API — publishing, insights, moderation, messaging",
+    "description": "MCP server for Facebook Pages — publishing, insights, moderation, messaging (Meta Graph API)",
     "version": "0.8.0"
   },
   "plugins": [
@@ -17,7 +17,7 @@
         "ref": "v0.8.0"
       },
       "version": "0.8.0",
-      "description": "Facebook Pages MCP server for the Meta Graph API — publishing, insights, moderation, messaging. Add with: /plugin marketplace add IvanBBaev/facebook-mcp"
+      "description": "MCP server for Facebook Pages — publishing, insights, moderation, messaging (Meta Graph API). Add with: /plugin marketplace add IvanBBaev/facebook-mcp"
     }
   ]
 }

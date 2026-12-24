@@ -81,7 +81,7 @@ import { duplicateAdObjectTool } from './copy.js';
 
 /**
  * Build the `ads` package: eight read tools and seven write tools. OFF by default
- * (doc 06 — `ads` is excluded from the `core` profile and reached through the
+ * (doc 06 — `ads` is excluded from the `default` profile and reached through the
  * `ads`/`all` profiles or an explicit `FB_TOOL_PACKAGES`), because a server that
  * can move money should be opted into rather than out of.
  */

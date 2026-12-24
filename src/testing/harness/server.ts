@@ -58,7 +58,6 @@ import {
   type PackageSpec,
   type Redactor,
   type Settings,
-  type ToolContext,
   type ToolResult,
 } from '../../core/index.js';
 import { defineTool, WriteGateError, type DoctorReport } from '../../mcp/index.js';
@@ -90,8 +89,8 @@ export const silentLogger: Logger = {
 /**
  * Resolve a real, valid {@link Settings} from a minimal env (never touches disk).
  *
- * Only the `core` package exists in this wave. The `core` *profile* token expands
- * to the full default surface (core + posts + reader + insights + moderation +
+ * Only the `core` package exists in this wave. The token `core` (the old name of
+ * the `default` profile) expands to the full default surface (core + posts + reader + insights + moderation +
  * messages) and there is no token that selects the `core` package alone, so we
  * DENY the other default packages instead; the registry always forces `core`
  * back on after deny. The resolved registry is therefore exactly core's tools —
@@ -234,17 +233,11 @@ export function probePackage(): PackageSpec {
     }),
     annotations: READ_ONLY_ANNOTATIONS,
     handler: (_input, ctx) => {
-      // The write seams ride on a structural SUPERSET of the frozen ToolContext,
-      // reached exactly as a write handler would: by widening its own ctx type.
-      const wired = ctx as ToolContext & {
-        readonly writeGate?: unknown;
-        readonly confirmer?: unknown;
-      };
       return Promise.resolve(
         textResult({
           profile: ctx.profile ?? null,
-          hasWriteGate: wired.writeGate !== undefined,
-          hasConfirmer: wired.confirmer !== undefined,
+          hasWriteGate: ctx.writeGate !== undefined,
+          hasConfirmer: ctx.confirmer !== undefined,
           hasSignal: ctx.signal !== undefined,
           writeMode: ctx.settings.writeMode,
         }),
