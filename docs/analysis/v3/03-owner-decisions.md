@@ -42,6 +42,8 @@ reopen any of them here.
 | V3-D24 | Meaning of `apply:false` | I07 | **Decided 2026-12-24: always a preview** |
 | V3-D25 | What wave 2 left open | L2.*, I09, I10 | **Decided 2026-12-24** |
 | V3-D26 | When the 0.9 deprecations go | C04b, wave 4 | **Decided 2026-12-24: 2.0, not 1.0** |
+| V3-D27 | Whether wave 4 starts before 0.9.0 is out | P01–P06 | **Decided 2026-12-24: P06 on `main`, P01 on a branch that waits** |
+| V3-D28 | TypeScript 7 | toolchain | **Decided 2026-12-24: not yet** |
 
 ## V3-D1. Adoption checkpoint outcome
 
@@ -402,6 +404,28 @@ default profile. 1.0 still breaks what it must (Node ≥ 24, the `code` default 
 
 The files of the design records move to `docs/internal/` (second half of D07) only when the v3
 documents stop changing: open branches and the board still point at the current paths.
+
+## V3-D27. Wave 4 before the 0.9.0 release
+
+**Decided 2026-12-24 (delegated by the owner): `main` stays the 0.9 candidate.** 0.9.0 waits for
+the live gate (U30a), which only the owner can run. The SDK v2 swap (P01) changes the protocol
+layer, so on `main` it would make the live gate test something else than the code that waves 0–3
+prepared. P01 is therefore developed on its branch and merges after 0.9.0 is tagged, together with
+P02–P05 and C04b, which build on it. P06 (`PlanStore` port) is an internal split with no visible
+change, so it goes to `main` now.
+
+Two follow-ups of I35: the spend cap limit of D-META-4 (one currency unit) is **not** raised here,
+because it is a limit on real money. Before D3, read the minimum campaign spend cap of the test ad
+account; if it is higher, the owner sets `FB_SMOKE_BOOST_SPEND_CAP_MINOR`. And every "must pass"
+check of META §7 blocks 0.9.0 as well as 1.0, until the owner decides otherwise.
+
+## V3-D28. TypeScript 7
+
+**Decided 2026-12-24 (delegated by the owner): stay on TypeScript 5.9; look again when
+`typescript-eslint` supports 7.** Tried with 7.1.2: it compiles the project without errors or
+configuration changes and emits the same JavaScript, byte for byte, in about 1 second of real time.
+But `typescript-eslint` 8.77 accepts only versions below 6.1, and `scripts/fitness.mjs` uses the
+compiler API. Two compilers side by side are not worth the seconds.
 
 ## Review-round decisions (2026-10-30)
 
