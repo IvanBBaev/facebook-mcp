@@ -4,7 +4,7 @@
 //   * facebook_get_page_insights — `/{page-id}/insights`: a metric list over a
 //     since/until window (max 90 days), as flat rows or semantics-aware summaries.
 //   * facebook_post_insights — `/{post-id}/insights`: the same reshape for one
-//     published post. Deprecated, removed in 1.0 (V3-D23): it is not an alias of
+//     published post. Deprecated (V3-D23): it is not an alias of
 //     facebook_get_posts_insights, because that tool takes `post_ids`.
 //   * facebook_get_reel_insights — `/{video-id}/video_insights`: the same reshape
 //     for one Reel (G-TOOL-2).
@@ -485,7 +485,7 @@ export function createInsightsPackage(): PackageSpec {
     name: 'facebook_post_insights',
     title: 'Post Insights',
     description:
-      'Deprecated, removed in 1.0: use facebook_get_posts_insights with ' +
+      'Deprecated: for lifetime totals use facebook_get_posts_insights with ' +
       'post_ids:[id]. Read Graph insights for one published post in the shape of ' +
       'facebook_get_page_insights; the default period is "lifetime". Post metrics ' +
       'lag minutes to hours after publishing, so an empty series is not zero. ' +

@@ -25,6 +25,8 @@
     "src/tools/insights.ts": "insights",
     "src/tools/report.ts": "insights",
     "src/tools/insights-export.ts": "insights",
+    "src/tools/insights-shared.ts": "insights",
+    "src/api/insights-schema.ts": "insights",
     "src/api/insights.ts": "insights",
     "src/api/insights/*": "insights",
     "src/api/insights-batch.ts": "insights",

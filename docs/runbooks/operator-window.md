@@ -7,7 +7,7 @@ that person the moment it succeeds:
 | Tool                     | Why the smoke suite cannot cover it                                                                           |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------- |
 | `facebook_send_message`  | Needs an open 24-hour standard messaging window, which only the other person can open by messaging the Page.   |
-| `facebook_private_reply` | Needs a real comment from someone who is not the Page, and there is exactly **one** attempt per comment, ever. |
+| `facebook_send_private_reply` | Needs a real comment from someone who is not the Page, and there is exactly **one** attempt per comment, ever. |
 | `facebook_block_user`    | Needs a real PSID; the effect lands on a real account's ability to comment and message.                        |
 
 An **operator window** is a short, scheduled, manually-driven session in which a
@@ -44,7 +44,7 @@ it against a person who has not agreed in advance to be messaged and blocked.
    Page role changes both the messaging behaviour and the blocked list.
 3. **A Page token with the right scopes and tasks:**
    - `pages_messaging` + the `MESSAGING` task — `facebook_send_message`,
-     `facebook_private_reply`.
+     `facebook_send_private_reply`.
    - `pages_manage_engagement` + the `MODERATE` task — `facebook_block_user`,
      `facebook_unblock_user`.
    - `pages_read_engagement` / `pages_read_user_content` for the reads used to
@@ -101,12 +101,14 @@ Step 2 can succeed.
 
 1. Call `facebook_send_message` with the `conversation_id` from Step 1 and a short
    message that identifies itself as a test. Do **not** pass `apply`.
-2. Read the preview. It must contain: the recipient PSID, the character count, the
+2. Read the preview. It must contain: the recipient PSID and name, the message text, the character count, the
    private-message visibility warning, the lost-response warning, and the
    `notPerformedNotice` stating that nothing was sent.
 3. Confirm with the helper that they received **nothing**.
 4. Re-call with `apply: true` and the `plan_id` from the preview.
-5. Ask the helper to confirm the message arrived, and read the thread back with
+5. Approve it. The client shows a prompt; a client that cannot prompt gets
+   `confirmation_denied` until you give it the `confirm_token`.
+6. Ask the helper to confirm the message arrived, and read the thread back with
    `facebook_get_conversation`.
 
 **Verify by:** the applied call returns `delivery: "sent"` with a message id, the
@@ -121,7 +123,7 @@ produced a journal entry with a delivery outcome.
 
 ---
 
-## Step 3 — `facebook_private_reply`
+## Step 3 — `facebook_send_private_reply`
 
 This is the one step in the window that cannot be repeated on the same target.
 Each comment allows exactly one private reply, forever.
@@ -129,7 +131,7 @@ Each comment allows exactly one private reply, forever.
 1. The helper comments on any post on the test Page. Use a **fresh** comment — one
    whose single private reply has never been spent.
 2. Call `facebook_list_comments` on that post and record the comment id.
-3. Call `facebook_private_reply` with that comment id and a short message. Do
+3. Call `facebook_send_private_reply` with that comment id and a short message. Do
    **not** pass `apply`.
 4. Read the preview. It must state that this consumes the single allowed reply,
    and it must name the ISO timestamp at which the 7-day window closes. If
@@ -141,7 +143,7 @@ Each comment allows exactly one private reply, forever.
 6. Ask the helper whether the private reply arrived in their Messenger inbox.
 
 **Verify by:** the helper receives the private message, and the journal entry for
-`facebook_private_reply` records `commentId` (or `postId`), `messageChars` (or the attachment type and source) and `commentAgeMs` (or `postAgeMs`) —
+`facebook_send_private_reply` records `commentId` (or `postId`), `messageChars` (or the attachment type and source) and `commentAgeMs` (or `postAgeMs`) —
 and **not** the message text.
 
 Also confirm the two client-side refusals, each on a comment you do not mind

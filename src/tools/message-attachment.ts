@@ -1,5 +1,5 @@
 // One outbound Messenger attachment, shared by `facebook_send_message` and
-// `facebook_private_reply`: the argument shape, its local validation and the
+// `facebook_send_private_reply`: the argument shape, its local validation and the
 // preview warning for a URL Meta fetches itself.
 
 import { z } from 'zod';

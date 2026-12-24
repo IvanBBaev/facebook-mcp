@@ -450,7 +450,7 @@ Provide at least one token and `FB_APP_SECRET`; everything else is optional tuni
 | `FB_HTTP_TOKEN`                 |    no    |                    —                     | Deprecated alias of `FB_HTTP_BEARER`; still read in 1.x with a startup warning, removed in 2.0.                                                                                                                    |
 | `FB_HTTP_PORT`                  |    no    |                  `3000`                  | TCP port for the `http` transport (the bind host is fixed to loopback `127.0.0.1`).                                                                                                                                |
 | `FB_AD_ACCOUNT_ID`              |    no    |                    —                     | Ad account ID for the opt-in `ads` package.                                                                                                                                                                        |
-| `FB_ADS_BUDGET_CEILING`         |    no    |                    —                     | Hard budget ceiling for ads writes, in minor units of the ad account currency (non-negative integer, no currency conversion).                                                                                      |
+| `FB_ADS_BUDGET_CEILING`         |    no    |                    —                     | Hard budget ceiling for ads writes, in minor units of the ad account currency (non-negative integer, no currency conversion). Required for ads writes that can spend: they are refused while it is unset.          |
 | `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` |    no    |                    —                     | Largest campaign spend cap an ads write may set, in minor units of the ad account currency (non-negative integer, no currency conversion).                                                                         |
 | `FB_LOG_LEVEL`                  |    no    |                  `info`                  | Stderr log verbosity: `debug`, `info`, `warn`, `error`.                                                                                                                                                            |
 | `FB_SETUP_TOKEN`                |    no    |                    —                     | **Secret.** Short-lived user token consumed once by `setup-token`; the safe alternative to passing it as a CLI argument.                                                                                           |
@@ -655,7 +655,7 @@ A name none of them recognize fails at startup rather than being ignored.
 | `posts`      | `facebook_list_scheduled_posts`      |     `read`     | List the Page posts that are queued to publish later, each with its publish time echoed in UTC and in Page-local time.                                                     |
 | `posts`      | `facebook_get_video_status`          |     `read`     | Poll where one video stands in Meta's pipeline: uploading, processing, ready or error.                                                                                     |
 | `insights`   | `facebook_get_page_insights`         |     `read`     | Read Graph insights for one Page in a compact flat shape: one row per metric per data point ({metric, date, value}, plus `breakdown` for by-action-type metrics) and one…  |
-| `insights`   | `facebook_post_insights`             |     `read`     | Deprecated, removed in 1.0: use facebook_get_posts_insights with post_ids:[id].                                                                                            |
+| `insights`   | `facebook_post_insights`             |     `read`     | Deprecated: for lifetime totals use facebook_get_posts_insights with post_ids:[id].                                                                                        |
 | `insights`   | `facebook_get_reel_insights`         |     `read`     | Read Graph insights for one Reel from /{video-id}/video_insights — the edge Reel metrics actually live on, which the post insights tools cannot reach.                     |
 | `insights`   | `facebook_get_page_report`           |     `read`     | One-call Page performance report over a window (default last 28 days, [since, until) in Pacific Time) compared with the preceding window of equal length: followers…       |
 | `insights`   | `facebook_get_posts_insights`        |     `read`     | Lifetime insights for several posts in one call, as a compact table: one row per post with `values` (one scalar per metric) and unaggregated `breakdowns` (e.g. reactions… |
@@ -870,8 +870,8 @@ your token. Automating them does not exempt you from the rules that govern them:
   creates, copies or changes is in your ad account, under the Meta Self-Serve
   Ad Terms and Advertising Standards you accepted, and you pay for it. Boosts
   and copies start PAUSED. A boost needs a mandatory `spend_cap_minor` within
-  `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` (it is refused while that is unset), and a
-  budget within `FB_ADS_BUDGET_CEILING` when you set one — but activating a
+  `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` and a budget within `FB_ADS_BUDGET_CEILING`
+  (it is refused while either is unset) — but activating a
   campaign is your decision. `facebook_boost_post` always declares **no special
   ad category**, and it requires `special_ad_category: "none"` as your
   attestation of that: never pass it for housing, employment, credit, or social
@@ -933,9 +933,9 @@ that corpus, not a replacement for it.
   reversible work (`apply:false` on a call still gives a preview) — and
   `FB_WRITE_MODE` overrides any package default outright, in either direction, so
   the mode is an operator decision rather than a per-tool promise. What the mode
-  cannot touch: irreversible and spend actions always require an out-of-band
-  confirmation, and anything that reaches a live audience (publishing a post or a
-  Reel, publishing a scheduled post early, sending a DM, or a public comment,
+  cannot touch: irreversible actions (a delete, a direct message) and spend actions
+  always require an out-of-band confirmation, and anything that reaches a live audience (publishing a post or a
+  Reel, publishing a scheduled post early, or a public comment,
   reply or comment edit as the Page) additionally requires a `plan_id` bound to a
   preview of that exact call. No env flag bypasses either. A session that reads
   comments or the inbox should run a read-only profile or a client with

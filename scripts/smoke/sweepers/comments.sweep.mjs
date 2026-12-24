@@ -117,9 +117,8 @@ async function collectMarked(ctx, { profile, objectId }) {
       ...(after === undefined ? {} : { after }),
     });
     for (const comment of ctx.unwrap(result.comments) ?? []) {
-      // The comment's own text only. `content` is the rendered taint envelope
-      // the marker travels inside; `message` is the plain field it would be if
-      // that envelope ever changed shape. `unwrap` covers the object form.
+      // The comment's own text only: `message` inside the unwrapped list.
+      // `content` is the rendered per-comment envelope of older servers.
       const text = [ctx.unwrap(comment?.content), comment?.message];
       // Two questions, in this order: may this be touched at all, and which run
       // left it behind. Anything unmarked is someone else's comment — skip it.

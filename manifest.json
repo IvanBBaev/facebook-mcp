@@ -140,7 +140,7 @@
     },
     {
       "name": "facebook_post_insights",
-      "description": "Deprecated, removed in 1.0: use facebook_get_posts_insights with post_ids:[id]."
+      "description": "Deprecated: for lifetime totals use facebook_get_posts_insights with post_ids:[id]."
     },
     {
       "name": "facebook_get_reel_insights",

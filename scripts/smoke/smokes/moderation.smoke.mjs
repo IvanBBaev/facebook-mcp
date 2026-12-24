@@ -10,7 +10,7 @@
 //     * facebook_list_comments    — listing + `count`/array agreement + taint
 //     * facebook_get_comment      — read-back, taint envelope, 7-day window flag
 //     * facebook_reply_to_comment — the ONLY comment-creating tool in the package
-//     * facebook_hide_comment     — hide, read back `hidden`, then unhide
+//     * facebook_set_comment_visibility     — hide, read back `hidden`, then unhide
 //     * facebook_delete_comment   — subject to the confirmation gap (see below)
 //
 //   NOT reachable with one Page token, deliberately not faked
@@ -18,12 +18,12 @@
 //       cannot leave one on itself. Everything read back here is therefore the
 //       Page's own text — the taint envelope is asserted on it all the same,
 //       because the envelope is applied per FIELD, not per author (CC-MOD-8).
-//     * facebook_private_reply. It messages the comment's AUTHOR. With only a
+//     * facebook_send_private_reply. It messages the comment's AUTHOR. With only a
 //       Page-authored comment the recipient would be the Page itself, and the
 //       verb is one-shot (never a second attempt) AND irreversible (no unsend) —
 //       so it must never be aimed at a real person from a test harness. An
 //       operator who wants it covered has to do it by hand: from a second, real
-//       account comment on a test-Page post, then call facebook_private_reply
+//       account comment on a test-Page post, then call facebook_send_private_reply
 //       once against that comment id and read the resulting thread in the Page
 //       inbox.
 //     * facebook_block_user / facebook_unblock_user. Both take PAGE-SCOPED USER
@@ -347,7 +347,7 @@ registerSmoke({
 
     // ---- 6. hide, verify, unhide, verify ---------------------------------
     const hidden = await ctx.applyWrite(
-      'facebook_hide_comment',
+      'facebook_set_comment_visibility',
       { profile, comment_ids: [commentId], hidden: true },
       { marker: 'none' },
     );
@@ -364,7 +364,7 @@ registerSmoke({
     );
 
     const unhidden = await ctx.applyWrite(
-      'facebook_hide_comment',
+      'facebook_set_comment_visibility',
       { profile, comment_ids: [commentId], hidden: false },
       { marker: 'none' },
     );

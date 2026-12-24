@@ -52,7 +52,7 @@ const SAVE_ANNOTATIONS: ToolAnnotations = {
   openWorldHint: false,
 };
 
-/** Deletion returns the record, so it can be re-saved: not destructive. */
+/** Destructive although the deleted record is returned: re-saving it is a new write. */
 const DELETE_ANNOTATIONS: ToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: true,

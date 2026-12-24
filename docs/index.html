@@ -1407,7 +1407,7 @@
 <span class="l" style="--i:8"><span class="u">you ›</span> <span class="t">Looks good — apply.</span></span>
 <span class="l" style="--i:9"></span>
 <span class="l" style="--i:10"><span class="o">▸</span> facebook_create_post <span class="d">— apply</span>   <span class="o">ok</span>  <span class="d">post</span> 102…847</span>
-<span class="l" style="--i:11"><span class="o">▸</span> facebook_post_insights <span class="d">— read</span></span>
+<span class="l" style="--i:11"><span class="o">▸</span> facebook_get_posts_insights <span class="d">— read</span></span>
 <span class="l" style="--i:12"><span class="d">  post_media_view              </span>1,204</span>
 <span class="l" style="--i:13"><span class="d">  post_reactions_by_type_total </span>   86</span>
 <span class="l" style="--i:14"><span class="caret"></span></span>
@@ -1929,7 +1929,8 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                 The money-moving tier, gated exactly like <code>irreversible</code>:
                 changing an ads object's status, budget or spend cap, and changing an ad
                 set's targeting. On top of the gate, <code>FB_ADS_BUDGET_CEILING</code>
-                caps the budget a write may set and
+                caps the budget a write may set (spending writes are refused while it is
+                unset) and
                 <code>FB_ADS_CAMPAIGN_SPEND_CAP_MAX</code> caps a campaign spend cap; a
                 value above either is refused, never clamped.
               </p>
@@ -2533,7 +2534,8 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                       <td>—</td>
                       <td>
                         Hard budget ceiling for ads writes, in minor units of the ad account
-                        currency (non-negative integer, no currency conversion).
+                        currency (non-negative integer, no currency conversion). Required for ads
+                        writes that can spend: they are refused while it is unset.
                       </td>
                     </tr>
                     <tr>

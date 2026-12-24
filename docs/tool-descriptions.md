@@ -67,7 +67,7 @@ So the repetition is in the shared arguments, about 30 KB, and not in the tool d
   field** the content is (`posts.content`, `post.content`, `users.content`, `photos.content`).
 - Permission and token sentences ("Needs a PAGE token with …", the empty list a user token gets).
   Nothing in `instructions` replaces them, and tests pin some.
-- Every limit, format, unit and window of one tool. In particular `facebook_ads_insights` says its
+- Every limit, format, unit and window of one tool. In particular `facebook_get_ads_insights` says its
   `until` is **inclusive**, which differs from the rule in `instructions`; the insights `since` /
   `until` texts keep their time zone and the word EXCLUSIVE. The refused time formats of
   `scheduled_publish_time` stay.

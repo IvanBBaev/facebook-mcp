@@ -320,7 +320,7 @@ test('reader descriptions disclose the limits a model would otherwise get wrong'
   // learn which insights tool that id belongs to (G-TOOL-2). Sending it to
   // facebook_post_insights answers with empty series, which reads as "no plays".
   assert.match(reels, /VIDEO id/);
-  assert.match(reels, /facebook_reel_insights/);
+  assert.match(reels, /facebook_get_reel_insights/);
 
   const reactions = tool('facebook_get_reactions').description;
   assert.match(reactions, /CARE/); // UX #20a

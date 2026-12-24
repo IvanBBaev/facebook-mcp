@@ -937,7 +937,7 @@ export function createMessagesPackage(): PackageSpec {
     }),
     annotations: SEND_ANNOTATIONS,
     // There is no unsend, so the tier is `irreversible`, as for
-    // `facebook_private_reply`. It is what makes the gate ask a human for every
+    // `facebook_send_private_reply`. It is what makes the gate ask a human for every
     // send (SD-1): no write mode or package default covers it, and `outbound`
     // alone would ask only after untrusted content entered the session.
     writeTier: 'irreversible',

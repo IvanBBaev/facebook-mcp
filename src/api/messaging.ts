@@ -93,7 +93,7 @@ export const MESSAGE_TAG_GUIDANCE =
   `${OUTSIDE_WINDOW_LIMITS} ` +
   'Options: (1) wait until the person messages the Page again, which reopens the ' +
   'window; (2) if they commented in the last 7 days, reply privately with ' +
-  'facebook_private_reply; (3) answer publicly on the post. Never resend blindly.';
+  'facebook_send_private_reply; (3) answer publicly on the post. Never resend blindly.';
 
 /** Honest description of what a conversation listing is (CC-MSG-5). */
 export const POLLING_NOTE =

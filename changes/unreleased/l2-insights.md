@@ -12,4 +12,4 @@
 
 ### Deprecated
 
-- **`facebook_post_insights` is removed in 1.0.** Use `facebook_get_posts_insights` with `post_ids: ["<id>"]`. It is not an alias, because the new tool takes a list of posts and returns lifetime totals only.
+- **`facebook_post_insights`.** For lifetime totals use `facebook_get_posts_insights` with `post_ids: ["<id>"]`. The old tool stays until the new one can also read a period and a date window.

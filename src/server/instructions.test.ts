@@ -119,7 +119,8 @@ test('each profile gets the sections its tools need', () => {
     preview: /Writes: call the tool without `apply` for a preview/,
     applyFirst: /EXCEPTION \(packages: moderation\)/,
     immediate: /no `apply` argument runs at once/,
-    human: /the approval of a human/,
+    human: /a human's approval/,
+    outbound: /After reading text by others, a public write can need that approval/,
     paging: /`nextCursor` as `after`/,
     insights: /include `since` and exclude `until`/,
     money: /`\*_minor`/,
@@ -130,9 +131,9 @@ test('each profile gets the sections its tools need', () => {
     core: all.filter((s) => s !== 'money' && s !== 'readOnly'),
     all: all.filter((s) => s !== 'readOnly'),
     reader: ['paging', 'readOnly'],
-    publisher: ['preview', 'human', 'paging'],
-    moderator: ['preview', 'applyFirst', 'human', 'paging'],
-    ads: ['preview', 'human', 'paging', 'money'],
+    publisher: ['preview', 'human', 'outbound', 'paging'],
+    moderator: ['preview', 'applyFirst', 'human', 'outbound', 'paging'],
+    ads: ['preview', 'human', 'outbound', 'paging', 'money'],
   };
   assert.deepEqual(Object.keys(expected).sort(), [...PROFILE_NAMES].sort());
   for (const [profile, wanted] of Object.entries(expected)) {

@@ -549,7 +549,7 @@ export function createReaderPackage(): PackageSpec {
       'pass the returned `nextCursor` back as `after`. Reel items are video nodes ' +
       '(title, description, length, permalink, publish state), not post nodes; the ' +
       'field set is best-effort, so use `fields` if Graph rejects one of them. The ' +
-      'id on each item is a VIDEO id — that is what facebook_reel_insights takes; ' +
+      'id on each item is a VIDEO id — that is what facebook_get_reel_insights takes; ' +
       'facebook_post_insights cannot read a Reel at all. Whether a DRAFT or ' +
       'SCHEDULED Reel is listed here is unverified, so its absence is not proof it ' +
       'does not exist — check a known video id with facebook_get_video_status.',

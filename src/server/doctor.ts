@@ -242,7 +242,7 @@ export function metricProbe(pages: PageResolver): MetricProbe {
       return {
         available: false,
         degraded: true,
-        summary: `metric probe: Graph returned no entry for ${result.queriedMetrics.join(', ')} on Page ${resolved.pageId} — those names are not valid for the pinned API version, so the probe cannot judge the Page. Ask facebook_page_insights for a name Meta still serves.`,
+        summary: `metric probe: Graph returned no entry for ${result.queriedMetrics.join(', ')} on Page ${resolved.pageId} — those names are not valid for the pinned API version, so the probe cannot judge the Page. Ask facebook_get_page_insights for a name Meta still serves.`,
         details,
       };
     }

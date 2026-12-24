@@ -427,10 +427,19 @@ export async function startSmokeClient(opts) {
     // may auto-approve a write that moves money. A spend-tier apply stays a
     // separate, deliberate human act — which is also why the ads smokes read
     // only and never reach this branch.
-    if (preview.tier === 'irreversible') {
+    //
+    // An outbound `reversible` write needs the same approval once the session has
+    // read untrusted content (SEC-01); the preview says so in its warnings.
+    const needsApproval =
+      preview.tier === 'irreversible' ||
+      (preview.tier === 'reversible' &&
+        preview.warnings?.some((warning) =>
+          warning.startsWith('Untrusted user-generated content has entered this session'),
+        ));
+    if (needsApproval) {
       if (confirmToken === undefined) {
         log.warn(
-          `${tool}: FB_CONFIRM_TOKEN is not set, so this irreversible apply will be ` +
+          `${tool}: FB_CONFIRM_TOKEN is not set, so this apply will be ` +
             'denied by the server and the artifact will be reported as a leak',
         );
       } else {
