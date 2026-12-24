@@ -9,7 +9,7 @@
     chrome -headless -hide-scrollbars -window-size=1200,630 \
       -screenshot=og-banner.png og-banner.svg   (each flag takes two dashes)
 -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="facebook-mcp — Facebook Pages MCP Server for the Meta Graph API">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="facebook-mcp — MCP server for Facebook Pages (Meta Graph API)">
   <defs>
     <radialGradient id="glow" cx="0.85" cy="0.1" r="0.75">
       <stop offset="0" stop-color="#3b2f8f" stop-opacity="0.55" />

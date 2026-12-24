@@ -546,7 +546,7 @@ function renderJsonLd(f, identity, pageHtml) {
       {
         '@type': 'SoftwareApplication',
         name: identity.shortName,
-        alternateName: 'Facebook Pages MCP Server',
+        alternateName: identity.displayName,
         applicationCategory: 'DeveloperApplication',
         applicationSubCategory: 'MCP Server',
         operatingSystem: `Cross-platform (Node.js ${f.nodeFloor}+)`,

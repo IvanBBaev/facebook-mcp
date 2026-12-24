@@ -68,7 +68,7 @@ export const identity = Object.freeze({
   /** Bare name used by the plugin manifests, the MCPB bundle and the binary. */
   shortName: 'facebook-mcp',
   /** Human-facing name in client UIs. */
-  displayName: 'Facebook Pages MCP',
+  displayName: 'MCP server for Facebook Pages',
   /** The key an MCP client uses in its `mcpServers` map. */
   serverKey: 'facebook',
   version: '0.8.0',
@@ -97,7 +97,7 @@ export const identity = Object.freeze({
    * caps `description` at 100 characters, so this must stay under that.
    */
   shortDescription:
-    'Facebook Pages MCP server for the Meta Graph API — publishing, insights, moderation, messaging',
+    'MCP server for Facebook Pages — publishing, insights, moderation, messaging (Meta Graph API)',
   keywords: [
     'mcp',
     'model-context-protocol',
