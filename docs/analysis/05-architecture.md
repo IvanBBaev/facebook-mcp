@@ -35,14 +35,16 @@ src/
   mcp/            # L2: define/registry/packages, result shaper, write-mode +
                   #     journal, transport, taint/confirm seams
   tools/          # L3: ToolSpec[] per package — data, not code
-  cli/            # L4: operator subcommands (setup-token); core/api/mcp only
-  server/         # L5: bootstrap, CLI args, doctor command, request handlers
+  cli/            # L3, next to tools/: operator subcommands (setup-token, confirm)
+  server/         # L4: bootstrap, CLI args, doctor command, request handlers
+  testing/        # test support, never imported by production code
 ```
 
-`core ← api ← mcp ← tools ← cli ← server` enforced via ESLint
-(`import-x/no-restricted-paths` + `no-restricted-imports`; `cli` may not import
-`tools`; `src/mcp/setup-token.ts` is the one allowed facade into `cli`); tools
-never import `core/http` directly.
+`core ← api ← mcp ← { tools, cli } ← server` enforced via ESLint
+(`import-x/no-restricted-paths` + `no-restricted-imports`). `tools` and `cli` are
+siblings: neither imports the other. Only `server/` and `mcp/transport.ts` import
+`@modelcontextprotocol/sdk`, and no production file imports `src/testing/` or
+`src/core/fakes/`. Tools never import `core/http` directly.
 
 ## Key decisions (Graph-API-specific deltas from servicenow-mcp)
 

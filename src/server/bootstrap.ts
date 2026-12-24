@@ -32,13 +32,11 @@ import {
 } from '../core/index.js';
 import { runConfirm } from '../cli/confirm/index.js';
 import {
-  createActivityStateStore,
-  createJournal,
   parseSetupTokenArgs,
   renderSetupTokenReport,
   runSetupToken,
-  startTransport,
-} from '../mcp/index.js';
+} from '../cli/setup-token/index.js';
+import { createActivityStateStore, createJournal, startTransport } from '../mcp/index.js';
 import { setConfirmLaunchCommand } from '../mcp/confirm.js';
 import { resolveLaunchCommand } from '../mcp/launch-command.js';
 import {

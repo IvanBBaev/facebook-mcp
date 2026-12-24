@@ -96,7 +96,7 @@ packages (53 tools) are on by default; `ads` and `page_admin` are opt-in.
   require out-of-band confirmation and are never unlocked by an env flag alone.
 - **Secret hygiene.** Value-based redaction of secrets at a single choke-point
   across logs, errors, tool results, and the write journal.
-- **Layered architecture.** Lint-enforced `core ← api ← mcp ← tools ← cli ← server` layering,
+- **Layered architecture.** Lint-enforced `core ← api ← mcp ← { tools, cli } ← server` layering,
   tools-as-data with a central package registry.
 
 ## Requirements

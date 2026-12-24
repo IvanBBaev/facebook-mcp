@@ -5,58 +5,84 @@ import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescrip
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 
-/** The one mcp/ file allowed to import cli/: the setup-token facade. */
-const SETUP_TOKEN_FACADE = 'src/mcp/setup-token.ts';
-
 const LAYER_MESSAGES = {
   core: 'core is layer 0 — it must not import from api/, mcp/, tools/, cli/ or server/.',
   api: 'api is layer 1 — it must not import from mcp/, tools/, cli/ or server/.',
   mcp: 'mcp is layer 2 — it must not import from tools/, cli/ or server/.',
-  tools: 'tools is layer 3 — it must not import from cli/ or server/.',
-  cli: 'cli is layer 4 — it may import core/, api/ and mcp/ only, not tools/ or server/.',
+  tools: 'tools is layer 3, next to cli/ — it must not import from cli/ or server/.',
+  cli: 'cli is layer 3, next to tools/ — it must not import from tools/ or server/.',
+  server: 'server is layer 4 — only src/index.ts, its entry facade, sits above it.',
 };
+
+const TEST_SUPPORT_MESSAGE =
+  'src/testing/ and src/core/fakes/ are test support and are not published — production code must not import them.';
+
+const SDK_MESSAGE =
+  'Only server/ and mcp/transport.ts may import @modelcontextprotocol/sdk — reach the protocol through them.';
+
+/** The entry facade: importing it starts from the top, so no layer may. */
+const ENTRY = './src/index.ts';
 
 /** import-x zones: each target directory may not import from the `from` list. */
 const LAYER_ZONES = [
   {
     target: './src/core',
-    from: ['./src/api', './src/mcp', './src/tools', './src/cli', './src/server'],
+    from: ['./src/api', './src/mcp', './src/tools', './src/cli', './src/server', ENTRY],
     message: LAYER_MESSAGES.core,
   },
   {
     target: './src/api',
-    from: ['./src/mcp', './src/tools', './src/cli', './src/server'],
+    from: ['./src/mcp', './src/tools', './src/cli', './src/server', ENTRY],
     message: LAYER_MESSAGES.api,
   },
   {
     target: './src/mcp',
-    from: ['./src/tools', './src/cli', './src/server'],
+    from: ['./src/tools', './src/cli', './src/server', ENTRY],
     message: LAYER_MESSAGES.mcp,
   },
   {
     target: './src/tools',
-    from: ['./src/cli', './src/server'],
+    from: ['./src/cli', './src/server', ENTRY],
     message: LAYER_MESSAGES.tools,
   },
   {
     target: './src/cli',
-    from: ['./src/tools', './src/server'],
+    from: ['./src/tools', './src/server', ENTRY],
     message: LAYER_MESSAGES.cli,
   },
+  { target: './src/server', from: ENTRY, message: LAYER_MESSAGES.server },
 ];
 
-/** `LAYER_ZONES` with cli/ dropped from the mcp/ zone (setup-token facade only). */
-const FACADE_ZONES = LAYER_ZONES.map((zone) =>
-  zone.target === './src/mcp'
-    ? { ...zone, from: zone.from.filter((dir) => dir !== './src/cli') }
-    : zone,
-);
+/** Production code only (see TEST_FILES): no test support in the package. */
+const TEST_SUPPORT_ZONE = {
+  target: './src',
+  from: ['./src/testing', './src/core/fakes'],
+  message: TEST_SUPPORT_MESSAGE,
+};
+
+/** Files that are not published: tests, helpers, fakes and spawn fixtures. */
+const TEST_FILES = [
+  'src/**/*.test.ts',
+  'src/**/*.spawn-fixture.ts',
+  'src/testing/**/*.ts',
+  'src/core/fakes/**/*.ts',
+];
 
 /**
  * Matches a relative import that reaches into a `server/` directory — the
  * string-based twin of the server/ zone (see the note on the blocks below).
  */
 const RELATIVE_SERVER_IMPORT = '^\\.{1,2}/(?:.*/)?server/';
+
+/** Pattern entries of the production-only bans (the last block group below). */
+const NO_SDK = {
+  regex: '^@modelcontextprotocol/sdk(?:/|$)',
+  message: SDK_MESSAGE,
+};
+const NO_TEST_SUPPORT = {
+  regex: '^\\.{1,2}/(?:.*/)?(?:testing|fakes)/',
+  message: TEST_SUPPORT_MESSAGE,
+};
 
 /**
  * One string-based no-restricted-imports block: `globs` plus the relative
@@ -119,12 +145,12 @@ export default tseslint.config(
     },
   },
 
-  // Layer boundaries — core <- api <- mcp <- tools <- cli <- server — as
+  // Layer boundaries — core <- api <- mcp <- { tools, cli } <- server — as
   // import-x path zones: a target directory may not import *from* the listed
-  // higher layers. server/ (the process entry and wiring) is the top layer and
-  // is unrestricted. cli/ (operator subcommands such as setup-token) may import
-  // core/, api/ and mcp/ only. The zones live in `LAYER_ZONES` so the
-  // setup-token facade override below can reuse them.
+  // directories. tools/ and cli/ (operator subcommands such as setup-token) are
+  // siblings: both build on core/, api/ and mcp/, neither imports the other.
+  // server/ (the process entry and wiring) is the top layer and may import every
+  // layer; src/index.ts is its entry facade, which nothing below may import.
   {
     files: ['src/**/*.ts'],
     plugins: { 'import-x': importX },
@@ -138,16 +164,16 @@ export default tseslint.config(
     },
   },
 
-  // The facade exception (doc 05 §1 rule 6): `src/mcp/setup-token.ts` keeps the
-  // old path of the setup-token CLI alive as `export * from
-  // '../cli/setup-token/index.js'`, so it is the one mcp/ file allowed to import
-  // cli/. Flat config replaces (does not merge) rule options per file, so this
-  // object restates the full zone list with only mcp's cli entry removed. It goes
-  // away with the facade, once the entry imports src/cli directly.
+  // Production code also stays off the test support. Flat config replaces (does
+  // not merge) rule options per file, so this restates the layer zones.
   {
-    files: [SETUP_TOKEN_FACADE],
+    files: ['src/**/*.ts'],
+    ignores: TEST_FILES,
     rules: {
-      'import-x/no-restricted-paths': ['error', { zones: FACADE_ZONES }],
+      'import-x/no-restricted-paths': [
+        'error',
+        { zones: [...LAYER_ZONES, TEST_SUPPORT_ZONE] },
+      ],
     },
   },
 
@@ -168,10 +194,33 @@ export default tseslint.config(
     '**/cli/**',
   ]),
   restrictImports(['src/mcp/**/*.ts'], LAYER_MESSAGES.mcp, ['**/tools/**', '**/cli/**']),
-  // The setup-token facade again: the same mcp/ restriction minus cli/.
-  restrictImports([SETUP_TOKEN_FACADE], LAYER_MESSAGES.mcp, ['**/tools/**']),
   restrictImports(['src/tools/**/*.ts'], LAYER_MESSAGES.tools, ['**/cli/**']),
   restrictImports(['src/cli/**/*.ts'], LAYER_MESSAGES.cli, ['**/tools/**']),
+
+  // Two bans for production code, under the typescript-eslint twin of the rule so
+  // that they add to the per-layer blocks above instead of replacing them. The MCP
+  // SDK (types included) stays behind server/ and mcp/transport.ts, so the move to
+  // SDK v2 touches those files only. Test support is the string twin of its zone.
+  {
+    files: ['src/**/*.ts'],
+    ignores: TEST_FILES,
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { patterns: [NO_SDK, NO_TEST_SUPPORT] },
+      ],
+    },
+  },
+  {
+    files: ['src/server/**/*.ts', 'src/mcp/transport.ts'],
+    ignores: TEST_FILES,
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { patterns: [NO_TEST_SUPPORT] },
+      ],
+    },
+  },
 
   // Plain JS/MJS (this config, the bin launcher, future scripts): syntax-only.
   {

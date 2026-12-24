@@ -89,7 +89,7 @@ Waves order *development*. Phase gates in doc 04 order *releases*.
 - [ ] `npm run check` green in the task worktree:
   - guard
   - typecheck
-  - lint (layers `core ← api ← mcp ← tools ← cli ← server`)
+  - lint (layers `core ← api ← mcp ← { tools, cli } ← server`)
   - format
   - build
   - tests
