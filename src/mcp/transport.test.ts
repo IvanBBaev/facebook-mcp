@@ -871,6 +871,8 @@ test('a malformed stdin frame is reported on stderr and the session survives it'
   for (const line of reported) {
     assert.equal(typeof line.fields?.['error'], 'string');
   }
+  // A parser message quotes the line, which can hold part of a secret.
+  assert.doesNotMatch(JSON.stringify(reported), /this is/);
 
   stdin.end();
   await handle.closed;
