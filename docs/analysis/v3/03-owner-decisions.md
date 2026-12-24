@@ -39,6 +39,7 @@ reopen any of them here.
 | V3-D21 | `FB_APP_SECRET` and `FB_CONFIRM_REQUIRE` | I06 | **Decided 2026-12-24: both in 0.9** |
 | V3-D22 | Taint latch scope | L2.* | **Decided 2026-12-24: per process, fail closed** |
 | V3-D23 | Small contract leftovers | I06, L2.insights | **Decided 2026-12-24** |
+| V3-D24 | Meaning of `apply:false` | I07 | **Decided 2026-12-24: always a preview** |
 
 ## V3-D1. Adoption checkpoint outcome
 
@@ -348,6 +349,13 @@ the same envelope, documented once, without advertising it.
   alias is a pure rename and cannot turn `post_id` into `post_ids`.
 - **Tool-name literals in `src/core/auth.ts` and `src/core/errors.ts`:** move to
   `src/core/tool-names.ts` in I06.
+
+## V3-D24. Meaning of `apply:false`
+
+**Decided 2026-12-24 (delegated by the owner): `apply:false` is always a preview.** Until now it
+counted as "not given", so in an apply-first package (`moderation` by default) a call that asked
+for a preview was performed. The apply-first default of SD-2 stays for calls without `apply`; it
+was chosen to save prompts, not to override an explicit request.
 
 ## Review-round decisions (2026-10-30)
 
