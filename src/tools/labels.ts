@@ -40,12 +40,14 @@ import {
   REFUSED_VERDICT,
   defineTool,
 } from '../mcp/index.js';
+import { writeResultSchema } from '../mcp/define.js';
 import {
   confirmableWriteArgs,
   executeWrite,
   gateArgs,
   graphNodeIdArg,
   listArgs,
+  listPaging,
   shapeFor,
   writeArgs,
 } from './shared.js';
@@ -96,7 +98,12 @@ const LABEL_UNREAD_WARNING =
   'The label could not be read, so its name is not shown; check label_id with ' +
   'facebook_list_labels before applying.';
 
-const psidArg = z.string().regex(PSID_SHAPE, 'psid must be a PSID (digits only).');
+const recipientIdArg = z
+  .string()
+  .regex(PSID_SHAPE, 'recipient_id must be a PSID (digits only).');
+
+/** The name `recipient_id` had before 0.9 (AUX-07). */
+const RECIPIENT_ALIASES = { psid: 'recipient_id' } as const;
 
 function labelIdArg(description: string): z.ZodString {
   return graphNodeIdArg({ hint: LABEL_ID_HINT, description });
@@ -119,6 +126,7 @@ function signalOf(ctx: ToolContext): { signal?: AbortSignal } {
 interface LabelPreview {
   /** `label <id> ("name")`, or `label <id>` when the name is unknown. */
   readonly described: string;
+  readonly name?: string;
   readonly warnings: readonly string[];
 }
 
@@ -139,7 +147,11 @@ async function describeLabel(
       ...signalOf(ctx),
     });
     if (label?.name !== undefined) {
-      return { described: `label ${labelId} ("${label.name}")`, warnings: [] };
+      return {
+        described: `label ${labelId} ("${label.name}")`,
+        name: label.name,
+        warnings: [],
+      };
     }
     return { described: `label ${labelId}`, warnings: [LABEL_UNREAD_WARNING] };
   } catch (err) {
@@ -167,16 +179,17 @@ export function createLabelTools(): readonly ToolSpec[] {
     name: TOOL_LIST_LABELS,
     title: 'List labels',
     description:
-      'List the Page’s custom Messenger labels (id and name), or — with psid — the ' +
+      'List the Page’s custom Messenger labels (id and name), or — with recipient_id — the ' +
       'labels on one person. Labels tag a thread in the Page inbox label view. Needs ' +
       'a Page token with pages_manage_metadata and the MESSAGING task, and accepted ' +
       'Page Contact Terms.',
     inputSchema: z.object({
       ...listArgs,
-      psid: psidArg
+      recipient_id: recipientIdArg
         .optional()
         .describe('Only the labels on this person (their PSID, from a conversation).'),
     }),
+    argumentAliases: RECIPIENT_ALIASES,
     annotations: READ_ONLY,
     // Deliberately no `logFields`: the only argument that says anything is the
     // PSID, which identifies a person and stays off stderr.
@@ -184,19 +197,17 @@ export function createLabelTools(): readonly ToolSpec[] {
       const resolved = await ctx.pages.resolvePage(input.profile);
       const page = await listLabels(ctx.fbRequest, {
         pageId: resolved.pageId,
-        ...(input.psid !== undefined ? { psid: input.psid } : {}),
+        ...(input.recipient_id !== undefined ? { psid: input.recipient_id } : {}),
         token: resolved.token,
         ...signalOf(ctx),
         page: pageRequestFrom(input),
       });
       return shapeFor(ctx, {
         pageId: resolved.pageId,
-        scope: input.psid !== undefined ? 'person' : 'page',
+        scope: input.recipient_id !== undefined ? 'person' : 'page',
         labels: page.data,
         count: page.data.length,
-        ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
-        truncated: page.truncated,
-        ...(page.note !== undefined ? { notes: [page.note] } : {}),
+        ...listPaging(page),
       });
     },
   });
@@ -208,8 +219,9 @@ export function createLabelTools(): readonly ToolSpec[] {
       'Create a custom Messenger label on the Page (for example "vip" or ' +
       '"refund-pending") and return its id, to put on people with ' +
       'facebook_assign_label. Each call creates a NEW label, so check ' +
-      'facebook_list_labels first. Nobody is notified. Dry run by default; ' +
-      'apply:true creates it.',
+      'facebook_list_labels first. Nobody is notified. A label describes the ' +
+      'conversation or order, never health, religion, ethnicity, politics, sexuality ' +
+      'or another sensitive trait of the person.',
     inputSchema: z.object({
       ...writeArgs,
       name: z
@@ -269,13 +281,13 @@ export function createLabelTools(): readonly ToolSpec[] {
     description:
       'Put a custom label on one person (their PSID from a conversation), so the ' +
       'thread shows in the Page inbox label view; remove:true takes it off. The ' +
-      'person is not notified. Dry run by default; apply:true changes it.',
+      'person is not notified.',
     inputSchema: z.object({
       ...writeArgs,
       label_id: labelIdArg(
         'Label id from facebook_list_labels or facebook_create_label.',
       ),
-      psid: psidArg.describe(
+      recipient_id: recipientIdArg.describe(
         'The person (PSID) to label, from facebook_get_conversation.',
       ),
       remove: z
@@ -283,6 +295,7 @@ export function createLabelTools(): readonly ToolSpec[] {
         .default(false)
         .describe('true takes the label off the person instead.'),
     }),
+    argumentAliases: RECIPIENT_ALIASES,
     annotations: ASSIGN_ANNOTATIONS,
     writeTier: 'reversible',
     // The PSID identifies a person and stays off the log, as it stays out of
@@ -297,7 +310,7 @@ export function createLabelTools(): readonly ToolSpec[] {
         tier: 'reversible',
         pageId: resolved.pageId,
         resolvedPage: resolved,
-        params: { labelId: input.label_id, psid: input.psid, action },
+        params: { labelId: input.label_id, psid: input.recipient_id, action },
         ...gateArgs(input),
         summary: input.remove
           ? `Take ${preview.described} off one person on Page ${resolved.pageId} ` +
@@ -312,7 +325,7 @@ export function createLabelTools(): readonly ToolSpec[] {
             await setLabelAssigned(ctx.fbRequest, {
               pageId: resolved.pageId,
               labelId: input.label_id,
-              psid: input.psid,
+              psid: input.recipient_id,
               assigned: !input.remove,
               token: resolved.token,
               ...signalOf(ctx),
@@ -330,12 +343,13 @@ export function createLabelTools(): readonly ToolSpec[] {
     description:
       'PERMANENTLY delete a custom label from the Page. It disappears from EVERY ' +
       'person it was on, and the assignments cannot be restored — to take it off ' +
-      'one person, use facebook_assign_label with remove:true. Always requires ' +
-      'apply:true together with the plan_id from a dry run.',
+      'one person, use facebook_assign_label with remove:true. Always plan-first: ' +
+      'apply needs `plan_id`.',
     inputSchema: z.object({
       ...confirmableWriteArgs,
       label_id: labelIdArg('Label id from facebook_list_labels.'),
     }),
+    outputSchema: writeResultSchema,
     annotations: DELETE_ANNOTATIONS,
     writeTier: 'irreversible',
     // Never `confirm_token`.
@@ -356,6 +370,11 @@ export function createLabelTools(): readonly ToolSpec[] {
         warnings: [
           'Deletion is PERMANENT — the label and all its assignments cannot be restored.',
           ...preview.warnings,
+        ],
+        evidence: [
+          preview.name !== undefined
+            ? { label: 'Label name', value: preview.name }
+            : { label: 'Label name', value: 'could not be read', trusted: true },
         ],
         notPerformedNotice: 'This was a dry run — NO label was deleted.',
         metadata: { action: 'delete', labelId: input.label_id },

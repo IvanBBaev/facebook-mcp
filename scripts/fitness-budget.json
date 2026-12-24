@@ -14,7 +14,7 @@
       "src/api/messaging.ts": 1351,
       "src/api/posts-write.ts": 1619,
       "src/core/http.ts": 1623,
-      "src/tools/messages.ts": 1352
+      "src/tools/messages.ts": 1340
     }
   },
   "toolNameLiterals": {

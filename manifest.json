@@ -252,7 +252,7 @@
     },
     {
       "name": "facebook_list_labels",
-      "description": "List the Page’s custom Messenger labels (id and name), or — with psid — the labels on one person."
+      "description": "List the Page’s custom Messenger labels (id and name), or — with recipient_id — the labels on one person."
     },
     {
       "name": "facebook_create_label",
