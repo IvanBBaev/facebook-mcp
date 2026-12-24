@@ -5,8 +5,8 @@
 // `apply: true`, not as a dry run. See the third registration at the bottom for
 // why even the preview is out of bounds here.
 //
-// Nothing in this file creates, changes or deletes remote state, so the ads
-// vertical needs no sweeper: there is no artifact to leak.
+// Nothing in this file creates, changes or deletes remote state, so it needs no
+// sweeper. The smokes that do create ads objects are in boost.smoke.mjs.
 //
 // TWO DIFFERENT OPT-INS, for two different costs
 //
@@ -783,11 +783,9 @@ registerSmoke({
 // pretend coverage here.
 //
 // Why not even a dry run:
-//   1. There is no safe object to point it at. The harness can create a Page post
-//      and delete it again; it CANNOT create a campaign — this server has no
-//      create verb for ads objects at all, by design (doc 06: creating and
-//      deleting ads objects belongs in Ads Manager). So any exercise would target
-//      an object a real advertiser owns and is spending on.
+//   1. The tool can activate an object. The harness refuses to call it at all
+//      (ads-guard.mjs), also on the PAUSED campaigns that boost.smoke.mjs
+//      creates, so that no smoke can start spending by mistake.
 //   2. A dry run is not free of consequence here either. `facebook_update_ad_object`
 //      reads the ad account and the object BEFORE `executeWrite`, and the plan it
 //      returns names before → after values for a real campaign — but more to the
@@ -820,15 +818,15 @@ registerSmoke({
 registerSmoke({
   id: 'ads/update-not-covered',
   phase: 5,
-  title: 'NOT COVERED LIVE: facebook_update_ad_object would target a real advertiser',
+  title: 'NOT COVERED LIVE: facebook_update_ad_object can activate an ads object',
   page: 'none',
   writes: false,
   effects: 'none',
   run: async (ctx) => {
     ctx.log.step(
-      'facebook_update_ad_object is not smoked: this server cannot create an ads object ' +
-        'to practise on, so any call — dry run included — would target a campaign someone ' +
-        'is really spending on. See the comment above this registration for the manual check.',
+      'facebook_update_ad_object is not smoked: it can activate an object, so the harness ' +
+        'refuses to call it, dry run included. See the comment above this registration ' +
+        'for the manual check.',
     );
   },
 });

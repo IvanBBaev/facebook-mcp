@@ -85,7 +85,7 @@ network call and no server — prints:
     token reused across the test Page and another Page;
   - `FB_CONFIRM_TOKEN` of at least 16 characters (the server ignores a shorter one, so
     every cleanup delete would be denied);
-  - `FB_AD_ACCOUNT_ID` as `act_<digits>` or bare digits;
+  - `FB_AD_ACCOUNT_ID` and `FB_SMOKE_TEST_AD_ACCOUNT_ID` as `act_<digits>` or bare digits;
   - `FB_SMOKE_PHOTO_URL` as an `https://` URL;
   - `FB_MEDIA_DIR` as an existing directory, and `FB_SMOKE_REEL_PATH` as a non-empty
     `.mp4`/`.mov` that resolves inside it;
@@ -144,23 +144,184 @@ inside that same gate the smokes' eventual-consistency waits collapse to zero
 
 A green rehearsal proves the harness's plumbing, not anything about the real Graph.
 
+## Live gate
+
+The checks that must be run against the real Graph API before a release. The ids are
+stable: use them in issues, commits and the check log. They come from §7 of the
+[Meta platform review](../../docs/reviews/v3/03-meta-platform-specialist.md), and P1 to P7
+from the [boost design](../../docs/analysis/v2/features/ads.md). They replace the old label
+"L1–L8".
+
+**None of these checks has been run, and the boost smokes have never run live.** Everything
+known about them comes from the offline rehearsal.
+
+- **Run them on the commit you want to release**, with a test Page (at least 100 followers for
+  B1) and a separate test ad account.
+- **Record each result**, also a failed one, in the check log of
+  [app-upkeep.md](../../docs/runbooks/app-upkeep.md#check-log): id, date, commit, Graph
+  version, outcome. [verification.md](../../docs/verification.md) is updated from there.
+- **Who.** _Owner_ needs the test Page, the test ad account and their credentials. _Page
+  admin_ is anyone with full control of a test Page of their own. _+ helper_ needs a second
+  person who agreed to take part.
+- **Blocks.** _0.9 tag_: the check must pass before 0.9.0 is tagged (V3-D15 and the 0.9 subset
+  of the review). _record_: run it and write down the answer; it blocks no release.
+
+| ID  | Check                                                      | Covered by                                                   | Pass when                                                                           | Who                 | Blocks                    |
+| --- | ---------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ------------------- | ------------------------- |
+| A1  | `doctor` with a user token                                 | [manual](#manual-steps); `core/identity` covers the token    | every package is usable, the scopes were observed, `appsecret_proof` is accepted    | Page admin          | 0.9 tag                   |
+| A2  | `doctor` with a system-user token on Business-owned assets | [manual](#manual-steps)                                      | the same result as A1, and `business_management` is reported as setup-only          | Owner               | record                    |
+| A3  | Advantage+ default of an ad set made in Ads Manager        | [manual](#manual-steps)                                      | `advantage_audience_state` is written down: on, off or unset                        | Owner               | 0.9 tag                   |
+| B1  | Page insights, daily                                       | `insights/page`, and [manual](#manual-steps) for one metric  | all three metrics have values, no code 100                                          | Page admin          | 0.9 tag                   |
+| B2  | Every replacement metric in the insights schema            | [manual](#manual-steps)                                      | Graph accepts each name, or the schema marks it otherwise                           | Page admin          | record                    |
+| B3  | Insights of a Page under 100 likes                         | [manual](#manual-steps)                                      | an empty result with the eligibility note                                           | Page admin          | record                    |
+| C1  | Scheduling limits                                          | [manual](#manual-steps); `posts/schedule-and-cancel` is 2 h  | +11 min and +74 days are accepted by Graph; +9 min and +76 days are refused locally | Page admin          | 0.9 tag                   |
+| C2  | Rescheduling more than 29 days after creation              | [manual](#manual-steps)                                      | the local refusal matches what Graph answers                                        | Page admin          | record                    |
+| C3  | Reel upload and schedule                                   | `reels/lifecycle-probe`                                      | the scheduled Reel gets to `ready`, with the publishing phase scheduled             | Page admin          | 0.9 tag                   |
+| C4  | Page video, 30 MB, two chunks                              | [manual](#manual-steps)                                      | the video is published                                                              | Page admin          | 0.9 tag, L2.posts-upload  |
+| C5  | Photo story and video story                                | [manual](#manual-steps)                                      | a story id comes back and the story is visible                                      | Page admin          | record                    |
+| C6  | Reply, hide, unhide, delete; block, unblock                | `moderation/reply-and-delete`; [manual](#manual-steps) block | each works with the scopes the doctor lists                                         | Page admin + helper | record                    |
+| D1  | Ads reads, synchronous and async insights                  | `ads/read-surface`, `ads/hierarchy`, [manual](#manual-steps) | an async run reaches `Job Completed` and its rows can be read                       | Owner               | record                    |
+| D2  | Targeting edit on the ad set of A3                         | [manual](#manual-steps)                                      | Advantage+ audience reads back off; only countries and ages changed                 | Owner               | 0.9 tag                   |
+| D3  | Boost, one per objective, with `COST_CAP`                  | `boost/engagement`, `boost/traffic`, `boost/awareness`       | all three smokes pass, see [the verdict line](#the-boost-smokes-d3)                 | Owner               | 0.9 tag, META-03, META-04 |
+| D4  | Meta's error for an EU ad set without DSA data             | [manual](#manual-steps)                                      | the top-level code beside subcode 3858079 or 3858081 is written down                | Owner               | record                    |
+| D5  | Ads insights with `reach`, 14 months back                  | [manual](#manual-steps)                                      | the answer is written down                                                          | Owner               | record                    |
+| D6  | Pausing an Advantage+ Shopping campaign                    | [manual](#manual-steps)                                      | the answer is written down                                                          | Owner               | record                    |
+| D7  | Duplicating an ad set with its ads                         | [manual](#manual-steps)                                      | the copies are PAUSED and `advantage_audience` matches the source                   | Owner               | record                    |
+| D8  | Nothing left running                                       | the `ads` sweeper, [manual](#manual-steps) for the spend     | the end sweep leaves nothing behind, no object is ACTIVE, spend is 0                | Owner               | 0.9 tag                   |
+| E1  | Message inside 24 hours                                    | [operator window](../../docs/runbooks/operator-window.md)    | a message id comes back                                                             | Page admin + helper | 0.9 tag                   |
+| E2  | Message outside 24 hours                                   | [manual](#manual-steps)                                      | refused locally with `code: -1`                                                     | Page admin + helper | 0.9 tag                   |
+| E3  | Private reply to a comment                                 | [operator window](../../docs/runbooks/operator-window.md)    | sent under 7 days; over 7 days the mapped error comes back                          | Page admin + helper | record                    |
+| F1  | Rate limits                                                | [manual](#manual-steps); `core/page-surface` calls the tool  | `facebook_usage` shows app, business and ads usage after the run                    | Owner               | record                    |
+| P1  | Page permission that lets an ad use the post               | D3                                                           | the creative is created; the Page task of the token is written down                 | Owner               | record                    |
+| P2  | Creative opt-out keys                                      | D3, `creative-opt-outs`                                      | `5/5`                                                                               | Owner               | record                    |
+| P3  | `destination_type` for engagement                          | D3, `destination-type`                                       | the ad set is created; the value is written down                                    | Owner               | record                    |
+| P4  | Whether a PAUSED ad goes to review                         | D3, `ad-review`; [manual](#manual-steps) a day later         | the state is written down                                                           | Owner               | record                    |
+| P5  | Preview answer                                             | D3, `preview`                                                | `yes`                                                                               | Owner               | record                    |
+| P6  | `is_eligible_for_promotion`                                | D3, `eligible`                                               | `yes`                                                                               | Owner               | record                    |
+| P7  | Top-level code of the DSA error                            | D4                                                           | same as D4                                                                          | Owner               | record                    |
+
+### The boost smokes (D3)
+
+`boost/engagement`, `boost/traffic` and `boost/awareness` each publish one post with a link on
+the test Page, boost it as a PAUSED campaign, ad set, creative and ad, and read back what Meta
+stored. They consume the `ads` budget, so they run only under `--include-budget` or by name.
+
+```sh
+npm run build
+FB_SMOKE=1 \
+FB_SMOKE_TEST_PAGE_ID=<test page id> \
+FB_SMOKE_TEST_AD_ACCOUNT_ID=act_<test ad account> \
+FB_SYSTEM_TOKEN=<system token> \
+FB_APP_SECRET=<app secret> \
+FB_CONFIRM_TOKEN=<at least 16 characters> \
+FB_ADS_BUDGET_CEILING=100 \
+FB_ADS_CAMPAIGN_SPEND_CAP_MAX=100 \
+npm run smoke -- --only boost/engagement,boost/traffic,boost/awareness
+```
+
+Each prints one line, also when it fails:
+
+```text
+D3 verdict: objective=engagement; created=yes; bid-unit="per 1000 impressions"; eligible=yes; status=PAUSED/PAUSED/PAUSED; campaign-bid=COST_CAP; adset-bid=COST_CAP; advantage-audience=off; dsa=match; creative-opt-outs=5/5; destination-type=ON_POST; promoted-object=page_id; preview=yes; ad-review=PAUSED
+```
+
+- **The smoke fails** when the campaign, ad set or ad is not PAUSED, the spend cap differs, the
+  ad set does not carry the bid strategy (META-03), Advantage+ audience is not off, the DSA
+  data or an opt-out is missing, or something cannot be read. A creative has no delivery
+  status, so only three statuses are shown.
+- **It only records** `bid-unit`, `destination-type`, `promoted-object`, `eligible` and
+  `ad-review`. `bid-unit` is the text the preview shows. It is wrong today for engagement and
+  traffic (META-04), and that fix waits for D3: compare it by hand.
+- **`adset-bid` in the rehearsal proves nothing.** The fake copies it from the campaign. What
+  Meta does is the open question.
+
+**The amounts.** Spend cap and daily budget default to 100 minor units (1.00 in USD or EUR), the
+limit the owner approved (D-META-4). If the account's minimum is higher, the server refuses the
+preview, names the minimum, and creates nothing. Using more is the owner's decision:
+`FB_SMOKE_BOOST_SPEND_CAP_MINOR` and `FB_SMOKE_BOOST_DAILY_BUDGET_MINOR` set other amounts, and
+the two `FB_ADS_*` limits must allow them. The start time is four weeks ahead.
+
+**Why it cannot spend.** `ads-guard.mjs` is checked on every call of every smoke and sweeper:
+
+- `facebook_update_ad_object`, the only tool that can activate or change a budget, and
+  `facebook_duplicate_ad_object` are never called, not even for a preview. Any other call with a
+  status of `ACTIVE` is refused too.
+- A boost goes only to `FB_SMOKE_TEST_AD_ACCOUNT_ID`, and is applied only when its preview lists
+  the four known steps on that account with campaign, ad set and ad `PAUSED`.
+
+**Cleanup.** The end sweep archives the campaign, which takes the ad set and ad with it, and
+deletes the post. An archive cannot be undone, so the sweeper touches only objects whose name
+carries the marker of this run. If the process is killed, or with `--keep`, the PAUSED objects
+stay: later runs name them, and you archive them in Ads Manager. The creative always stays; it
+cannot spend. A marked object of any run that delivers fails the run.
+
+### Manual steps
+
+Work on the test Page and the test ad account. Preview every write first, then apply it.
+
+- **A1**: set `FB_ACCESS_TOKEN` to a user token and run `node build/index.js doctor`.
+- **A2**: the same with `FB_SYSTEM_TOKEN` from a system user that has the Page and ad account
+  assigned.
+- **A3**: in Ads Manager create an ad set with the default audience and leave it off. Call
+  `facebook_get_ad_set_targeting` with its `ad_set_id` and `include_raw: true`.
+- **B1**: `facebook_get_page_insights` with
+  `metrics: ["page_media_view", "page_follows", "page_total_media_view_unique"]` and
+  `period: "day"`. The smoke covers the first two.
+- **B2**: the same tool, once per replacement name in the
+  [insights schema](../../docs/insights-schema.md), at the level the schema gives.
+- **B3**: B1 against a Page with fewer than 100 likes.
+- **C1**: `facebook_create_post` with `scheduled_publish_time` 11 minutes and 74 days ahead, then
+  9 minutes and 76 days ahead. Delete the two accepted posts with `facebook_delete_post`.
+- **C2**: schedule a post, then `facebook_update_post` with a `scheduled_publish_time` 30 days
+  after its creation. Send the same change in the Graph API Explorer and compare.
+- **C4**: put a 30 MB MP4 in `FB_MEDIA_DIR`, then `facebook_create_video_post` with `video` set to
+  its path. Check the Page. If the upload fails, keep the error and decide META-02 first.
+- **C5**: `facebook_create_story` once with a photo and once with a video.
+- **C6**: `facebook_block_user` and `facebook_unblock_user` with the helper's PSID, as in the
+  [operator window](../../docs/runbooks/operator-window.md).
+- **D1**: `facebook_get_ads_insights` with `force_async: true`, then
+  `facebook_get_ads_report_status` until it is complete, then read the rows.
+- **D2**: `facebook_update_ad_set_targeting` on the ad set of A3 with other `countries`. Compare
+  `facebook_get_ad_set_targeting` with `include_raw: true` before and after.
+- **D4**: the server refuses this itself, so ask Meta directly. In the Graph API Explorer send
+  `POST /act_<id>/adsets` for a PAUSED ad set with an EU country, no `dsa_payor` and no
+  `dsa_beneficiary`, and `execution_options=["validate_only"]`, which creates nothing. The account
+  must have no DSA defaults. It needs a campaign id: run a boost smoke with `--keep` and archive
+  that campaign afterwards.
+- **D5**: `facebook_get_ads_insights` with `fields: ["reach"]`, `since` 14 months back and `until`
+  today.
+- **D6**: if the account has an Advantage+ Shopping campaign, `facebook_update_ad_object` with
+  `status: "PAUSED"`.
+- **D7**: `facebook_duplicate_ad_object` on the ad set of A3 with `level: "adset"` and
+  `deep_copy: true`. Compare the targeting of both, then archive the copy.
+- **D8**: a day after the last run, check in Ads Manager, archived objects included, that nothing is
+  active and the amount spent is 0.
+- **E2**: `facebook_send_message` to a conversation whose last message from the person is older
+  than 24 hours.
+- **F1**: call `facebook_usage` in the same session, right after the other checks.
+- **P4**: run a boost smoke with `--keep`, read the ad with `facebook_get_ad_object` a day later,
+  then archive the campaign.
+
 ## Environment
 
-| Variable                   | Required                                                  | What it does                                                                                                                                                                                                                                                                                                                                         |
-| -------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FB_SMOKE`                 | always                                                    | Must be exactly `1`. Anything else ⇒ refuse, exit 2, no network call.                                                                                                                                                                                                                                                                                |
-| `FB_SYSTEM_TOKEN`          | preferred credential                                      | System-user token; the server derives Page tokens from it.                                                                                                                                                                                                                                                                                           |
-| `FB_ACCESS_TOKEN`          | alternative                                               | User token. Used when no system token is set.                                                                                                                                                                                                                                                                                                        |
-| `FB_APP_SECRET`            | always, unless `FB_ALLOW_NO_APPSECRET=1`                  | The server does not start without it; it also signs the harness's own Graph calls. Unset ⇒ refuse, exit 2.                                                                                                                                                                                                                                           |
-| `FB_SMOKE_PAGE_ID`         | for read smokes                                           | The Page read-only smokes read. Falls back to `FB_PAGE_ID`.                                                                                                                                                                                                                                                                                          |
-| `FB_SMOKE_TEST_PAGE_ID`    | for write smokes + the sweep                              | The dedicated **test** Page. **No fallback** — unset ⇒ writes refuse.                                                                                                                                                                                                                                                                                |
-| `FB_SMOKE_PAGE_TOKEN`      | optional                                                  | Explicit Page token for the read Page (skips derivation).                                                                                                                                                                                                                                                                                            |
-| `FB_SMOKE_TEST_PAGE_TOKEN` | optional                                                  | Explicit Page token for the test Page (skips derivation).                                                                                                                                                                                                                                                                                            |
-| `FB_CONFIRM_TOKEN`         | for every write smoke                                     | The operator approval an `irreversible` apply demands. Every write smoke declares it — the three `posts/*` ones, `moderation/reply-and-delete` and `reels/lifecycle-probe` — because each deletes what it created. Unset ⇒ those smokes **refuse** (exit 2) rather than create artifacts they could never remove. See [Confirmation](#confirmation). |
-| `FB_SMOKE_PHOTO_URL`       | for `posts/photo`                                         | A public `https://` image URL Meta fetches itself — the repo ships none, and baking in someone else's CDN link would make the smoke fail for reasons unrelated to this server. `posts/photo` is in the DEFAULT selection, so **an unset value refuses the plain `npm run smoke`** (exit 2, nothing executed).                                        |
-| `FB_SMOKE_REEL_PATH`       | for `reels/create-and-status` and `reels/lifecycle-probe` | Path to a real MP4/MOV the Reels upload streams. Budget-gated, so it only bites under `--include-budget` / `--only`. Must resolve **inside** `FB_MEDIA_DIR`.                                                                                                                                                                                         |
-| `FB_MEDIA_DIR`             | for `reels/create-and-status` and `reels/lifecycle-probe` | The server's local-media root. Local file access is **off by default** (C11): unset ⇒ the server is URL-only, and the Reels protocol has no "fetch this URL" mode, so `FB_SMOKE_REEL_PATH` alone is not enough. Inherited by the child verbatim; paths are confined by realpath containment.                                                         |
-| `FB_AD_ACCOUNT_ID`         | for the `ads/*` live smokes                               | The ad account `ads/read-surface` and `ads/hierarchy` read, and the default for any tool call that omits `ad_account_id`. Written as `act_<digits>` or as the bare digits — the tools normalise it and echo back the `act_` form. Budget-gated, so it only bites under `--include-budget` / `--only`.                                                |
+| Variable                                                              | Required                                                  | What it does                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FB_SMOKE`                                                            | always                                                    | Must be exactly `1`. Anything else ⇒ refuse, exit 2, no network call.                                                                                                                                                                                                                                                                                |
+| `FB_SYSTEM_TOKEN`                                                     | preferred credential                                      | System-user token; the server derives Page tokens from it.                                                                                                                                                                                                                                                                                           |
+| `FB_ACCESS_TOKEN`                                                     | alternative                                               | User token. Used when no system token is set.                                                                                                                                                                                                                                                                                                        |
+| `FB_APP_SECRET`                                                       | always, unless `FB_ALLOW_NO_APPSECRET=1`                  | The server does not start without it; it also signs the harness's own Graph calls. Unset ⇒ refuse, exit 2.                                                                                                                                                                                                                                           |
+| `FB_SMOKE_PAGE_ID`                                                    | for read smokes                                           | The Page read-only smokes read. Falls back to `FB_PAGE_ID`.                                                                                                                                                                                                                                                                                          |
+| `FB_SMOKE_TEST_PAGE_ID`                                               | for write smokes + the sweep                              | The dedicated **test** Page. **No fallback** — unset ⇒ writes refuse.                                                                                                                                                                                                                                                                                |
+| `FB_SMOKE_PAGE_TOKEN`                                                 | optional                                                  | Explicit Page token for the read Page (skips derivation).                                                                                                                                                                                                                                                                                            |
+| `FB_SMOKE_TEST_PAGE_TOKEN`                                            | optional                                                  | Explicit Page token for the test Page (skips derivation).                                                                                                                                                                                                                                                                                            |
+| `FB_CONFIRM_TOKEN`                                                    | for every write smoke                                     | The operator approval an `irreversible` apply demands. Every write smoke declares it — the three `posts/*` ones, `moderation/reply-and-delete` and `reels/lifecycle-probe` — because each deletes what it created. Unset ⇒ those smokes **refuse** (exit 2) rather than create artifacts they could never remove. See [Confirmation](#confirmation). |
+| `FB_SMOKE_PHOTO_URL`                                                  | for `posts/photo`                                         | A public `https://` image URL Meta fetches itself — the repo ships none, and baking in someone else's CDN link would make the smoke fail for reasons unrelated to this server. `posts/photo` is in the DEFAULT selection, so **an unset value refuses the plain `npm run smoke`** (exit 2, nothing executed).                                        |
+| `FB_SMOKE_REEL_PATH`                                                  | for `reels/create-and-status` and `reels/lifecycle-probe` | Path to a real MP4/MOV the Reels upload streams. Budget-gated, so it only bites under `--include-budget` / `--only`. Must resolve **inside** `FB_MEDIA_DIR`.                                                                                                                                                                                         |
+| `FB_MEDIA_DIR`                                                        | for `reels/create-and-status` and `reels/lifecycle-probe` | The server's local-media root. Local file access is **off by default** (C11): unset ⇒ the server is URL-only, and the Reels protocol has no "fetch this URL" mode, so `FB_SMOKE_REEL_PATH` alone is not enough. Inherited by the child verbatim; paths are confined by realpath containment.                                                         |
+| `FB_AD_ACCOUNT_ID`                                                    | for the `ads/*` live smokes                               | The ad account `ads/read-surface` and `ads/hierarchy` read, and the default for any tool call that omits `ad_account_id`. Written as `act_<digits>` or as the bare digits — the tools normalise it and echo back the `act_` form. Budget-gated, so it only bites under `--include-budget` / `--only`.                                                |
+| `FB_SMOKE_TEST_AD_ACCOUNT_ID`                                         | for the `boost/*` smokes                                  | The dedicated **test** ad account, the only one the harness writes to. Same forms as `FB_AD_ACCOUNT_ID`, and **no fallback** to it. Unset ⇒ the boost smokes refuse and the ads sweeper is left out.                                                                                                                                                 |
+| `FB_ADS_BUDGET_CEILING`, `FB_ADS_CAMPAIGN_SPEND_CAP_MAX`              | for the `boost/*` smokes                                  | The server's own limits in minor units; it refuses every boost without them.                                                                                                                                                                                                                                                                         |
+| `FB_SMOKE_BOOST_SPEND_CAP_MINOR`, `FB_SMOKE_BOOST_DAILY_BUDGET_MINOR` | optional                                                  | The amounts of the boost smokes in minor units, default `100` each. See [The boost smokes](#the-boost-smokes-d3).                                                                                                                                                                                                                                    |
 
 Everything else in your environment (API version, HTTP tuning, app id) is
 inherited by the spawned server unchanged. The runner forces only:
@@ -200,6 +361,9 @@ reason, and the run exits `1`. It is never swallowed and never reported as clean
 
 `--keep` skips the end sweep for debugging; the next run's start sweep collects the
 leftovers.
+
+Ads objects are the exception to both rules: they are archived instead of deleted, and only by
+the run that created them. See [The boost smokes](#the-boost-smokes-d3).
 
 ## The G-TOOL-3 Reels lifecycle probe (`reels/lifecycle-probe`)
 
@@ -305,7 +469,9 @@ from Meta Business Suite (test Page → Content → Reels / Drafts / Scheduled),
    `budget: 'ads'` consumes a finite live quota (the 30-Reels/24 h cap, real ad spend).
    It never runs in the default selection, is labelled `BUDGET:` in `--list`, and runs
    only under `--include-budget` or when named explicitly with `--only`.
-5. **No secrets in output.** Everything printed goes through a scrubber that removes
+5. **Nothing can activate an ad.** Every call is checked before it leaves the harness; see
+   [Why it cannot spend](#the-boost-smokes-d3).
+6. **No secrets in output.** Everything printed goes through a scrubber that removes
    the literal values of token-bearing environment variables plus `access_token=`
    query parameters and bearer strings. The server's stderr is captured, not streamed,
    and printed (scrubbed, tail only) only when something fails — or continuously under
@@ -364,7 +530,7 @@ and keeps the five.
 | `ctx.nonce` / `ctx.marker`         | this run's nonce and the full `[FBMCP-SMOKE …]` string                                        |
 | `ctx.mark(text)`                   | `text` with the marker appended — put it in every human-visible field                         |
 | `ctx.profile`                      | the profile key this smoke should address (`smoketest` / `smokeread` / `undefined`)           |
-| `ctx.pages`                        | `{ testProfile, testPageId, readProfile, readPageId }`                                        |
+| `ctx.pages`                        | `{ testProfile, testPageId, testAdAccountId, readProfile, readPageId }`                       |
 | `ctx.callTool(name, args)`         | call a tool, get the parsed JSON payload; a tool error throws `SmokeToolError` (with `.code`) |
 | `ctx.callToolRaw(name, args)`      | `{ result, payload, isError }` — for asserting on an expected failure                         |
 | `ctx.applyWrite(name, args, opts)` | the guarded dry-run → verify → apply handshake (see below)                                    |
@@ -387,13 +553,14 @@ If your vertical can leave anything behind, add `scripts/smoke/sweepers/<vertica
 import { registerSweeper } from '../registry.mjs';
 
 registerSweeper({
-  id: 'ads',
-  title: 'Marked paused campaigns on the test ad account',
-  packages: ['ads'],
+  id: 'albums',
+  title: 'Marked albums on the test Page',
+  packages: ['posts'],
+  requires: [], // env vars; the sweeper is left out when one is not set
   sweep: async (ctx) => [
-    { kind: 'campaign', id: '123', nonce: '…', deleted: true },
+    { kind: 'album', id: '123', nonce: '…', deleted: true },
     {
-      kind: 'campaign',
+      kind: 'album',
       id: '456',
       nonce: '…',
       deleted: false,
@@ -406,7 +573,8 @@ registerSweeper({
 Rules for a sweeper:
 
 - find artifacts by **marker**, never by a list the smoke kept in memory;
-- delete leftovers from **any** run, not just the current nonce;
+- delete leftovers from **any** run, not just the current nonce (the ads sweeper is the one
+  exception);
 - **never throw** for an artifact you could not delete — return it with
   `deleted: false` and a `reason`, so the run can report the leak precisely;
 - respect `ctx.deleteCap`.
@@ -415,7 +583,8 @@ See `sweepers/posts.sweep.mjs` for the reference implementation.
 
 ## Confirmation
 
-Deleting a post or a comment is an `irreversible`-tier write, so the write gate asks
+Deleting a post or a comment, boosting a post and archiving an ads object are
+`irreversible`-tier writes, so the write gate asks
 the server's `Confirmer` for out-of-band confirmation before applying. The server
 offers two routes: an MCP elicitation prompt, or the `FB_CONFIRM_TOKEN` operator token
 passed as the tool's `confirm_token` argument. The smoke client does not advertise the
@@ -436,8 +605,10 @@ harness never mints a token of its own — it forwards one a human deliberately 
 the gate keeps its human-in-the-loop property.
 
 `spend` tier is deliberately excluded from that branch. No amount of harness
-configuration may auto-approve a write that moves money; that is also why the ads
-smokes are read-only.
+configuration may auto-approve a write that moves money. `facebook_boost_post` is not
+`spend`: the server marks it `irreversible`, so it does get the token. The client therefore
+checks its preview first (everything PAUSED, on the test ad account), and activating what it
+created is a `spend` write on a tool the harness never calls.
 
 **Without the token** the run is still useful — every reversible write is exercised
 end to end — but nothing it creates can be deleted through the MCP path. The preflight
