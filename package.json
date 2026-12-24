@@ -17,12 +17,14 @@
   "bin": {
     "facebook-mcp": "bin/facebook-mcp.mjs"
   },
-  "main": "./build/index.js",
+  "exports": {
+    "./package.json": "./package.json"
+  },
   "files": [
     "build",
     "!build/**/*.map",
     "!build/**/*.test.js",
-    "!build/**/*.test.d.ts",
+    "!build/**/*.d.ts",
     "!build/testing",
     "!build/core/fakes",
     "!build/mcp/annotations",
