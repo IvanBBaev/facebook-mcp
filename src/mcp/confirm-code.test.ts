@@ -431,6 +431,27 @@ test('SEC-02: elicitation decides first; its failure falls through to the code',
   assert.match(res.note ?? '', /^elicitation failed \(no form\); a one-time/);
 });
 
+test('SEC-03: with confirmRequire an accepting client still needs the code', async () => {
+  const confirm = codeConfirmer({
+    elicit: () => Promise.resolve({ confirmed: true }),
+    settings: {
+      confirmToken: SECRET,
+      confirmTokenMode: 'code',
+      confirmRequire: 'token',
+      confirmDir: dir,
+    },
+  });
+  const refused = await confirm(binding());
+  assert.equal(refused.confirmed, false);
+  assert.match(refused.note ?? '', /^FB_CONFIRM_REQUIRE=token is set.*a one-time/);
+  assert.equal((await confirm(binding(), SECRET)).confirmed, false, 'not the token');
+  const code = await operatorCode(binding().planId);
+  assert.deepEqual(await confirm(binding(), code), {
+    confirmed: true,
+    method: 'operator_token',
+  });
+});
+
 test('SEC-02: no refusal carries the code or the secret', async () => {
   const confirm = codeConfirmer();
   const notes = [(await confirm(binding())).note];

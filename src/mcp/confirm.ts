@@ -6,7 +6,8 @@
 // accident control run by that same model; this seam is the security control.
 //
 // Strict order, with NO silent downgrade to "just allow" (CC-MCP-6):
-//   1. MCP elicitation, when the client supports it (injected `elicit` seam).
+//   1. MCP elicitation, when the client supports it (injected `elicit` seam) and
+//      `FB_CONFIRM_REQUIRE=token` does not rule it out.
 //   2. Operator fallback: the value supplied WITH the call (the gated tools'
 //      `confirm_token` argument, threaded through the write gate), compared in
 //      constant time. With `FB_CONFIRM_TOKEN_MODE=code` it is a one-time code for
@@ -79,7 +80,10 @@ export interface ConfirmerDeps {
   /** Client elicitation capability; omit when the client lacks support (CC-MCP-6). */
   readonly elicit?: ElicitCapability;
   /** Settings carrying the configured operator token (`confirmToken`). */
-  readonly settings: Pick<Settings, 'confirmToken' | 'confirmTokenMode' | 'confirmDir'>;
+  readonly settings: Pick<
+    Settings,
+    'confirmToken' | 'confirmTokenMode' | 'confirmRequire' | 'confirmDir'
+  >;
   /** Fallback token resolver; consulted only when `confirm()` got no per-call token. */
   readonly resolveOperatorToken?: OperatorTokenResolver;
 }
@@ -275,7 +279,8 @@ function createCodeRoute(dir: string): CodeRoute {
  * constructs it, passing:
  *   - `elicit`: the live client's elicitation capability, or omitted when the
  *     client does not advertise elicitation (CC-MCP-6);
- *   - `settings`: the resolved settings (for `confirmToken` and its mode);
+ *   - `settings`: the resolved settings (for `confirmToken`, its mode and whether
+ *     it is required);
  *   - `resolveOperatorToken`: a resolver that reads the operator token from the
  *     current tool call's arguments.
  * The gate has no `writeMode`/env input, so it cannot be bypassed by
@@ -290,6 +295,11 @@ export function createConfirmer(deps: ConfirmerDeps): PlanConfirmer {
       ? undefined
       : createCodeRoute(settings.confirmDir ?? defaultConfirmDir());
 
+  // SEC-03: the server cannot tell a person's answer from a client that accepts
+  // every prompt by itself, so the operator can rule the prompt out. As with the
+  // mode, any present value counts as the strict one.
+  const tokenRequired = settings.confirmRequire !== undefined;
+
   /**
    * Why the token route was reached, when it was reached as a FALLBACK. Prefixed
    * onto the denial note so the caller can tell "the client has no elicitation"
@@ -297,6 +307,16 @@ export function createConfirmer(deps: ConfirmerDeps): PlanConfirmer {
    */
   function denialNote(reason: string, elicitFailure: string | undefined): string {
     return elicitFailure === undefined ? reason : `${elicitFailure}; ${reason}`;
+  }
+
+  /** What the caller can do about a static-token refusal when no prompt will come. */
+  function tokenAdvice(hasExpected: boolean): string {
+    if (!tokenRequired) return '';
+    return hasExpected
+      ? '. Ask the human operator for the FB_CONFIRM_TOKEN value, then repeat this call ' +
+          'with the same arguments and confirm_token set to it'
+      : '. Until the operator sets it and restarts the server, this write cannot be ' +
+          'confirmed; do not retry';
   }
 
   async function viaOperatorToken(
@@ -347,7 +367,7 @@ export function createConfirmer(deps: ConfirmerDeps): PlanConfirmer {
     return {
       confirmed: false,
       method: 'denied',
-      note: denialNote(reason, elicitFailure),
+      note: denialNote(`${reason}${tokenAdvice(hasExpected)}`, elicitFailure),
     };
   }
 
@@ -357,6 +377,14 @@ export function createConfirmer(deps: ConfirmerDeps): PlanConfirmer {
       operatorToken?: string,
       binding?: PlanBinding,
     ): Promise<ConfirmationResponse> {
+      if (tokenRequired) {
+        return viaOperatorToken(
+          request,
+          operatorToken,
+          binding,
+          'FB_CONFIRM_REQUIRE=token is set, so a client prompt cannot approve this write',
+        );
+      }
       if (elicit) {
         try {
           const outcome: ElicitOutcome | undefined = await elicit(request);

@@ -133,6 +133,17 @@ export function resolveSmokeEnv({
       'no credential: set FB_SYSTEM_TOKEN (preferred) or FB_ACCESS_TOKEN so the server can derive Page tokens',
     );
   }
+  // The server refuses to start without it (SEC-05), and the harness signs its own
+  // Graph calls with it (graph-escape.mjs), so it has to be in this environment.
+  if (
+    nonEmpty(env, 'FB_APP_SECRET') === undefined &&
+    nonEmpty(env, 'FB_ALLOW_NO_APPSECRET') !== '1'
+  ) {
+    problems.push(
+      'no app secret: set FB_APP_SECRET, or FB_ALLOW_NO_APPSECRET=1 to run without ' +
+        'appsecret_proof — the server does not start without one of them',
+    );
+  }
 
   const testPageId = nonEmpty(env, SMOKE_ENV.testPageId);
   if (needsTestPage && testPageId === undefined) {

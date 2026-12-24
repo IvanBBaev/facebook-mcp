@@ -234,8 +234,9 @@ function generateServerJson() {
     name: v.name,
     description: v.description,
     // No variable here is unconditionally required: `one-of` means "any ONE of
-    // these three tokens", and `http` means "only when FB_TRANSPORT=http".
-    // Projecting either as `isRequired` makes a registry client demand all three
+    // these three tokens", `http` means "only when FB_TRANSPORT=http", and
+    // `unless-waived` has a documented way out (FB_ALLOW_NO_APPSECRET=1).
+    // Projecting any of them as `isRequired` makes a registry client demand all three
     // credentials before it will save the config — two of which most operators
     // cannot even obtain. The prose in `description` carries the real rule.
     isRequired: false,
@@ -446,6 +447,9 @@ function generateEnvExample() {
     out.push(commentBlock(v.description));
     const notes = [];
     if (v.required === 'one-of') notes.push('required: at least one token');
+    if (v.required === 'unless-waived') {
+      notes.push('required, unless FB_ALLOW_NO_APPSECRET=1');
+    }
     if (v.required === 'http') notes.push('required when FB_TRANSPORT=http');
     if (v.secret) notes.push('secret — never logged or returned by a tool');
     if (v.default !== undefined) notes.push(`default: ${v.default}`);
@@ -565,14 +569,20 @@ function renderScopesBlock(inventory) {
   ].join('\n');
 }
 
+/** README "Required" cell per `EnvVar.required`. */
+const REQUIRED_LABEL = Object.freeze({
+  'one-of': 'one of¹',
+  'unless-waived': 'yes²',
+  http: 'if http',
+  no: 'no',
+});
+
 function renderEnvBlock() {
   const rows = [];
   for (const v of ENV) {
-    const required =
-      v.required === 'one-of' ? 'one of¹' : v.required === 'http' ? 'if http' : 'no';
     rows.push([
       `\`${v.name}\``,
-      required,
+      REQUIRED_LABEL[v.required],
       // A prose default is a sentence, not a literal — code-fencing it both lies
       // about it being copy-pasteable and breaks the row when the sentence itself
       // contains backticks.
@@ -600,6 +610,9 @@ function renderEnvBlock() {
     ),
     '',
     '¹ Provide at least one of `FB_SYSTEM_TOKEN`, `FB_ACCESS_TOKEN` or `FB_PAGE_TOKEN`.',
+    '',
+    '² Releases after 0.8.0 do not start without it, unless `FB_ALLOW_NO_APPSECRET=1` is set.',
+    '',
     'A full, commented template lives in [`.env.example`](.env.example).',
   ].join('\n');
 }
@@ -866,6 +879,10 @@ function renderErrorCatalog({ errors, matrix, http, codes }) {
     '',
     'The error → action matrix (`src/core/error-matrix.ts`). The most specific row',
     'wins: code + subcode, then the code with any subcode, then a code range.',
+    `Subcodes ${matrix.ERROR_MATRIX.filter((row) => row.anyCode === true)
+      .map((row) => mono(row.subcode))
+      .join(' and ')} match under any code, before the code-only rows: the code`,
+    'listed for them is an assumption that no live call has confirmed.',
     '',
     table(
       [

@@ -749,6 +749,29 @@ test('a System-User token skips the exchange and is written as FB_SYSTEM_TOKEN',
   assert.match(writes[0]?.contents ?? '', /FB_SYSTEM_TOKEN="EAA-pasted"/);
 });
 
+test('SEC-05: a System-User token written without an app secret warns that the server will not start', async () => {
+  for (const appSecret of [undefined, APP_SECRET]) {
+    const { deps, fb } = makeDeps({ settings: makeSettings({ appSecret }) });
+    withDebugToken(fb, {
+      type: 'SYSTEM_USER',
+      is_valid: true,
+      scopes: ['pages_show_list', 'pages_read_engagement'],
+      expires_at: 0,
+    });
+    fb.on(
+      (req) => req.path === '/me/accounts',
+      fbOk({ data: [{ id: '111', name: 'Acme Page', access_token: PAGE_TOKEN }] }),
+    );
+    const result = await runSetupToken(deps);
+    assert.equal(result.ok, true);
+    assert.equal(result.write.keys.includes('FB_APP_SECRET'), appSecret !== undefined);
+    assert.equal(
+      result.warnings.some((w) => /FB_APP_SECRET.*FB_ALLOW_NO_APPSECRET=1/.test(w)),
+      appSecret === undefined,
+    );
+  }
+});
+
 test('renders a non-expiring System-User token without the rotation note', async () => {
   const { deps, fb } = makeDeps();
   withDebugToken(fb, {

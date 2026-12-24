@@ -104,7 +104,7 @@
                 "name": "Which credentials does it need?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "A Meta developer app plus one access token: a never-expiring System User token from Business Manager (recommended), a long-lived user token, or a long-lived Page token. FB_APP_SECRET is optional — when set, every call carries an appsecret_proof so a stolen bare token is unusable. Because you administer your own Page, no Meta App Review is required."
+                  "text": "A Meta developer app plus one access token: a never-expiring System User token from Business Manager (recommended), a long-lived user token, or a long-lived Page token — and the app secret, FB_APP_SECRET: with it every call carries an appsecret_proof, so a stolen bare token is unusable once the app requires that proof. Releases after 0.8.0 do not start without it unless you set FB_ALLOW_NO_APPSECRET=1. Because you administer your own Page, no Meta App Review is required."
                 }
               },
               {
@@ -1499,6 +1499,7 @@ npm run build</pre>
                     <button class="copy" type="button" data-copy="c-token">Copy</button>
                   </div>
                   <pre id="c-token"><span class="c"># --page pins the Page; add --dry-run first to rehearse without writing</span>
+FB_APP_ID='&lt;app-id&gt;' FB_APP_SECRET='&lt;app-secret&gt;' \
 FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
   <!-- BEGIN GENERATED: launch -->npx -y @ivanbaev/facebook-mcp<!-- END GENERATED --> setup-token --page=1234567890</pre>
                 </div>
@@ -1598,6 +1599,7 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
       <span class="p">"args"</span>: ["-y", "@ivanbaev/facebook-mcp"],
       <span class="p">"env"</span>: {
         <span class="p">"FB_SYSTEM_TOKEN"</span>: "&lt;system-user-token&gt;",
+        <span class="p">"FB_APP_SECRET"</span>: "&lt;app-secret&gt;",
         <span class="p">"FB_PAGE_ID"</span>: "1234567890",
         <span class="p">"FB_WRITE_MODE"</span>: "plan"
       }
@@ -1630,6 +1632,12 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
       <span class="p">"id"</span>: "fb-system-token",
       <span class="p">"description"</span>: "Facebook System User token",
       <span class="p">"password"</span>: true
+    },
+    {
+      <span class="p">"type"</span>: "promptString",
+      <span class="p">"id"</span>: "fb-app-secret",
+      <span class="p">"description"</span>: "Meta app secret",
+      <span class="p">"password"</span>: true
     }
   ],
   <span class="p">"servers"</span>: {
@@ -1639,6 +1647,7 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
       <span class="p">"args"</span>: ["-y", "@ivanbaev/facebook-mcp"],
       <span class="p">"env"</span>: {
         <span class="p">"FB_SYSTEM_TOKEN"</span>: "${input:fb-system-token}",
+        <span class="p">"FB_APP_SECRET"</span>: "${input:fb-app-secret}",
         <span class="p">"FB_PAGE_ID"</span>: "1234567890"
       }
     }
@@ -1666,6 +1675,7 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
       <span class="p">"args"</span>: ["-y", "@ivanbaev/facebook-mcp"],
       <span class="p">"env"</span>: {
         <span class="p">"FB_SYSTEM_TOKEN"</span>: "&lt;system-user-token&gt;",
+        <span class="p">"FB_APP_SECRET"</span>: "&lt;app-secret&gt;",
         <span class="p">"FB_PAGE_ID"</span>: "1234567890"
       }
     }
@@ -1970,7 +1980,10 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
               <p class="sub" style="font-size: 15px; margin-top: 12px">
                 Without that setting the <code>FB_CONFIRM_TOKEN</code> value itself is the
                 approval. That static mode is deprecated: once the agent has seen the
-                token, it can approve every later write. Neither mode stops an agent that
+                token, it can approve every later write; 1.0 makes the code the default. If
+                your client accepts prompts without asking you, releases after 0.8.0 have
+                <code>FB_CONFIRM_REQUIRE=token</code>: a prompt then approves nothing, and
+                every such write needs the code or the token. Neither mode stops an agent that
                 can run commands or read files as the same user as you.
               </p>
               <p class="sub" style="font-size: 15px; margin-top: 12px">
@@ -2156,10 +2169,11 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                 </tr>
                 <tr>
                   <td><code>FB_APP_SECRET</code></td>
-                  <td>optional</td>
+                  <td>required</td>
                   <td>
-                    Not required to run. When set, every request carries an
-                    <code>appsecret_proof</code>; with <code>FB_APP_ID</code> it also forms
+                    Every request then carries an <code>appsecret_proof</code>. Releases
+                    after 0.8.0 do not start without it, unless
+                    <code>FB_ALLOW_NO_APPSECRET=1</code> accepts the risk; with <code>FB_APP_ID</code> it also forms
                     the app token used to inspect tokens in <code>doctor</code>.
                   </td>
                 </tr>
@@ -2245,7 +2259,7 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
           </div>
 
           <details id="env">
-            <summary>All <!-- BEGIN GENERATED: env-count -->35<!-- END GENERATED --> environment variables</summary>
+            <summary>All <!-- BEGIN GENERATED: env-count -->37<!-- END GENERATED --> environment variables</summary>
             <div class="details-body" style="max-width: none; padding: 0">
               <div
                 class="tw"
@@ -2301,8 +2315,18 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                       <td><code>FB_APP_SECRET</code></td>
                       <td>—</td>
                       <td>
-                        <strong>Secret.</strong> When set, <code>appsecret_proof</code> is attached
-                        so a stolen bare token is unusable.
+                        <strong>Secret.</strong> Attaches <code>appsecret_proof</code> to every
+                        call. Turn on &quot;Require App Secret&quot; in the Meta app too, and a
+                        stolen bare token is unusable.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>FB_ALLOW_NO_APPSECRET</code></td>
+                      <td>—</td>
+                      <td>
+                        <code>1</code> lets the server start without <code>FB_APP_SECRET</code>.
+                        Calls then carry no <code>appsecret_proof</code>, and every start warns
+                        about it.
                       </td>
                     </tr>
                     <tr>
@@ -2374,9 +2398,18 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
                       <td>—</td>
                       <td>
                         <code>code</code>: each gated write needs its own one-time code from
-                        <code>facebook-mcp confirm &lt;plan_id&gt;</code>. <code>static</code> (used
-                        when unset, deprecated): <code>FB_CONFIRM_TOKEN</code> itself is the
-                        approval.
+                        <code>facebook-mcp confirm &lt;plan_id&gt;</code>. <code>static</code>
+                        (deprecated; used when unset, until 1.0 makes <code>code</code> the
+                        default): <code>FB_CONFIRM_TOKEN</code> itself is the approval.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>FB_CONFIRM_REQUIRE</code></td>
+                      <td>—</td>
+                      <td>
+                        <code>token</code>: a prompt in the client never approves a gated write; it
+                        always needs the <code>FB_CONFIRM_TOKEN</code> value or one-time code. For
+                        clients that may accept prompts by themselves.
                       </td>
                     </tr>
                     <tr>
@@ -2588,9 +2621,11 @@ FB_SETUP_TOKEN='&lt;your-meta-token&gt;' \
               <p>
                 A Meta developer app plus one access token: a never-expiring System User
                 token from Business Manager (recommended), a long-lived user token, or a
-                long-lived Page token. <code>FB_APP_SECRET</code> is optional — when set,
-                every call carries an <code>appsecret_proof</code> so a stolen bare token
-                is unusable. Because you administer your own Page, no Meta App Review is
+                long-lived Page token — and the app secret, <code>FB_APP_SECRET</code>: with
+                it every call carries an <code>appsecret_proof</code>, so a stolen bare
+                token is unusable once the app requires that proof. Releases after 0.8.0 do
+                not start without it unless you set <code>FB_ALLOW_NO_APPSECRET=1</code>.
+                Because you administer your own Page, no Meta App Review is
                 required.
               </p>
             </div>

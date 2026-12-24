@@ -141,6 +141,7 @@ function mediaFixture(t: { after(fn: () => void): void }): { dir: string; reel: 
 function goodEnv(extra: SmokeEnv = {}): SmokeEnv {
   return {
     FB_SYSTEM_TOKEN: SYSTEM_TOKEN,
+    FB_APP_SECRET: 'fake-app-secret-for-tests',
     FB_SMOKE_PAGE_ID: '111111111111111',
     FB_SMOKE_TEST_PAGE_ID: '222222222222222',
     FB_CONFIRM_TOKEN: CONFIRM_TOKEN,

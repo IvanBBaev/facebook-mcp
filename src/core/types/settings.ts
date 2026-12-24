@@ -130,6 +130,12 @@ export interface Settings {
    * token itself. Absent ⇒ `static`.
    */
   readonly confirmTokenMode?: ConfirmTokenMode;
+  /**
+   * `FB_CONFIRM_REQUIRE=token`: a client prompt (elicitation) never approves a
+   * write; only the operator token or the per-plan code does (SEC-03). Absent ⇒
+   * a prompt is enough.
+   */
+  readonly confirmRequire?: 'token';
   /** Directory of the pending per-plan confirmations; absent ⇒ `defaultConfirmDir()`. */
   readonly confirmDir?: string;
 }

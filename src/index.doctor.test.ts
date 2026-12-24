@@ -268,14 +268,12 @@ test('a configuration the server refuses to start on fails the doctor, --strict 
   assert.match(text, /\[FAIL {3}\] configuration: .*FB_HTTP_TOKEN/);
 
   // A warning-severity startup problem the doctor does not judge on its own
-  // (no app secret) is a warning here as well: on a real start the server
+  // (a waived app secret) is a warning here as well: on a real start the server
   // logs it, and the doctor is the one path where it was said nowhere.
   const warned = await doctorOverBootstrapPackages(
     [...DEFAULT_PROFILE_SCOPES],
     ['--strict'],
-    {
-      FB_APP_SECRET: '',
-    },
+    { FB_APP_SECRET: '', FB_ALLOW_NO_APPSECRET: '1' },
   );
   const warning = warned.report.summary.findings.find((f) => f.area === 'configuration');
   assert.ok(warning, 'expected a configuration finding for the startup warning');
@@ -283,6 +281,15 @@ test('a configuration the server refuses to start on fails the doctor, --strict 
   assert.match(warning.detail, /FB_APP_SECRET/);
   assert.equal(warned.report.summary.verdict, 'warn');
   assert.equal(warned.exitCode, 1);
+
+  // Without the waiver it is one more configuration that does not start (SEC-05).
+  const unwaived = await doctorOverBootstrapPackages(
+    [...DEFAULT_PROFILE_SCOPES],
+    ['--strict'],
+    { FB_APP_SECRET: '' },
+  );
+  assert.equal(unwaived.report.summary.verdict, 'fail');
+  assert.match(unwaived.text, /\[FAIL {3}\] configuration: .*FB_ALLOW_NO_APPSECRET=1/);
 });
 
 test('an ads scope on a default install is over-scope', async () => {

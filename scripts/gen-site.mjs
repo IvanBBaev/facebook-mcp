@@ -336,6 +336,7 @@ function highlightedJson(value, depth = 0) {
 function clientConfigs(identity) {
   const args = ['-y', identity.packageName];
   const placeholderToken = '<system-user-token>';
+  const placeholderSecret = '<app-secret>';
   const pageId = '1234567890';
   return {
     claude: {
@@ -345,6 +346,7 @@ function clientConfigs(identity) {
           args,
           env: {
             FB_SYSTEM_TOKEN: placeholderToken,
+            FB_APP_SECRET: placeholderSecret,
             FB_PAGE_ID: pageId,
             FB_WRITE_MODE: 'plan',
           },
@@ -361,6 +363,12 @@ function clientConfigs(identity) {
           description: 'Facebook System User token',
           password: true,
         },
+        {
+          type: 'promptString',
+          id: 'fb-app-secret',
+          description: 'Meta app secret',
+          password: true,
+        },
       ],
       servers: {
         [identity.serverKey]: {
@@ -369,6 +377,7 @@ function clientConfigs(identity) {
           args,
           env: {
             FB_SYSTEM_TOKEN: '${input:fb-system-token}',
+            FB_APP_SECRET: '${input:fb-app-secret}',
             FB_PAGE_ID: pageId,
           },
         },
@@ -379,7 +388,11 @@ function clientConfigs(identity) {
         [identity.serverKey]: {
           command: 'npx',
           args,
-          env: { FB_SYSTEM_TOKEN: placeholderToken, FB_PAGE_ID: pageId },
+          env: {
+            FB_SYSTEM_TOKEN: placeholderToken,
+            FB_APP_SECRET: placeholderSecret,
+            FB_PAGE_ID: pageId,
+          },
         },
       },
     },

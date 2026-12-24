@@ -29,6 +29,7 @@ import {
   ETA_MINUTES_TO_MS,
   type ErrorMatrixRow,
 } from './error-matrix.js';
+import { TOOL_NAMES } from './tool-names.js';
 
 /**
  * A parsed Graph error envelope — the wire shape (snake_case) the HTTP client
@@ -73,7 +74,7 @@ export const NON_JSON_BODY_MAX = 200;
  * write: a comment, an ad, a message or a block never shows up on a posts
  * listing, so {@link ambiguousWriteAction} names no tool unless told which.
  */
-export const DEFAULT_VERIFY_TOOL = 'facebook_list_posts';
+export const DEFAULT_VERIFY_TOOL = TOOL_NAMES.listPosts;
 
 // ---------------------------------------------------------------------------
 // Matrix lookup
@@ -82,8 +83,9 @@ export const DEFAULT_VERIFY_TOOL = 'facebook_list_posts';
 /**
  * Find the most specific matrix row for a `{code, subcode}` pair, preferring:
  *   1. exact code + exact subcode,
- *   2. exact code with no subcode constraint,
- *   3. an inclusive code RANGE (e.g. 80000-80099).
+ *   2. the subcode alone, for the rows marked `anyCode`,
+ *   3. exact code with no subcode constraint,
+ *   4. an inclusive code RANGE (e.g. 80000-80099).
  * Returns `undefined` when nothing matches (caller falls back to `unknown`).
  */
 export function matchErrorRow(
@@ -95,6 +97,10 @@ export function matchErrorRow(
       (r) => r.codeMax === undefined && r.code === code && r.subcode === subcode,
     );
     if (exact) return exact;
+    const bySubcode = ERROR_MATRIX.find(
+      (r) => r.anyCode === true && r.subcode === subcode,
+    );
+    if (bySubcode) return bySubcode;
   }
   const codeOnly = ERROR_MATRIX.find(
     (r) => r.codeMax === undefined && r.code === code && r.subcode === undefined,
@@ -423,12 +429,12 @@ export function nonJsonBodyAction(httpStatus: number): ErrorAction {
     return makeAction({
       category: 'rate_limit',
       retryable: true,
-      nextTool: 'facebook_usage',
+      nextTool: TOOL_NAMES.usage,
       retryAfterMs: DEFAULT_THROTTLE_RETRY_AFTER_MS,
       operatorText:
         'HTTP 429 with no Graph error envelope (non-JSON body). Facebook sends its own ' +
         'throttles as HTTP 400 with a body code, so this one came from an edge, a CDN or ' +
-        'an intercepting proxy: back off and retry idempotent reads, and run facebook_usage ' +
+        `an intercepting proxy: back off and retry idempotent reads, and run ${TOOL_NAMES.usage} ` +
         'to check whether Graph itself is throttling you as well. ' +
         PROXY_ENV_HINT,
     });

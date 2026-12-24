@@ -36,6 +36,9 @@ const PRELOAD = pathToFileURL(join(HERE, 'rehearsal', 'fetch-redirect.mjs')).hre
 /** Operator approval the server and the harness must agree on (≥16 chars). */
 export const REHEARSAL_CONFIRM_TOKEN = 'rehearsal-confirm-token-0000';
 
+/** The server does not start without an app secret (SEC-05); the fake Graph ignores the proof. */
+export const REHEARSAL_APP_SECRET = 'rehearsal-app-secret-0000';
+
 /** The smallest bytes that look like an MP4 (an `ftyp` box) — the fake never decodes it. */
 const FAKE_MP4 = Buffer.concat([
   Buffer.from([0x00, 0x00, 0x00, 0x18]),
@@ -54,6 +57,7 @@ export function rehearsalEnv({ origin, fake, dirs }) {
     PATH: process.env.PATH ?? '',
     FB_SMOKE: '1',
     FB_SYSTEM_TOKEN: fake.tokens.system,
+    FB_APP_SECRET: REHEARSAL_APP_SECRET,
     FB_SMOKE_TEST_PAGE_ID: fake.ids.testPageId,
     FB_SMOKE_TEST_PAGE_TOKEN: fake.tokens.testPage,
     FB_SMOKE_PAGE_ID: fake.ids.readPageId,

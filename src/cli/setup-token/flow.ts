@@ -616,6 +616,13 @@ export async function runSetupToken(deps: SetupTokenDeps): Promise<SetupTokenRes
   if (settings.appId !== undefined) entries.push(['FB_APP_ID', settings.appId]);
   if (settings.appSecret !== undefined) {
     entries.push(['FB_APP_SECRET', settings.appSecret]);
+  } else {
+    // Only a System-User token gets here without one: it needs no exchange (SEC-05).
+    warnings.push(
+      'FB_APP_SECRET is not set, so it is not among the keys below, and the server does ' +
+        'not start without it. Add FB_APP_SECRET (Meta app, App settings → Basic) to the ' +
+        'env file, or set FB_ALLOW_NO_APPSECRET=1 there to run without appsecret_proof.',
+    );
   }
   entries.push([exchange.envKey, runtimeToken]);
   if (selectedPageId !== undefined) entries.push(['FB_PAGE_ID', selectedPageId]);

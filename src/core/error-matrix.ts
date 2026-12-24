@@ -11,7 +11,7 @@
 // A row matches by exact `code` (optionally narrowed by `subcode`), or by an
 // inclusive `[code, codeMax]` RANGE (the 80000-80099 business-use-case family).
 // The `./errors.js` lookup prefers the most specific match:
-//   (code + subcode) > (code, any subcode) > (range).
+//   (code + subcode) > (subcode of an `anyCode` row) > (code, any subcode) > (range).
 //
 // Retry policy note (C9 / CC-NET-3): `retryable` here describes whether the
 // error CLASS is retryable at all. The api-layer retry engine (F07/F08) is the
@@ -36,6 +36,11 @@ export interface ErrorMatrixRow {
   readonly codeMax?: number;
   /** When set, the row matches only this `error_subcode` (most specific match). */
   readonly subcode?: number;
+  /**
+   * The `subcode` identifies this error by itself: the row also matches it under
+   * another top-level code, after every exact `code` + `subcode` row (META-13).
+   */
+  readonly anyCode?: true;
   readonly category: ErrorCategory;
   /** Whether this error CLASS is retryable at all (F07/F08 decide when). */
   readonly retryable: boolean;
@@ -463,26 +468,28 @@ export const ERROR_MATRIX: readonly ErrorMatrixRow[] = [
     honorEta: true,
   },
   {
-    // UNVERIFIED (META-13): the top-level code of the two DSA refusals is not
-    // documented. 100 is an assumption until live check D4 records the real one;
-    // under any other code neither row matches.
+    // UNVERIFIED (META-13): neither DSA refusal has been seen live. Their top-level
+    // code is not documented and 100 is an assumption until live check D4 records
+    // the real one, so both rows match on the subcode under any code (V3-D23).
     id: 'ads-dsa-payor-missing',
     code: 100,
     subcode: 3858079,
+    anyCode: true,
     category: 'validation',
     retryable: false,
     operatorText:
-      'An ad set that targets the EU needs a DSA payor (code 100/3858079). Set dsa_payor on the ' +
+      'An ad set that targets the EU needs a DSA payor (subcode 3858079). Set dsa_payor on the ' +
       'ad set, or default_dsa_payor on the ad account, and try again.',
   },
   {
     id: 'ads-dsa-beneficiary-missing',
     code: 100,
     subcode: 3858081,
+    anyCode: true,
     category: 'validation',
     retryable: false,
     operatorText:
-      'An ad set that targets the EU needs a DSA beneficiary (code 100/3858081). Set ' +
+      'An ad set that targets the EU needs a DSA beneficiary (subcode 3858081). Set ' +
       'dsa_beneficiary on the ad set, or default_dsa_beneficiary on the ad account, and try again.',
   },
   {

@@ -225,7 +225,11 @@ test('the gate refusal names the variable and the exact command to run', () => {
 test('a write smoke refuses when no dedicated test Page is configured', () => {
   const problems = problemsOf(() =>
     env.resolveSmokeEnv({
-      env: { FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN, FB_PAGE_ID: '111' },
+      env: {
+        FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN,
+        FB_APP_SECRET: 'fake-app-secret',
+        FB_PAGE_ID: '111',
+      },
       smokes: [smokeStub('fake/write', 'test')],
     }),
   );
@@ -246,6 +250,7 @@ test('the test Page may not be the read Page', () => {
     env.resolveSmokeEnv({
       env: {
         FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN,
+        FB_APP_SECRET: 'fake-app-secret',
         FB_SMOKE_PAGE_ID: '222',
         FB_SMOKE_TEST_PAGE_ID: '222',
       },
@@ -269,6 +274,7 @@ test('the test Page may not be the server default Page, even when a different re
     env.resolveSmokeEnv({
       env: {
         FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN,
+        FB_APP_SECRET: 'fake-app-secret',
         FB_PAGE_ID: '333',
         FB_SMOKE_PAGE_ID: '444',
         FB_SMOKE_TEST_PAGE_ID: '333',
@@ -282,10 +288,28 @@ test('the test Page may not be the server default Page, even when a different re
   );
 });
 
+test('SEC-05: the run refuses without an app secret unless it is waived', () => {
+  const base = { FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN, FB_SMOKE_PAGE_ID: '444' };
+  const resolve = (extra: Record<string, string>) =>
+    env.resolveSmokeEnv({
+      env: { ...base, ...extra },
+      smokes: [smokeStub('fake/read', 'read')],
+    });
+  const unwaived: Record<string, string>[] = [{}, { FB_ALLOW_NO_APPSECRET: '0' }];
+  for (const extra of unwaived) {
+    const problems = problemsOf(() => resolve(extra));
+    assert.equal(problems.length, 1);
+    assert.match(problems[0] ?? '', /FB_APP_SECRET.*FB_ALLOW_NO_APPSECRET=1/);
+  }
+  const waived = resolve({ FB_ALLOW_NO_APPSECRET: '1' });
+  assert.equal(waived.childEnv.FB_ALLOW_NO_APPSECRET, '1', 'the server sees the waiver');
+});
+
 test('a distinct test Page, read Page and default Page is accepted', () => {
   const resolved = env.resolveSmokeEnv({
     env: {
       FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN,
+      FB_APP_SECRET: 'fake-app-secret',
       FB_PAGE_ID: '333',
       FB_SMOKE_PAGE_ID: '444',
       FB_SMOKE_TEST_PAGE_ID: '555',
@@ -424,6 +448,7 @@ test('the child server is forced into plan mode over stdio, whatever the operato
   const resolved = env.resolveSmokeEnv({
     env: {
       FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN,
+      FB_APP_SECRET: 'fake-app-secret',
       FB_SMOKE_PAGE_ID: '444',
       FB_SMOKE_TEST_PAGE_ID: '555',
       FB_CONFIRM_TOKEN: 'confirm',
@@ -445,6 +470,7 @@ test('the child server is pinned to the static confirm token the harness can ans
     const resolved = env.resolveSmokeEnv({
       env: {
         FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN,
+        FB_APP_SECRET: 'fake-app-secret',
         FB_SMOKE_TEST_PAGE_ID: '555',
         FB_CONFIRM_TOKEN: 'confirm',
         ...(mode === undefined ? {} : { FB_CONFIRM_TOKEN_MODE: mode }),
@@ -458,7 +484,11 @@ test('the child server is pinned to the static confirm token the harness can ans
 
 test('an empty package declaration narrows to the core package instead of widening', () => {
   const resolved = env.resolveSmokeEnv({
-    env: { FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN, FB_SMOKE_PAGE_ID: '444' },
+    env: {
+      FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN,
+      FB_APP_SECRET: 'fake-app-secret',
+      FB_SMOKE_PAGE_ID: '444',
+    },
     smokes: [smokeStub('fake/read', 'read')],
   });
   // `core` here is the reserved PROFILE token, which expands to the six default

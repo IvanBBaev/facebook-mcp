@@ -34,8 +34,6 @@
     "src/api/page-profile.ts": 2,
     "src/api/posts-read.ts": 1,
     "src/api/posts-write.ts": 1,
-    "src/api/stories.ts": 1,
-    "src/core/auth.ts": 3,
-    "src/core/errors.ts": 2
+    "src/api/stories.ts": 1
   }
 }

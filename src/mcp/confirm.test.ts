@@ -457,3 +457,38 @@ test('a non-Error elicitation rejection keeps its text, and a null-prototype one
     'elicitation failed (unknown error (no message)); no confirm_token was supplied with this call',
   );
 });
+
+test('SEC-03: with confirmRequire a prompt is never raised, and only the token approves', async () => {
+  const { elicit, calls } = fakeElicit({ confirmed: true });
+  const gate = createConfirmer({
+    elicit,
+    settings: { confirmToken: OPERATOR_TOKEN, confirmRequire: 'token' },
+  });
+
+  for (const supplied of [undefined, 'wrong']) {
+    const refused = await gate.confirm(REQUEST, supplied);
+    assert.equal(refused.confirmed, false);
+    assert.equal(refused.method, 'denied');
+    assert.match(refused.note ?? '', /^FB_CONFIRM_REQUIRE=token is set/);
+    assert.match(
+      refused.note ?? '',
+      /Ask the human operator for the FB_CONFIRM_TOKEN value/,
+    );
+    assert.ok(!(refused.note ?? '').includes(OPERATOR_TOKEN));
+  }
+  assert.deepEqual(await gate.confirm(REQUEST, OPERATOR_TOKEN), {
+    confirmed: true,
+    method: 'operator_token',
+  });
+  assert.equal(calls.length, 0);
+});
+
+test('SEC-03: confirmRequire without a configured token refuses everything and says why', async () => {
+  const { elicit } = fakeElicit({ confirmed: true });
+  const gate = createConfirmer({ elicit, settings: { confirmRequire: 'token' } });
+  for (const supplied of [undefined, '', OPERATOR_TOKEN]) {
+    const res = await gate.confirm(REQUEST, supplied);
+    assert.equal(res.confirmed, false);
+    assert.match(res.note ?? '', /set FB_CONFIRM_TOKEN.*do not retry/);
+  }
+});
