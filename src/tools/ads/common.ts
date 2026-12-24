@@ -13,6 +13,7 @@ import {
   assertAdAccountUsable,
 } from '../../api/ads-read.js';
 import type { AdWriteIntent } from '../../api/ads-read.js';
+import { fieldsArg } from '../shared.js';
 import { signalOf } from '../ads-shared.js';
 
 // ---------------------------------------------------------------------------
@@ -59,7 +60,7 @@ export const objectIdArg = z
   .min(1)
   .regex(
     AD_OBJECT_ID_SHAPE,
-    'Expected a numeric ads object id (or an "act_<id>" ad account id), not a URL, a name or an Ads Manager link. Get ids from facebook_list_campaigns / facebook_list_adsets / facebook_list_ads.',
+    'Expected a numeric ads object id (or an "act_<id>" ad account id), not a URL, a name or an Ads Manager link. Get ids from facebook_list_campaigns / facebook_list_ad_sets / facebook_list_ads.',
   )
   .describe(
     'The campaign, ad set or ad to act on, by id. Ids come from the listing tools; Ads Manager URLs are rejected.',
@@ -69,17 +70,20 @@ export const levelArg = z
   .enum(AD_LEVELS)
   .optional()
   .describe(
-    'Which kind of object this id is: "campaign", "adset" or "ad". Optional but recommended — with it the read returns the richer per-level field set and a budget write is validated against the level (an ad has no budget of its own).',
+    'What this id is. Recommended: the read then returns the full field set of the level, and a budget write is checked against it.',
   );
 
-export const fieldsArg = z
-  .string()
-  .trim()
-  .min(1)
-  .optional()
-  .describe(
-    'Comma-separated Graph field list overriding this tool\'s default selection (e.g. "id,name,status,effective_status,daily_budget"). Creative blobs and targeting specs are deliberately outside the defaults because they blow the result budget; request them explicitly if you need them.',
-  );
+export const adsFieldsArg = fieldsArg(
+  'Graph field names that REPLACE the default set (e.g. ["id","name","status"]). Creative and targeting are not in it: ask for them by name, they are large.',
+);
+
+/** Whether this call can only preview; evidence is read and shown only then. */
+export function isPreview(input: {
+  readonly apply?: boolean | undefined;
+  readonly plan_id?: string | undefined;
+}): boolean {
+  return input.apply !== true || input.plan_id === undefined;
+}
 
 // ---------------------------------------------------------------------------
 // Ad-account ownership

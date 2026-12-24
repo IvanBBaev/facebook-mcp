@@ -40,7 +40,7 @@ import {
 
 /**
  * The apply half of {@link sendApplied} for a send expected to REJECT: the
- * preview is taken first (it makes no request), then the bound apply is handed
+ * preview is taken first (it sends nothing), then the bound apply is handed
  * to `assert.rejects` as the promise under test.
  */
 async function sendApply(
@@ -69,7 +69,7 @@ test('facebook_send_message previews by default and sends nothing', async () => 
 
   assert.equal(payload.status, 'preview');
   assert.equal(payload.applied, false);
-  assert.equal(payload.tier, 'reversible');
+  assert.equal(payload.tier, 'irreversible');
   assert.equal(payload.tool, TOOL_SEND);
   assert.equal(payload.pageId, PAGE_ID);
   assert.equal(typeof payload.planId, 'string');
@@ -130,9 +130,8 @@ test('the plan-time unknown-outcome warning does not promise a journal entry', a
 });
 
 test('no write mode can send a bare apply:true — the send is plan-bound', async () => {
-  // The package declares writeModeDefault:'plan', but an operator who typed
-  // FB_WRITE_MODE=apply overrides a package default outright, so the default is
-  // NOT what keeps an unattended DM off the wire — `requirePlanId` is.
+  // An operator who typed FB_WRITE_MODE=apply overrides the package's 'plan'
+  // default outright; the `irreversible` tier is what no write mode covers.
   const { fb, journal, ctx } = makeCtx({ writeMode: 'apply' });
   stubSend(fb, fbOk({ message_id: 'mid.never' }));
 
@@ -191,7 +190,7 @@ test('facebook_send_message applies against the plan it previewed', async () => 
   assert.ok(entry);
   assert.equal(entry.outcome, 'applied');
   assert.equal(entry.tool, TOOL_SEND);
-  assert.equal(entry.tier, 'reversible');
+  assert.equal(entry.tier, 'irreversible');
   assert.equal(entry.planId, planId);
   assert.equal(entry.timestamp, NOW);
   // Journal metadata is ids and sizes only — never the body or a person's name.
@@ -395,12 +394,12 @@ test('a bare recipient_id sends with the window honestly reported as unknown', a
   );
 
   assert.equal(payload.status, 'applied');
-  // No conversation was read, so no thread GET was issued — only the send. The
-  // preview leg makes no request at all, which is why one POST is still the whole
-  // conversation on the wire.
+  // No thread was read, so the window is unknown. The preview looks up the
+  // recipient's name for the approver (unanswered here, which blocks nothing); the
+  // apply only sends.
   assert.deepEqual(
-    jsonCalls(fb).map((r) => r.method),
-    ['POST'],
+    jsonCalls(fb).map((r) => `${r.method} ${r.path}`),
+    [`GET /${PAGE_ID}/conversations`, `POST /${PAGE_ID}/messages`],
   );
   const entry = journal.entries[0];
   assert.ok(entry);

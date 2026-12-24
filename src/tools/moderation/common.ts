@@ -36,7 +36,18 @@ export const REPLY_ANNOTATIONS: ToolAnnotations = {
 };
 
 /**
- * `facebook_hide_comment`, `facebook_block_user`, `facebook_unblock_user`.
+ * `facebook_edit_comment`. It overwrites text that exists, so `destructiveHint`
+ * is `true` (AUX-04) although a second edit can put the old text back.
+ */
+export const EDIT_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: true,
+};
+
+/**
+ * `facebook_set_comment_visibility`, `facebook_block_user`, `facebook_unblock_user`.
  * Reversible by design (each has an inverse verb / flag), so `destructiveHint`
  * stays `false` and client prompting stays proportionate; repeating the call
  * lands on the same state, so `idempotentHint` is `true`.
@@ -60,7 +71,7 @@ export const DELETE_ANNOTATIONS: ToolAnnotations = {
 };
 
 /**
- * `facebook_private_reply`. Externally visible with no unsend, so
+ * `facebook_send_private_reply`. Externally visible with no unsend, so
  * `destructiveHint:true`; a lost-response retry can double-send, so
  * `idempotentHint:false`.
  */
@@ -82,11 +93,11 @@ export const TIERS = {
   facebook_reply_to_comment: 'reversible',
   facebook_comment_on_post: 'reversible',
   facebook_edit_comment: 'reversible',
-  facebook_hide_comment: 'reversible',
+  facebook_set_comment_visibility: 'reversible',
   facebook_reply_and_hide_comment: 'reversible',
   facebook_like_comment: 'reversible',
   facebook_delete_comment: 'irreversible',
-  facebook_private_reply: 'irreversible',
+  facebook_send_private_reply: 'irreversible',
   facebook_block_user: 'reversible',
   facebook_unblock_user: 'reversible',
 } as const satisfies Record<string, WriteTier>;

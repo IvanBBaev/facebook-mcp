@@ -21,12 +21,12 @@ import {
   type PreviewSource,
 } from '../../api/ads-preview.js';
 import { defineTool } from '../../mcp/index.js';
-import { afterArg, limitArg, shapeFor } from '../shared.js';
+import { afterArg, limitArg, notesFields, resolveFields, shapeFor } from '../shared.js';
 import { adAccountIdArg, signalOf } from '../ads-shared.js';
 import {
   AD_OBJECT_ID_SHAPE,
   READ_ONLY,
-  fieldsArg,
+  adsFieldsArg,
   levelArg,
   objectIdArg,
 } from './common.js';
@@ -72,7 +72,7 @@ const listAdArgs = {
   limit: limitArg,
   after: afterArg,
   effective_status: effectiveStatusArg,
-  fields: fieldsArg,
+  fields: adsFieldsArg,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -88,7 +88,7 @@ interface ListAdInput {
   readonly limit?: number | undefined;
   readonly after?: string | undefined;
   readonly effective_status?: readonly string[] | undefined;
-  readonly fields?: string | undefined;
+  readonly fields?: readonly string[] | string | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -106,7 +106,8 @@ async function listLevel(
   level: AdLevel,
 ): Promise<ToolResult> {
   const accountId = resolveAdAccountId(input.ad_account_id, ctx.settings.adAccountId);
-  const result = await listAdObjects(ctx.fbRequest, {
+  const fields = resolveFields(input.fields);
+  const { note, notes, ...result } = await listAdObjects(ctx.fbRequest, {
     accountId,
     level,
     ...(input.limit !== undefined ? { limit: input.limit } : {}),
@@ -114,10 +115,10 @@ async function listLevel(
     ...(input.effective_status !== undefined
       ? { effectiveStatus: input.effective_status }
       : {}),
-    ...(input.fields !== undefined ? { fields: input.fields } : {}),
+    ...(fields.param !== undefined ? { fields: fields.param } : {}),
     ...signalOf(ctx),
   });
-  return shapeFor(ctx, result);
+  return shapeFor(ctx, { ...result, ...notesFields(note, notes, fields.notes) });
 }
 
 /**
@@ -135,11 +136,10 @@ export function createReadTools() {
     name: 'facebook_list_campaigns',
     title: 'List Campaigns',
     description:
-      'List campaigns under one ad account, a cursor page at a time. Each record ' +
+      'List campaigns under one ad account. Each record ' +
       `carries the delivery truth, not just the configuration: ${EFFECTIVE_STATUS_NOTE} ` +
-      'Budgets come back as integer `*_minor` fields in the account currency ' +
-      '(USD 1000 = 10.00; a zero-decimal currency such as JPY has no sub-unit, so ' +
-      '1000 = 1000), never as floats. Filter server-side with effective_status; ' +
+      'Budgets are integer `*_minor` fields in the account currency (USD 1000 = 10.00, ' +
+      'JPY 1000 = 1000). Filter server-side with effective_status; ' +
       'archived and deleted campaigns are hidden by Graph unless you ask for them. ' +
       `${ADS_RATE_LIMIT_NOTE}`,
     inputSchema: z.object(listAdArgs),
@@ -148,15 +148,15 @@ export function createReadTools() {
   });
 
   const listAdsets = defineTool({
-    name: 'facebook_list_adsets',
+    name: 'facebook_list_ad_sets',
+    aliases: ['facebook_list_adsets'],
     title: 'List Ad Sets',
     description:
-      'List ad sets under one ad account, a cursor page at a time. Ad sets are ' +
+      'List ad sets under one ad account. Ad sets are ' +
       'where budget, schedule and targeting live, so this is the level most ' +
       'budget questions are answered at. Each record carries `effective_status` ' +
       'plus a derived `delivering` flag and a one-line explanation — an ad set ' +
-      'with status ACTIVE under a PAUSED campaign is NOT delivering, and the ' +
-      'record says exactly that. Budgets are integer `*_minor` fields in the ' +
+      'with status ACTIVE under a PAUSED campaign is NOT delivering. Budgets are integer `*_minor` fields in the ' +
       'account currency. Targeting specs are omitted from the default field set ' +
       'because they are large; request them with `fields` if you need them.',
     inputSchema: z.object(listAdArgs),
@@ -168,7 +168,7 @@ export function createReadTools() {
     name: 'facebook_list_ads',
     title: 'List Ads',
     description:
-      'List individual ads under one ad account, a cursor page at a time. This is ' +
+      'List individual ads under one ad account. This is ' +
       'the level where review outcomes surface: `effective_status` values such as ' +
       'PENDING_REVIEW, DISAPPROVED and WITH_ISSUES appear here, each with a ' +
       'one-line explanation, so a rejected ad is never reported as "running". ' +
@@ -194,17 +194,18 @@ export function createReadTools() {
     inputSchema: z.object({
       object_id: objectIdArg,
       level: levelArg,
-      fields: fieldsArg,
+      fields: adsFieldsArg,
     }),
     annotations: READ_ONLY,
     handler: async (input, ctx) => {
+      const fields = resolveFields(input.fields);
       const result = await getAdObject(ctx.fbRequest, {
         objectId: input.object_id,
         ...(input.level !== undefined ? { level: input.level } : {}),
-        ...(input.fields !== undefined ? { fields: input.fields } : {}),
+        ...(fields.param !== undefined ? { fields: fields.param } : {}),
         ...signalOf(ctx),
       });
-      return shapeFor(ctx, result);
+      return shapeFor(ctx, { ...result, notes: [...result.notes, ...fields.notes] });
     },
   });
 

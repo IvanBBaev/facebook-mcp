@@ -450,7 +450,7 @@ Provide at least one token and `FB_APP_SECRET`; everything else is optional tuni
 | `FB_HTTP_TOKEN`                 |    no    |                    —                     | Deprecated alias of `FB_HTTP_BEARER`; still read in 1.x with a startup warning, removed in 2.0.                                                                                                                    |
 | `FB_HTTP_PORT`                  |    no    |                  `3000`                  | TCP port for the `http` transport (the bind host is fixed to loopback `127.0.0.1`).                                                                                                                                |
 | `FB_AD_ACCOUNT_ID`              |    no    |                    —                     | Ad account ID for the opt-in `ads` package.                                                                                                                                                                        |
-| `FB_ADS_BUDGET_CEILING`         |    no    |                    —                     | Hard budget ceiling for ads writes, in minor units of the ad account currency (non-negative integer, no currency conversion).                                                                                      |
+| `FB_ADS_BUDGET_CEILING`         |    no    |                    —                     | Hard budget ceiling for ads writes, in minor units of the ad account currency (non-negative integer, no currency conversion). Required for ads writes that can spend: they are refused while it is unset.          |
 | `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` |    no    |                    —                     | Largest campaign spend cap an ads write may set, in minor units of the ad account currency (non-negative integer, no currency conversion).                                                                         |
 | `FB_LOG_LEVEL`                  |    no    |                  `info`                  | Stderr log verbosity: `debug`, `info`, `warn`, `error`.                                                                                                                                                            |
 | `FB_SETUP_TOKEN`                |    no    |                    —                     | **Secret.** Short-lived user token consumed once by `setup-token`; the safe alternative to passing it as a CLI argument.                                                                                           |
@@ -538,9 +538,9 @@ is a setup-only permission that should never ride on a runtime token.
 | `facebook_delete_post`               | `pages_manage_posts`                                                  |
 | `facebook_list_scheduled_posts`      | `pages_read_engagement`                                               |
 | `facebook_get_video_status`          | `pages_read_engagement`                                               |
-| `facebook_page_insights`             | `read_insights`                                                       |
+| `facebook_get_page_insights`         | `read_insights`                                                       |
 | `facebook_post_insights`             | `read_insights`                                                       |
-| `facebook_reel_insights`             | `read_insights`                                                       |
+| `facebook_get_reel_insights`         | `read_insights`                                                       |
 | `facebook_get_page_report`           | `read_insights`, `pages_read_engagement`                              |
 | `facebook_get_posts_insights`        | `read_insights`, `pages_read_engagement`                              |
 | `facebook_list_comments`             | `pages_read_engagement`, `pages_read_user_content`                    |
@@ -549,11 +549,11 @@ is a setup-only permission that should never ride on a runtime token.
 | `facebook_reply_to_comment`          | `pages_manage_engagement`                                             |
 | `facebook_comment_on_post`           | `pages_manage_engagement`                                             |
 | `facebook_edit_comment`              | `pages_manage_engagement`                                             |
-| `facebook_hide_comment`              | `pages_manage_engagement`                                             |
+| `facebook_set_comment_visibility`    | `pages_manage_engagement`                                             |
 | `facebook_reply_and_hide_comment`    | `pages_manage_engagement`, `pages_read_engagement`                    |
 | `facebook_like_comment`              | `pages_manage_engagement`                                             |
 | `facebook_delete_comment`            | `pages_manage_engagement`, `pages_read_user_content`                  |
-| `facebook_private_reply`             | `pages_messaging`, `pages_read_engagement`, `pages_read_user_content` |
+| `facebook_send_private_reply`        | `pages_messaging`, `pages_read_engagement`, `pages_read_user_content` |
 | `facebook_block_user`                | `pages_manage_engagement`                                             |
 | `facebook_unblock_user`              | `pages_manage_engagement`                                             |
 | `facebook_get_moderation_settings`   | `pages_manage_metadata`                                               |
@@ -572,12 +572,12 @@ is a setup-only permission that should never ride on a runtime token.
 | `facebook_assign_label`              | `pages_manage_metadata`                                               |
 | `facebook_delete_label`              | `pages_manage_metadata`                                               |
 | `facebook_list_campaigns`            | `ads_read`                                                            |
-| `facebook_list_adsets`               | `ads_read`                                                            |
+| `facebook_list_ad_sets`              | `ads_read`                                                            |
 | `facebook_list_ads`                  | `ads_read`                                                            |
 | `facebook_get_ad_object`             | `ads_read`                                                            |
 | `facebook_get_ad_preview`            | `ads_read`                                                            |
-| `facebook_ads_insights`              | `ads_read`                                                            |
-| `facebook_ads_report_status`         | `ads_read`                                                            |
+| `facebook_get_ads_insights`          | `ads_read`                                                            |
+| `facebook_get_ads_report_status`     | `ads_read`                                                            |
 | `facebook_update_ad_object`          | `ads_management`                                                      |
 | `facebook_archive_ad_object`         | `ads_management`                                                      |
 | `facebook_delete_ad_object`          | `ads_management`                                                      |
@@ -654,9 +654,9 @@ A name none of them recognize fails at startup rather than being ignored.
 | `posts`      | `facebook_delete_post`               | `irreversible` | Permanently delete a Page post the app itself created — including a scheduled one, which is the only way to cancel it.                                                     |
 | `posts`      | `facebook_list_scheduled_posts`      |     `read`     | List the Page posts that are queued to publish later, each with its publish time echoed in UTC and in Page-local time.                                                     |
 | `posts`      | `facebook_get_video_status`          |     `read`     | Poll where one video stands in Meta's pipeline: uploading, processing, ready or error.                                                                                     |
-| `insights`   | `facebook_page_insights`             |     `read`     | Read Graph insights for one Page in a compact flat shape: one row per metric per data point ({metric, date, value}, plus `breakdown` for by-action-type metrics) and one…  |
-| `insights`   | `facebook_post_insights`             |     `read`     | Read Graph insights for one published post (post_media_view, post_clicks, post_reactions_by_type_total, video metrics, ...) in the same compact flat shape as…             |
-| `insights`   | `facebook_reel_insights`             |     `read`     | Read Graph insights for one Reel from /{video-id}/video_insights — the edge Reel metrics actually live on, which facebook_post_insights cannot reach.                      |
+| `insights`   | `facebook_get_page_insights`         |     `read`     | Read Graph insights for one Page in a compact flat shape: one row per metric per data point ({metric, date, value}, plus `breakdown` for by-action-type metrics) and one…  |
+| `insights`   | `facebook_post_insights`             |     `read`     | Deprecated: for lifetime totals use facebook_get_posts_insights with post_ids:[id].                                                                                        |
+| `insights`   | `facebook_get_reel_insights`         |     `read`     | Read Graph insights for one Reel from /{video-id}/video_insights — the edge Reel metrics actually live on, which the post insights tools cannot reach.                     |
 | `insights`   | `facebook_get_page_report`           |     `read`     | One-call Page performance report over a window (default last 28 days, [since, until) in Pacific Time) compared with the preceding window of equal length: followers…       |
 | `insights`   | `facebook_get_posts_insights`        |     `read`     | Lifetime insights for several posts in one call, as a compact table: one row per post with `values` (one scalar per metric) and unaggregated `breakdowns` (e.g. reactions… |
 | `moderation` | `facebook_list_comments`             |     `read`     | List the comments on a post, photo, video or another comment, newest-first by default.                                                                                     |
@@ -665,35 +665,35 @@ A name none of them recognize fails at startup rather than being ignored.
 | `moderation` | `facebook_reply_to_comment`          |  `reversible`  | Post a PUBLIC reply under a comment — visible to everyone who can see the thread.                                                                                          |
 | `moderation` | `facebook_comment_on_post`           |  `reversible`  | Post a PUBLIC top-level comment as the Page on a post — e.g. a first comment with a link.                                                                                  |
 | `moderation` | `facebook_edit_comment`              |  `reversible`  | Replace the text of a comment the Page itself wrote — e.g. fix a typo in a reply.                                                                                          |
-| `moderation` | `facebook_hide_comment`              |  `reversible`  | Hide or unhide up to 50 comments in one call (`hidden:true` hides, `hidden:false` restores).                                                                               |
+| `moderation` | `facebook_set_comment_visibility`    |  `reversible`  | Hide or unhide up to 50 comments in one call (`hidden:true` hides, `hidden:false` restores).                                                                               |
 | `moderation` | `facebook_reply_and_hide_comment`    |  `reversible`  | Post a PUBLIC reply under a comment and then hide that comment, in one approved step — e.g. "We have sent you a DM" under spam or abuse.                                   |
 | `moderation` | `facebook_like_comment`              |  `reversible`  | Like up to 50 comments as the Page, or unlike them with `unlike:true`.                                                                                                     |
 | `moderation` | `facebook_delete_comment`            | `irreversible` | PERMANENTLY delete up to 50 comments.                                                                                                                                      |
-| `moderation` | `facebook_private_reply`             | `irreversible` | Send a private message to the author of a comment, or of a visitor post on the Page (post_id).                                                                             |
+| `moderation` | `facebook_send_private_reply`        | `irreversible` | Send a private message to the author of a comment, or of a visitor post on the Page (post_id).                                                                             |
 | `moderation` | `facebook_block_user`                |  `reversible`  | Add up to 50 PSIDs to the Page's blocked list: they can no longer comment on the Page or message it.                                                                       |
 | `moderation` | `facebook_unblock_user`              |  `reversible`  | Remove up to 50 PSIDs from the Page's blocked list, restoring their ability to comment and message.                                                                        |
 | `moderation` | `facebook_get_moderation_settings`   |     `read`     | Read the Page's moderation settings: the blocked-word list (comments containing one are hidden automatically), the profanity filter level (OFF, MEDIUM, STRONG) and…       |
 | `moderation` | `facebook_set_moderation_settings`   |  `reversible`  | Change the Page's blocked words and profanity filter.                                                                                                                      |
 | `messages`   | `facebook_list_conversations`        |     `read`     | List Messenger conversations for a Page (platform=messenger only — never Instagram threads): id, updated_time, unread_count, message_count and the latest-message snippet. |
 | `messages`   | `facebook_get_conversation`          |     `read`     | Read one Messenger thread newest-message-first: sender, timestamp, direction and body, plus typed placeholders for images, stickers, files and shared links (attachments…  |
-| `messages`   | `facebook_send_message`              |  `reversible`  | Send ONE PRIVATE Messenger message as the Page — text, or one attachment (image / audio / video / file by public HTTPS URL or reusable attachment_id) — as a reply inside… |
+| `messages`   | `facebook_send_message`              | `irreversible` | Send ONE PRIVATE Messenger message as the Page — text, or one attachment (image / audio / video / file by public HTTPS URL or reusable attachment_id) — as a reply inside… |
 | `messages`   | `facebook_react_to_message`          |  `reversible`  | React to ONE Messenger message as the Page with a single emoji (for example "❤️" or "👍"), or remove the Page’s reaction with remove:true — an acknowledgement without a…  |
 | `messages`   | `facebook_upload_message_attachment` |  `reversible`  | Upload ONE file (image / audio / video / file) by public HTTPS URL to the Page’s Messenger attachment store and get a reusable attachment_id — valid for about 90 days…    |
 | `messages`   | `facebook_get_activity_since`        |     `read`     | What is new on a Page since a point in time, in one call: new comments (and replies) on the most recent published posts, and Messenger conversations updated since then…   |
 | `messages`   | `facebook_list_saved_replies`        |     `read`     | List the Page's local saved replies: operator-approved reply templates kept on this machine (no Facebook call).                                                            |
 | `messages`   | `facebook_save_reply`                |  `reversible`  | Create or update a local saved reply (no Facebook call): a reply template the operator approves once and the agent then sends verbatim.                                    |
 | `messages`   | `facebook_delete_saved_reply`        |  `reversible`  | Delete one local saved reply (no Facebook call).                                                                                                                           |
-| `messages`   | `facebook_list_labels`               |     `read`     | List the Page’s custom Messenger labels (id and name), or — with psid — the labels on one person.                                                                          |
+| `messages`   | `facebook_list_labels`               |     `read`     | List the Page’s custom Messenger labels (id and name), or — with recipient_id — the labels on one person.                                                                  |
 | `messages`   | `facebook_create_label`              |  `reversible`  | Create a custom Messenger label on the Page (for example "vip" or "refund-pending") and return its id, to put on people with facebook_assign_label.                        |
 | `messages`   | `facebook_assign_label`              |  `reversible`  | Put a custom label on one person (their PSID from a conversation), so the thread shows in the Page inbox label view; remove:true takes it off.                             |
 | `messages`   | `facebook_delete_label`              | `irreversible` | PERMANENTLY delete a custom label from the Page.                                                                                                                           |
-| `ads`        | `facebook_list_campaigns`            |     `read`     | List campaigns under one ad account, a cursor page at a time.                                                                                                              |
-| `ads`        | `facebook_list_adsets`               |     `read`     | List ad sets under one ad account, a cursor page at a time.                                                                                                                |
-| `ads`        | `facebook_list_ads`                  |     `read`     | List individual ads under one ad account, a cursor page at a time.                                                                                                         |
+| `ads`        | `facebook_list_campaigns`            |     `read`     | List campaigns under one ad account.                                                                                                                                       |
+| `ads`        | `facebook_list_ad_sets`              |     `read`     | List ad sets under one ad account.                                                                                                                                         |
+| `ads`        | `facebook_list_ads`                  |     `read`     | List individual ads under one ad account.                                                                                                                                  |
 | `ads`        | `facebook_get_ad_object`             |     `read`     | Read one campaign, ad set or ad by id.                                                                                                                                     |
 | `ads`        | `facebook_get_ad_preview`            |     `read`     | Show how an existing ad, an existing ad creative, or a Page post used as an ad would render in one placement (`ad_format`, default MOBILE_FEED_STANDARD).                  |
-| `ads`        | `facebook_ads_insights`              |     `read`     | Read performance numbers (impressions, clicks, spend, reach, cpc, ctr) for an ad account, campaign, ad set or ad.                                                          |
-| `ads`        | `facebook_ads_report_status`         |     `read`     | Probe one async insights report run and, with fetch_results:true, read its rows once it has completed.                                                                     |
+| `ads`        | `facebook_get_ads_insights`          |     `read`     | Read performance numbers (impressions, clicks, spend, reach, cpc, ctr) for an ad account, campaign, ad set or ad.                                                          |
+| `ads`        | `facebook_get_ads_report_status`     |     `read`     | Probe one async insights report run and, with fetch_results:true, read its rows once it has completed.                                                                     |
 | `ads`        | `facebook_update_ad_object`          |    `spend`     | Pause or resume an ads object, change its budget, or set a campaign spend cap.                                                                                             |
 | `ads`        | `facebook_archive_ad_object`         | `irreversible` | Archive one campaign, ad set or ad by id.                                                                                                                                  |
 | `ads`        | `facebook_delete_ad_object`          | `irreversible` | Delete one campaign, ad set or ad by id — permanently.                                                                                                                     |
@@ -870,8 +870,8 @@ your token. Automating them does not exempt you from the rules that govern them:
   creates, copies or changes is in your ad account, under the Meta Self-Serve
   Ad Terms and Advertising Standards you accepted, and you pay for it. Boosts
   and copies start PAUSED. A boost needs a mandatory `spend_cap_minor` within
-  `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` (it is refused while that is unset), and a
-  budget within `FB_ADS_BUDGET_CEILING` when you set one — but activating a
+  `FB_ADS_CAMPAIGN_SPEND_CAP_MAX` and a budget within `FB_ADS_BUDGET_CEILING`
+  (it is refused while either is unset) — but activating a
   campaign is your decision. `facebook_boost_post` always declares **no special
   ad category**, and it requires `special_ad_category: "none"` as your
   attestation of that: never pass it for housing, employment, credit, or social
@@ -933,9 +933,9 @@ that corpus, not a replacement for it.
   reversible work (`apply:false` on a call still gives a preview) — and
   `FB_WRITE_MODE` overrides any package default outright, in either direction, so
   the mode is an operator decision rather than a per-tool promise. What the mode
-  cannot touch: irreversible and spend actions always require an out-of-band
-  confirmation, and anything that reaches a live audience (publishing a post or a
-  Reel, publishing a scheduled post early, sending a DM, or a public comment,
+  cannot touch: irreversible actions (a delete, a direct message) and spend actions
+  always require an out-of-band confirmation, and anything that reaches a live audience (publishing a post or a
+  Reel, publishing a scheduled post early, or a public comment,
   reply or comment edit as the Page) additionally requires a `plan_id` bound to a
   preview of that exact call. No env flag bypasses either. A session that reads
   comments or the inbox should run a read-only profile or a client with

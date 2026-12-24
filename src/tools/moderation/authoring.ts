@@ -17,19 +17,25 @@ import {
   type CommentState,
   type EditableComment,
 } from '../../api/comments.js';
-import { APPLIED_VERDICT, defineTool, renderTainted, taint } from '../../mcp/index.js';
+import { readTargetExcerpts, type TargetExcerpt } from '../../api/comment-evidence.js';
+import {
+  APPLIED_VERDICT,
+  defineTool,
+  renderTainted,
+  taint,
+  writeResultSchema,
+} from '../../mcp/index.js';
 
 import {
   confirmableWriteArgs,
   executeWrite,
   gateArgs,
   graphNodeIdArg,
-  writeArgs,
 } from '../shared.js';
 
 import {
   REPLY_ANNOTATIONS,
-  REVERSIBLE_ANNOTATIONS,
+  EDIT_ANNOTATIONS,
   DELETE_ANNOTATIONS,
   TIERS,
   commentIdArg,
@@ -40,6 +46,7 @@ import {
   truncate,
   scopeOf,
 } from './common.js';
+import { deleteEvidence, isPreviewCall, outgoingText, outgoingUrl } from './evidence.js';
 import {
   sweepFbRequest,
   pageTokenFence,
@@ -108,6 +115,15 @@ function commentTargetWarnings(target: CommentTarget, pageId: string): string[] 
   ];
 }
 
+/** The UGC-free state a comment plan binds to: the post, its author, its digest. */
+function targetState(target: CommentTarget): Record<string, unknown> {
+  return {
+    id: target.id,
+    ...(target.fromId !== undefined ? { fromId: target.fromId } : {}),
+    fingerprint: messageFingerprint(target.message ?? ''),
+  };
+}
+
 /**
  * The terminal refusal for an edit of a comment the Page did not write. Graph
  * only lets a Page edit its own comments, so this is decided locally from the
@@ -125,7 +141,7 @@ function notOwnCommentError(
       : 'it was written by someone other than the Page';
   const text =
     `Edit of comment ${commentId} refused: ${why}. Only the Page's own comments can ` +
-    'be edited — do NOT retry. To act on a visitor comment use facebook_hide_comment ' +
+    'be edited — do NOT retry. To act on a visitor comment use facebook_set_comment_visibility ' +
     'or facebook_reply_to_comment.';
   return new GraphApiError(text, {
     code: 0,
@@ -188,13 +204,13 @@ export function createCommentOnPostTool() {
       'Post a PUBLIC top-level comment as the Page on a post — e.g. a first comment ' +
       'with a link. Takes `message`, an https `attachment_url` photo, or both. To ' +
       'answer a comment use facebook_reply_to_comment instead. @[page-id] mentions ' +
-      'are passed through but Facebook reviews them. Always previews first: apply ' +
-      'needs the `plan_id` of that preview. Reversible by deleting the ' +
+      'are passed through but Facebook reviews them. Plan-first: apply ' +
+      'needs `plan_id`. Reversible by deleting the ' +
       'comment, but NOT idempotent: if the response is lost, verify with ' +
       'facebook_list_comments before retrying, or you will post twice. Needs a PAGE ' +
       'token with pages_manage_engagement and the MODERATE task.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       post_id: postIdArg,
       message: messageArg.optional(),
       attachment_url: attachmentUrlArg.optional(),
@@ -211,14 +227,16 @@ export function createCommentOnPostTool() {
       const scope = scopeOf(ctx, resolved);
       const what =
         input.message !== undefined
-          ? `"${truncate(input.message, POST_EXCERPT_CHARS)}"`
-          : '(photo only)';
+          ? `${String(input.message.length)} characters`
+          : 'photo only';
+      let target: CommentTarget | undefined;
       return executeWrite(ctx, {
         tool: 'facebook_comment_on_post',
         tier: TIERS.facebook_comment_on_post,
         // A public comment with free text and a URL Facebook fetches (SEC-01):
         // plan-first whatever the package default, like a reply.
         requirePlanId: true,
+        outbound: true,
         pageId: resolved.pageId,
         resolvedPage: resolved,
         params: {
@@ -228,8 +246,7 @@ export function createCommentOnPostTool() {
             ? { attachment_url: input.attachment_url }
             : {}),
         },
-        ...(input.apply !== undefined ? { apply: input.apply } : {}),
-        ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
+        ...gateArgs(input),
         summary:
           `Comment as ${resolved.name} (${resolved.pageId}) on post ${input.post_id}: ${what}` +
           (input.attachment_url !== undefined && input.message !== undefined
@@ -244,10 +261,21 @@ export function createCommentOnPostTool() {
         // Plan mode reads the post so the preview can say what is being
         // answered and whose post it is. A post edited between plan and apply
         // diverges, which is the point: the comment would answer other text.
-        readState: () =>
-          readCommentTarget(ctx.fbRequest, { ...scope, postId: input.post_id }),
-        stateWarnings: (before) =>
-          commentTargetWarnings(before as CommentTarget, resolved.pageId),
+        // Only its fingerprint is kept as state: the divergence diff is shown to
+        // the model outside any envelope (CC-MOD-8).
+        readState: async () => {
+          target = await readCommentTarget(ctx.fbRequest, {
+            ...scope,
+            postId: input.post_id,
+          });
+          return targetState(target);
+        },
+        stateWarnings: () =>
+          target !== undefined ? commentTargetWarnings(target, resolved.pageId) : [],
+        evidence: [
+          ...outgoingText(ctx.redactor, 'Comment text', input.message),
+          ...outgoingUrl(input.attachment_url),
+        ],
         perform: async (): Promise<ReplyOutcome> => {
           const ack = await commentOnObject(ctx.fbRequest, {
             ...scope,
@@ -266,6 +294,9 @@ export function createCommentOnPostTool() {
         metadata: {
           postId: input.post_id,
           messageChars: input.message?.length ?? 0,
+          ...(input.message !== undefined
+            ? { messageFingerprint: messageFingerprint(input.message) }
+            : {}),
           withPhoto: input.attachment_url !== undefined,
         },
       });
@@ -282,17 +313,17 @@ export function createEditCommentTool() {
     title: 'Edit own comment',
     description:
       'Replace the text of a comment the Page itself wrote — e.g. fix a typo in a ' +
-      'reply. Comments by anyone else are refused before any write. Always previews ' +
-      'first: apply needs the `plan_id` of that preview, which shows the current ' +
+      'reply. Comments by anyone else are refused before any write. Plan-first: ' +
+      'apply needs `plan_id`; the preview shows the current ' +
       'and the new text, so the old text can be restored ' +
       'with a second edit; a comment edited by someone else after the preview makes ' +
       'the plan diverge. Needs a PAGE token with pages_manage_engagement.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       comment_id: commentIdArg,
       message: messageArg,
     }),
-    annotations: REVERSIBLE_ANNOTATIONS,
+    annotations: EDIT_ANNOTATIONS,
     writeTier: TIERS.facebook_edit_comment,
     // Which comment was rewritten and how the call was armed; never the text.
     logFields: ['profile', 'apply', 'plan_id', 'comment_id'],
@@ -317,11 +348,11 @@ export function createEditCommentTool() {
         // The new text is public under the Page's name (SEC-01): plan-first
         // whatever the package default, like a reply.
         requirePlanId: true,
+        outbound: true,
         pageId: resolved.pageId,
         resolvedPage: resolved,
         params: { comment_id: input.comment_id, message: input.message },
-        ...(input.apply !== undefined ? { apply: input.apply } : {}),
-        ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
+        ...gateArgs(input),
         summary:
           `Edit comment ${input.comment_id} of Page ${resolved.pageId}: ` +
           `${String(before.length)} → ${String(input.message.length)} chars.`,
@@ -340,6 +371,13 @@ export function createEditCommentTool() {
         stateWarnings: () => [
           `Current text: ${renderTainted(taint('comment', truncate(before, EDIT_EXCERPT_CHARS)))}`,
           `New text: ${renderTainted(taint('comment', truncate(input.message, EDIT_EXCERPT_CHARS)))}`,
+        ],
+        // Both texts are tainted in the warnings above, so they stay tainted here.
+        evidence: [
+          { label: 'Current text', value: before },
+          ...outgoingText(ctx.redactor, 'New text', input.message).map(
+            ({ label, value }) => ({ label, value }),
+          ),
         ],
         perform: async (): Promise<EditOutcome> => {
           const ok = await editComment(ctx.fbRequest, {
@@ -374,9 +412,8 @@ export function createDeleteCommentTool() {
     title: 'Delete comments',
     description:
       'PERMANENTLY delete up to 50 comments. This cannot be undone — prefer ' +
-      'facebook_hide_comment, which is reversible. Always requires an explicit ' +
-      'apply:true together with the plan_id from a dry run; the server default ' +
-      'never applies a delete on its own. Each id gets its own outcome and a ' +
+      'facebook_set_comment_visibility, which is reversible. Always plan-first: ' +
+      'apply needs `plan_id`. Each id gets its own outcome and a ' +
       "comment that is already gone counts as done. Deleting the Page's OWN " +
       'comment needs pages_manage_engagement; deleting a comment left BY a user ' +
       'also needs pages_read_user_content.',
@@ -386,6 +423,7 @@ export function createDeleteCommentTool() {
     }),
     annotations: DELETE_ANNOTATIONS,
     writeTier: TIERS.facebook_delete_comment,
+    outputSchema: writeResultSchema,
     // Never `confirm_token`, and `comment_ids` would log as "[array]" anyway, so
     // what remains is the fact that a destructive apply was armed on this Page.
     // The per-id outcomes are the journal's record to keep, not the log line's.
@@ -394,6 +432,7 @@ export function createDeleteCommentTool() {
       const resolved = await ctx.pages.resolvePage(input.profile);
       const scope = scopeOf(ctx, resolved);
       const states = trackedCommentStates(ctx.fbRequest, scope, input.comment_ids);
+      let excerpts: ReadonlyMap<string, TargetExcerpt> = new Map();
       return executeWrite(ctx, {
         tool: 'facebook_delete_comment',
         tier: TIERS.facebook_delete_comment,
@@ -403,15 +442,34 @@ export function createDeleteCommentTool() {
         ...gateArgs(input),
         summary:
           `PERMANENTLY delete ${String(new Set(input.comment_ids).size)} comment(s) of Page ` +
-          `${resolved.pageId}. This cannot be undone; facebook_hide_comment is the ` +
+          `${resolved.pageId}. This cannot be undone; facebook_set_comment_visibility is the ` +
           'reversible alternative.',
         warnings: [
           'Deletion is PERMANENT — the comments cannot be restored.',
-          ...bulkPreviewWarnings(new Set(input.comment_ids).size, 'deleted'),
+          ...bulkPreviewWarnings(new Set(input.comment_ids).size, 'deleted', true),
         ],
         notPerformedNotice: 'This was a dry run — no comment was deleted.',
-        readState: states.readState,
+        // The excerpts are read AFTER the state: an edit in between then makes the
+        // apply diverge, so nobody approves a text that is no longer there.
+        readState: async () => {
+          const before = await states.readState();
+          if (isPreviewCall(input)) {
+            excerpts = await readTargetExcerpts(ctx.fbRequest, {
+              ...scope,
+              ids: [...new Set(input.comment_ids)].filter(
+                (id) => !states.unread(id) && before[id]?.gone !== true,
+              ),
+            });
+          }
+          return before;
+        },
         stateWarnings: unreadableWarnings,
+        evidence: (before) =>
+          deleteEvidence(
+            input.comment_ids,
+            before as Record<string, CommentState>,
+            excerpts,
+          ),
         perform: async () => {
           const fenced = pageTokenFence(
             sweepFbRequest(ctx.fbRequest, ctx.signal),

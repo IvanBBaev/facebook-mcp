@@ -1111,7 +1111,7 @@ function reportMultipleTokens(
 /**
  * SEC-04 / SD-4 (contract for L2.ads): a `spend`-tier ads write is refused
  * unless `FB_ADS_BUDGET_CEILING` is set; reads never need it. Returns the
- * problem to report (doctor: an error when the ads package is loaded), or
+ * problem to report (doctor: a warning when ads write tools are loaded), or
  * `undefined` when spend writes may proceed to their own ceiling checks.
  */
 export function adsSpendCeilingProblem(

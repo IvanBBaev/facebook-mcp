@@ -779,7 +779,7 @@ test('sendMessage names facebook_get_conversation as the verify tool on an ambig
 test('the guidance constants state the honest limits of this surface', () => {
   // No tag is sendable, so the guidance must offer real alternatives instead.
   assert.match(MESSAGE_TAG_GUIDANCE, /HUMAN_AGENT/);
-  assert.match(MESSAGE_TAG_GUIDANCE, /facebook_private_reply/);
+  assert.match(MESSAGE_TAG_GUIDANCE, /facebook_send_private_reply/);
   assert.match(MESSAGE_TAG_GUIDANCE, /Never resend blindly/);
   // Polling is not a stream (CC-MSG-5) and CDN links expire (CC-MSG-6).
   assert.match(POLLING_NOTE, /not a stream/);

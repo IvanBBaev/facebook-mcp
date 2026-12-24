@@ -8,6 +8,7 @@
           "count": 1,
           "hasBudgets": false,
           "level": "campaign",
+          "note": "`status` is the configured setting; `effective_status` is the real delivery state after review and parent status are applied. ACTIVE in `status` does NOT mean the object is delivering — read `effective_status` and the `delivering` flag.",
           "notes": [
             "`status` is the configured setting; `effective_status` is the real delivery state after review and parent status are applied. ACTIVE in `status` does NOT mean the object is delivering — read `effective_status` and the `delivering` flag."
           ],

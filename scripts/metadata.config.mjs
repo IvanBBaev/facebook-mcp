@@ -544,9 +544,9 @@ export const env = Object.freeze([
     secret: false,
     format: 'number',
     summary:
-      'Hard budget ceiling for ads writes, in minor units of the ad account currency (non-negative integer, no currency conversion).',
+      'Hard budget ceiling for ads writes, in minor units of the ad account currency (non-negative integer, no currency conversion). Required for ads writes that can spend: they are refused while it is unset.',
     description:
-      "Hard ceiling for any ads budget write, in minor units of the ad account's own currency (e.g. cents for USD). Non-negative integer; a write above it is refused. No currency conversion: size it for the account's currency (1000 is $10 but only 1000 JPY).",
+      "Hard ceiling for any ads budget write, in minor units of the ad account's own currency (e.g. cents for USD). Non-negative integer; a write above it is refused, and while it is unset every ads write that can spend is refused. No currency conversion: size it for the account's currency (1000 is $10 but only 1000 JPY).",
     example: '',
   },
   {

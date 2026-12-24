@@ -1,5 +1,5 @@
 // Tests for the `insights` tool package (task V02): the three read-only tools
-// (facebook_page_insights / facebook_post_insights / facebook_reel_insights),
+// (facebook_get_page_insights / facebook_post_insights / facebook_get_reel_insights),
 // the reshape contract they share, aggregate mode, the row cap and its
 // truncation note, the metric rename handling, the honesty notes (CC-INS-1..6),
 // the /video_insights edge split (G-TOOL-2) and the package invariants.
@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import { ZodError } from 'zod';
 
 import {
   createFakeClock,
@@ -223,7 +225,7 @@ function serve(fb: FakeFbRequest, ...entries: unknown[]): void {
 // Package invariants
 // ---------------------------------------------------------------------------
 
-test('createInsightsPackage builds the default-on, read-only package with four tools', () => {
+test('createInsightsPackage builds the default-on, read-only package with five tools', () => {
   const pkg = createInsightsPackage();
   assert.equal(pkg.name, 'insights');
   assert.equal(pkg.enabledByDefault, true);
@@ -235,9 +237,9 @@ test('createInsightsPackage builds the default-on, read-only package with four t
   assert.deepEqual(
     pkg.tools.map((t) => t.name),
     [
-      'facebook_page_insights',
+      'facebook_get_page_insights',
       'facebook_post_insights',
-      'facebook_reel_insights',
+      'facebook_get_reel_insights',
       'facebook_get_page_report',
       'facebook_get_posts_insights',
     ],
@@ -256,9 +258,9 @@ test('createInsightsPackage builds the default-on, read-only package with four t
     );
     assert.equal(t.writeTier, undefined, `${t.name} must carry no write tier`);
     assert.equal(
-      t.outputSchema,
-      undefined,
-      `${t.name} is an ordinary tool, not a server-owned envelope`,
+      t.outputSchema === undefined,
+      t.name === 'facebook_post_insights',
+      `${t.name}: every tool but the deprecated one declares its stable view`,
     );
     assert.ok(t.title !== undefined && t.title.length > 0, `${t.name} has a title`);
   }
@@ -267,14 +269,14 @@ test('createInsightsPackage builds the default-on, read-only package with four t
 test('the page/post descriptions send Reel metrics to the Reel tool (G-TOOL-2)', () => {
   const byName = new Map(createInsightsPackage().tools.map((t) => [t.name, t]));
   const post = byName.get('facebook_post_insights')?.description ?? '';
-  const page = byName.get('facebook_page_insights')?.description ?? '';
+  const page = byName.get('facebook_get_page_insights')?.description ?? '';
   assert.match(post, /video_insights/);
   assert.match(post, /Reel metrics are NOT reachable/);
   assert.match(page, /Reel metrics are NOT available/);
   // Naming the edge is not enough: a model that reads "not here" needs to be
   // told where "here" is, or it retries the same tool with the same ID.
   for (const description of [post, page]) {
-    assert.match(description, /facebook_reel_insights/);
+    assert.match(description, /facebook_get_reel_insights/);
   }
   // The lag caveat is stated up front, not only after an empty answer.
   assert.match(post, /lag minutes to hours/);
@@ -283,17 +285,17 @@ test('the page/post descriptions send Reel metrics to the Reel tool (G-TOOL-2)',
 test('the input schemas are strict and demand at least one metric', async () => {
   const { ctx } = makeCtx();
   await rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], bogus: 1 },
       ctx,
     ),
     /Unrecognized key/,
   );
   await rejects(
-    tool('facebook_page_insights').handler({ metrics: [] }, ctx),
+    tool('facebook_get_page_insights').handler({ metrics: [] }, ctx),
     />=1 items/,
   );
-  await rejects(tool('facebook_page_insights').handler({}, ctx), /metrics/);
+  await rejects(tool('facebook_get_page_insights').handler({}, ctx), /metrics/);
   await rejects(
     tool('facebook_post_insights').handler({ metrics: ['post_media_view'] }, ctx),
     /post_id/,
@@ -301,7 +303,7 @@ test('the input schemas are strict and demand at least one metric', async () => 
   // `period` is the one closed vocabulary here — an invented value is rejected
   // with the allowed set, while the metric list stays deliberately open.
   await rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], period: 'daily' },
       ctx,
     ),
@@ -313,18 +315,18 @@ test('the metric list is bounded and max_rows can only shrink the row cap', asyn
   const { ctx, fb } = makeCtx();
   const many = Array.from({ length: 21 }, (_unused, i) => `page_metric_${String(i)}`);
   await rejects(
-    tool('facebook_page_insights').handler({ metrics: many }, ctx),
+    tool('facebook_get_page_insights').handler({ metrics: many }, ctx),
     /<=20 items/,
   );
   await rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], max_rows: INSIGHTS_MAX_ROWS + 1 },
       ctx,
     ),
     new RegExp(String(INSIGHTS_MAX_ROWS)),
   );
   await rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], max_rows: 0 },
       ctx,
     ),
@@ -334,7 +336,7 @@ test('the metric list is bounded and max_rows can only shrink the row cap', asyn
 });
 
 // ---------------------------------------------------------------------------
-// facebook_page_insights — the reshape contract
+// facebook_get_page_insights — the reshape contract
 // ---------------------------------------------------------------------------
 
 test('page_insights reads the resolved Page with its token and flattens the series', async () => {
@@ -351,7 +353,7 @@ test('page_insights reads the resolved Page with its token and flattens the seri
     ]),
   );
 
-  const result = await tool('facebook_page_insights').handler(
+  const result = await tool('facebook_get_page_insights').handler(
     {
       profile: 'brand-a',
       metrics: ['page_media_view'],
@@ -362,7 +364,7 @@ test('page_insights reads the resolved Page with its token and flattens the seri
     ctx,
   );
 
-  assert.equal(result.structuredContent, undefined, 'ordinary tool is text-only');
+  assert.deepEqual(result.structuredContent, body(result), 'text and structure agree');
   assert.deepEqual(pages.resolveCalls, ['brand-a']);
   const req = lastJson(fb);
   assert.equal(req.method, 'GET');
@@ -410,6 +412,7 @@ test('page_insights reads the resolved Page with its token and flattens the seri
     until: '2026-07-02',
     days: 1,
     boundary: '[since, until)',
+    until_inclusive: false,
     timezone: 'America/Los_Angeles',
   });
   assert.equal(parsed.contractVersion, 2, 'the v2 summary contract is versioned');
@@ -425,7 +428,10 @@ test('page_insights with no profile resolves the default Page and echoes profile
   serve(fb, series('page_media_view', 'day', days(2, 1)));
 
   const parsed = body(
-    await tool('facebook_page_insights').handler({ metrics: ['page_media_view'] }, ctx),
+    await tool('facebook_get_page_insights').handler(
+      { metrics: ['page_media_view'] },
+      ctx,
+    ),
   );
   assert.deepEqual(pages.resolveCalls, [undefined]);
   assert.equal(parsed.profile, null);
@@ -444,7 +450,7 @@ test('page_insights flattens a breakdown map into breakdown rows', async () => {
   );
 
   const parsed = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_actions_post_reactions_by_type_total'] },
       ctx,
     ),
@@ -466,7 +472,7 @@ test('page_insights never lets the token-bearing paging block reach the model', 
   const { fb, ctx } = makeCtx();
   serve(fb, series('page_media_view', 'day', days(2, 1)));
 
-  const result = await tool('facebook_page_insights').handler(
+  const result = await tool('facebook_get_page_insights').handler(
     { metrics: ['page_media_view'] },
     ctx,
   );
@@ -490,7 +496,7 @@ test('page_insights aggregate mode returns per-metric values and no rows at all'
   );
 
   const parsed = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view', 'page_follows'], aggregate: true },
       ctx,
     ),
@@ -520,7 +526,7 @@ test('page_insights aggregate mode reports a rolling-window value as the latest 
   serve(fb, series('page_media_view', 'days_28', days(30, 100)));
 
   const parsed = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], period: 'days_28', aggregate: true },
       ctx,
     ),
@@ -549,7 +555,10 @@ test('page_insights enforces the default row cap and says exactly what was dropp
   serve(fb, series('page_media_view', 'day', days(available, 1)));
 
   const parsed = body(
-    await tool('facebook_page_insights').handler({ metrics: ['page_media_view'] }, ctx),
+    await tool('facebook_get_page_insights').handler(
+      { metrics: ['page_media_view'] },
+      ctx,
+    ),
   );
 
   assert.equal(rowsOf(parsed).length, INSIGHTS_MAX_ROWS);
@@ -575,7 +584,7 @@ test('page_insights honours a lowered max_rows and stays untruncated below it', 
   serve(fb, series('page_media_view', 'day', days(30, 1)));
 
   const capped = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], max_rows: 10 },
       ctx,
     ),
@@ -584,7 +593,7 @@ test('page_insights honours a lowered max_rows and stays untruncated below it', 
   assert.equal(capped.truncated, true);
 
   const roomy = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], max_rows: 30 },
       ctx,
     ),
@@ -603,7 +612,7 @@ test('page_insights drops a renamed metric and answers with the replacement name
   serve(fb, series('page_media_view', 'day', days(2, 4)));
 
   const parsed = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_impressions', 'page_media_view'] },
       ctx,
     ),
@@ -632,7 +641,7 @@ test('page_insights answers a fully deprecated request without any Graph call', 
   const { fb, ctx } = makeCtx();
 
   const parsed = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_impressions', 'page_fans'] },
       ctx,
     ),
@@ -655,7 +664,7 @@ test('page_insights lower-cases and trims metric names before the table and Grap
   serve(fb, series('page_media_view', 'day', days(1, 1)));
 
   const parsed = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['  PAGE_Impressions ', ' Page_Media_View'] },
       ctx,
     ),
@@ -686,7 +695,7 @@ test('page_insights separates a valid-but-empty metric from a name Graph does no
   );
 
   const parsed = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view', 'page_daily_follows', 'page_views_total'] },
       ctx,
     ),
@@ -712,7 +721,10 @@ test('page_insights explains an all-empty Page result with the eligibility floor
   serve(fb, series('page_media_view', 'day', []));
 
   const parsed = body(
-    await tool('facebook_page_insights').handler({ metrics: ['page_media_view'] }, ctx),
+    await tool('facebook_get_page_insights').handler(
+      { metrics: ['page_media_view'] },
+      ctx,
+    ),
   );
 
   const note = noteMatching(parsed, /eligibility floor/);
@@ -728,7 +740,10 @@ test('page_insights states the freshness caveat only while the window can still 
   serve(fb, series('page_media_view', 'day', days(3, 1)));
 
   const open = body(
-    await tool('facebook_page_insights').handler({ metrics: ['page_media_view'] }, ctx),
+    await tool('facebook_get_page_insights').handler(
+      { metrics: ['page_media_view'] },
+      ctx,
+    ),
   );
   assert.ok(
     noteMatching(open, /not computed yet/),
@@ -748,7 +763,7 @@ test('page_insights states the freshness caveat only while the window can still 
     ),
   );
   const settled = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], since: '2026-07-01', until: '2026-07-10' },
       ctx,
     ),
@@ -767,7 +782,7 @@ test('page_insights measures a lone `since` against the INJECTED clock, not the 
   serve(fb, series('page_media_view', 'day', days(3, 1)));
 
   const parsed = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], since: '2026-07-18' },
       ctx,
     ),
@@ -778,6 +793,7 @@ test('page_insights measures a lone `since` against the INJECTED clock, not the 
     since: '2026-07-18',
     days: 2,
     boundary: '[since, until)',
+    until_inclusive: false,
     timezone: 'America/Los_Angeles',
   });
 });
@@ -790,7 +806,7 @@ test('page_insights rejects an over-wide window before issuing any request', asy
   const { fb, ctx } = makeCtx();
 
   await rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], since: '2026-01-01', until: '2026-07-01' },
       ctx,
     ),
@@ -805,20 +821,19 @@ test('page_insights refuses a window that starts after tomorrow instead of blami
   serve(fb, series('page_media_view', 'day', []));
 
   await assert.rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], since: '2026-07-25', until: '2026-07-30' },
       ctx,
     ),
     (err: unknown) => {
       assert.ok(
-        err instanceof GraphApiError,
-        `expected a GraphApiError, got ${String(err)}`,
+        err instanceof ZodError,
+        `expected an argument error, got ${String(err)}`,
       );
       assert.match(err.message, /2026-07-25/);
       assert.match(err.message, /future/);
       assert.match(err.message, /2026-07-20/);
-      assert.equal(err.code, 100);
-      assert.equal(err.action?.retryable, false);
+      assert.deepEqual(err.issues[0]?.path, ['since']);
       return true;
     },
   );
@@ -838,7 +853,7 @@ test('page_insights refuses a window that starts after tomorrow instead of blami
     /future/,
   );
   await rejects(
-    tool('facebook_reel_insights').handler(
+    tool('facebook_get_reel_insights').handler(
       {
         metrics: ['blue_reels_play_count'],
         video_id: VIDEO_ID,
@@ -857,7 +872,7 @@ test('page_insights still sends a window starting tomorrow (UTC), which is today
   serve(fb, series('page_media_view', 'day', days(1, 1)));
 
   const parsed = body(
-    await tool('facebook_page_insights').handler(
+    await tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], since: '2026-07-21', until: '2026-07-22' },
       ctx,
     ),
@@ -868,6 +883,7 @@ test('page_insights still sends a window starting tomorrow (UTC), which is today
     until: '2026-07-22',
     days: 1,
     boundary: '[since, until)',
+    until_inclusive: false,
     timezone: 'America/Los_Angeles',
   });
 });
@@ -876,14 +892,14 @@ test('page_insights surfaces a malformed date as one actionable validation error
   const { fb, ctx } = makeCtx();
 
   await rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], since: '01/07/2026' },
       ctx,
     ),
     /Invalid `since`.*YYYY-MM-DD/s,
   );
   await rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { metrics: ['page_media_view'], since: '2026-07-10', until: '2026-07-01' },
       ctx,
     ),
@@ -905,7 +921,7 @@ test('page_insights propagates an enriched Graph metric rejection', async () => 
   );
 
   await rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { metrics: ['page_fans', 'page_vieuws_total'] },
       ctx,
     ),
@@ -931,7 +947,7 @@ test('page_insights lets a non-metric Graph error through unchanged', async () =
   );
 
   await rejects(
-    tool('facebook_page_insights').handler({ metrics: ['page_media_view'] }, ctx),
+    tool('facebook_get_page_insights').handler({ metrics: ['page_media_view'] }, ctx),
     /^\(#190\) Error validating access token$/,
   );
 });
@@ -940,7 +956,7 @@ test('page_insights propagates a page-resolution failure instead of guessing a P
   const { fb, ctx } = makeCtx();
 
   await rejects(
-    tool('facebook_page_insights').handler(
+    tool('facebook_get_page_insights').handler(
       { profile: 'nope', metrics: ['page_media_view'] },
       ctx,
     ),
@@ -1104,7 +1120,7 @@ test('post_insights refuses a bare numeric post ID before any Graph call', async
         { post_id: postId, metrics: ['post_media_view'] },
         ctx,
       ),
-      /facebook_reel_insights/,
+      /facebook_get_reel_insights/,
     );
   }
   assert.equal(fb.calls.length, 0, 'a bare numeric ID never reaches Graph');
@@ -1151,7 +1167,7 @@ test('post_insights aggregate mode collapses a long daily flow to its sum', asyn
 });
 
 // ---------------------------------------------------------------------------
-// facebook_reel_insights — the /video_insights edge (G-TOOL-2)
+// facebook_get_reel_insights — the /video_insights edge (G-TOOL-2)
 // ---------------------------------------------------------------------------
 
 test('reel_insights reads /video_insights, not /insights', async () => {
@@ -1159,7 +1175,7 @@ test('reel_insights reads /video_insights, not /insights', async () => {
   serve(fb, series('blue_reels_play_count', 'lifetime', [[end('2026-07-19'), 4200]]));
 
   const parsed = body(
-    await tool('facebook_reel_insights').handler(
+    await tool('facebook_get_reel_insights').handler(
       { video_id: VIDEO_ID, metrics: ['blue_reels_play_count'] },
       ctx,
     ),
@@ -1184,7 +1200,7 @@ test('reel_insights defaults to the lifetime period, not a daily series', async 
   const { fb, ctx } = makeCtx();
   serve(fb, series('post_video_view_time', 'lifetime', [[end('2026-07-19'), 9]]));
 
-  await tool('facebook_reel_insights').handler(
+  await tool('facebook_get_reel_insights').handler(
     { video_id: VIDEO_ID, metrics: ['post_video_view_time'] },
     ctx,
   );
@@ -1198,7 +1214,7 @@ test('reel_insights rejects a post ID before any Graph call', async () => {
   serve(fb, series('blue_reels_play_count', 'lifetime', []));
 
   await rejects(
-    tool('facebook_reel_insights').handler(
+    tool('facebook_get_reel_insights').handler(
       { video_id: POST_ID, metrics: ['blue_reels_play_count'] },
       ctx,
     ),
@@ -1211,7 +1227,7 @@ test('reel_insights rejects a post ID with the shared video-id message', () => {
   // The shape and the wording come from `./shared.js`, so this tool and
   // facebook_get_video_status cannot drift back into disagreeing about which
   // ids are acceptable — only the trailing hint is tool-specific.
-  const rejected = tool('facebook_reel_insights').inputSchema.safeParse({
+  const rejected = tool('facebook_get_reel_insights').inputSchema.safeParse({
     video_id: POST_ID,
     metrics: ['blue_reels_play_count'],
   });
@@ -1230,7 +1246,7 @@ test('reel_insights refuses every ID shape that could escape the path', async ()
 
   for (const videoId of ['..', '.', 'me/videos', '123?fields=id', 'v123', '12 34']) {
     await rejects(
-      tool('facebook_reel_insights').handler(
+      tool('facebook_get_reel_insights').handler(
         { video_id: videoId, metrics: ['blue_reels_play_count'] },
         ctx,
       ),
@@ -1245,7 +1261,7 @@ test('reel_insights explains an empty result by ID, publish state and lag', asyn
   serve(fb, series('blue_reels_play_count', 'lifetime', []));
 
   const parsed = body(
-    await tool('facebook_reel_insights').handler(
+    await tool('facebook_get_reel_insights').handler(
       { video_id: VIDEO_ID, metrics: ['blue_reels_play_count'] },
       ctx,
     ),
@@ -1272,7 +1288,7 @@ test('reel_insights points an unknown metric at the video vocabulary, not the do
   serve(fb, series('blue_reels_play_count', 'lifetime', [[end('2026-07-19'), 7]]));
 
   const parsed = body(
-    await tool('facebook_reel_insights').handler(
+    await tool('facebook_get_reel_insights').handler(
       { video_id: VIDEO_ID, metrics: ['blue_reels_play_count', 'page_media_view'] },
       ctx,
     ),
@@ -1294,7 +1310,7 @@ test('reel_insights shares the reshape contract: rows, cap and aggregate mode', 
   serve(fb, series('post_video_view_time', 'lifetime', days(40, 3)));
 
   const capped = body(
-    await tool('facebook_reel_insights').handler(
+    await tool('facebook_get_reel_insights').handler(
       { video_id: VIDEO_ID, metrics: ['post_video_view_time'], max_rows: 5 },
       ctx,
     ),
@@ -1304,7 +1320,7 @@ test('reel_insights shares the reshape contract: rows, cap and aggregate mode', 
   assert.equal(capped.truncated, true);
 
   const totals = body(
-    await tool('facebook_reel_insights').handler(
+    await tool('facebook_get_reel_insights').handler(
       { video_id: VIDEO_ID, metrics: ['post_video_view_time'], aggregate: true },
       ctx,
     ),
@@ -1320,7 +1336,7 @@ test('reel_insights shares the reshape contract: rows, cap and aggregate mode', 
 });
 
 test('reel_insights description names the edge, the ID and the metric caveat', () => {
-  const description = tool('facebook_reel_insights').description;
+  const description = tool('facebook_get_reel_insights').description;
   assert.match(description, /video_insights/);
   assert.match(description, /VIDEO id/);
   assert.match(description, /facebook_create_reel/);
@@ -1350,7 +1366,7 @@ test('metrics refuse a comma-packed entry instead of smuggling several names pas
     'page_media_view, page_follows',
   ]) {
     await rejects(
-      tool('facebook_page_insights').handler({ metrics: [packed] }, ctx),
+      tool('facebook_get_page_insights').handler({ metrics: [packed] }, ctx),
       /one metric name per array entry/,
     );
   }
@@ -1381,14 +1397,14 @@ test("post_insights refuses a post whose Page prefix is not the resolved Page's"
 });
 
 test('reel_insights names facebook_list_reels as the source of an existing Reel id', () => {
-  const rejected = tool('facebook_reel_insights').inputSchema.safeParse({
+  const rejected = tool('facebook_get_reel_insights').inputSchema.safeParse({
     video_id: POST_ID,
     metrics: ['blue_reels_play_count'],
   });
   assert.equal(rejected.success, false);
   const message = rejected.success ? '' : (rejected.error.issues[0]?.message ?? '');
   assert.match(message, /facebook_list_reels/);
-  assert.match(tool('facebook_reel_insights').description, /facebook_list_reels/);
+  assert.match(tool('facebook_get_reel_insights').description, /facebook_list_reels/);
 });
 
 test('post_insights re-reads the rest when Graph rejects one metric by position', async () => {
@@ -1420,7 +1436,10 @@ test('post_insights re-reads the rest when Graph rejects one metric by position'
   );
   const rejected = parsed.rejectedMetrics as readonly Record<string, unknown>[];
   assert.equal(rejected[0]?.metric, 'page_media_view');
-  assert.match(String(rejected[0]?.reason), /Page-level metric.*facebook_page_insights/);
+  assert.match(
+    String(rejected[0]?.reason),
+    /Page-level metric.*facebook_get_page_insights/,
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1449,7 +1468,7 @@ test('page_insights output:csv writes every row past the cap and answers with su
     serve(fb, series('page_media_view', 'day', days(available, 3)));
 
     const parsed = body(
-      await tool('facebook_page_insights').handler(
+      await tool('facebook_get_page_insights').handler(
         {
           metrics: ['page_media_view'],
           since: '2026-07-01',
@@ -1538,7 +1557,7 @@ test('page_insights output:csv guards a formula-looking breakdown key', async ()
     );
     const receipt = exportOf(
       body(
-        await tool('facebook_page_insights').handler(
+        await tool('facebook_get_page_insights').handler(
           {
             metrics: ['page_actions_post_reactions_by_type_total'],
             output: { format: 'csv' },
@@ -1556,7 +1575,7 @@ test('the output file_name refuses a path before any request', async () => {
   const { fb, ctx } = makeCtx();
   for (const fileName of ['../escape', '.env', 'a/b']) {
     await rejects(
-      tool('facebook_reel_insights').handler(
+      tool('facebook_get_reel_insights').handler(
         {
           metrics: ['blue_reels_play_count'],
           video_id: VIDEO_ID,
@@ -1568,4 +1587,121 @@ test('the output file_name refuses a path before any request', async () => {
     );
   }
   assert.equal(fb.calls.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// L2.insights: stable view, renames, argument errors, declared schemas
+// ---------------------------------------------------------------------------
+
+test('every per-object tool puts the stable view beside the Graph-named metrics', async () => {
+  const cases = [
+    ['facebook_get_page_insights', {}, 'page', 'page_media_view', 'views'],
+    ['facebook_post_insights', { post_id: POST_ID }, 'post', 'post_clicks', 'clicks'],
+    [
+      'facebook_get_reel_insights',
+      { video_id: VIDEO_ID },
+      'reel',
+      'blue_reels_play_count',
+      'plays',
+    ],
+  ] as const;
+  for (const [name, id, level, metric, key] of cases) {
+    for (const aggregate of [false, true]) {
+      const { fb, ctx } = makeCtx();
+      serve(fb, series(metric, 'lifetime', [[end('2026-07-19'), 7]]));
+      const parsed = body(
+        await tool(name).handler({ ...id, metrics: [metric, 'x_new'], aggregate }, ctx),
+      );
+      assert.deepEqual(parsed.stable, {
+        schema_version: 1,
+        level,
+        entries: [
+          {
+            key,
+            source_metric: metric,
+            unverified: true,
+            value: 7,
+            status: 'ok',
+            period: 'lifetime',
+          },
+        ],
+        unmapped: ['x_new'],
+      });
+      assert.equal(summariesOf(parsed)[0]?.value, 7, 'the raw summary is untouched');
+    }
+  }
+});
+
+test('an exporting call keeps the stable view inline', async () => {
+  await withExportDir(async (dir) => {
+    const { fb, ctx } = makeCtx({ settings: makeSettings({ exportDir: dir }) });
+    serve(fb, series('page_media_view', 'day', days(2, 3)));
+    const parsed = body(
+      await tool('facebook_get_page_insights').handler(
+        { metrics: ['page_media_view'], output: { format: 'csv' } },
+        ctx,
+      ),
+    );
+    const stable = parsed.stable as { entries: { key: string; value: number }[] };
+    assert.deepEqual(
+      stable.entries.map((e) => [e.key, e.value]),
+      [['views', 6]],
+    );
+  });
+});
+
+test('the V3-D5 renames keep the old names as aliases; post_insights is no alias (V3-D23)', () => {
+  assert.deepEqual(tool('facebook_get_page_insights').aliases, [
+    'facebook_page_insights',
+  ]);
+  assert.deepEqual(tool('facebook_get_reel_insights').aliases, [
+    'facebook_reel_insights',
+  ]);
+  const post = tool('facebook_post_insights');
+  assert.equal(post.aliases, undefined);
+  assert.match(post.description, /^Deprecated.*facebook_get_posts_insights/);
+});
+
+test('an argument this server refuses is an argument error, not a Graph error', async () => {
+  const cases = [
+    ['facebook_get_page_insights', { since: '2026-02-30' }, 'since'],
+    ['facebook_get_page_insights', { since: '2027-07-01', until: '2027-07-02' }, 'since'],
+    ['facebook_get_page_insights', { since: '2026-07-02', until: '2026-07-02' }, 'until'],
+    ['facebook_post_insights', { post_id: '444_1' }, 'post_id'],
+  ] as const;
+  for (const [name, args, argument] of cases) {
+    const { fb, ctx } = makeCtx();
+    await assert.rejects(
+      tool(name).handler({ metrics: ['m'], ...args }, ctx),
+      (err: unknown) => {
+        assert.ok(err instanceof ZodError, String(err));
+        assert.deepEqual(err.issues[0]?.path, [argument]);
+        return true;
+      },
+    );
+    assert.equal(fb.calls.length, 0);
+  }
+});
+
+test('the page and Reel results fit their declared schema at every size budget', async () => {
+  for (const maxResultChars of [500, 800, 1500, 4000, 25_000]) {
+    for (const [name, id] of [
+      ['facebook_get_page_insights', {}],
+      ['facebook_get_reel_insights', { video_id: VIDEO_ID }],
+    ] as const) {
+      const { fb, ctx } = makeCtx({ settings: makeSettings({ maxResultChars }) });
+      serve(
+        fb,
+        series('page_media_view', 'day', days(60, 3)),
+        series('post_video_view_time', 'day', days(60, 3)),
+      );
+      const spec = tool(name);
+      const result = await spec.handler(
+        { ...id, metrics: ['page_media_view', 'page_fans', 'post_video_view_time'] },
+        ctx,
+      );
+      const verdict = spec.outputSchema?.safeParse(result.structuredContent);
+      assert.ok(verdict?.success, `${name} @${String(maxResultChars)}`);
+    }
+  }
 });

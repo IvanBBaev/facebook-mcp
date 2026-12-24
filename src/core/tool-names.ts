@@ -32,15 +32,15 @@ export const TOOL_NAMES = {
   getVideoStatus: 'facebook_get_video_status',
 
   // insights
-  pageInsights: 'facebook_page_insights',
-  postInsights: 'facebook_post_insights',
-  reelInsights: 'facebook_reel_insights',
+  pageInsights: 'facebook_get_page_insights',
+  postInsights: 'facebook_get_posts_insights',
+  reelInsights: 'facebook_get_reel_insights',
 
   // comments and saved replies
   listComments: 'facebook_list_comments',
   getComment: 'facebook_get_comment',
   replyToComment: 'facebook_reply_to_comment',
-  privateReply: 'facebook_private_reply',
+  privateReply: 'facebook_send_private_reply',
   listSavedReplies: 'facebook_list_saved_replies',
   deleteSavedReply: 'facebook_delete_saved_reply',
 
@@ -56,8 +56,8 @@ export const TOOL_NAMES = {
   archiveAdObject: 'facebook_archive_ad_object',
   deleteAdObject: 'facebook_delete_ad_object',
   getAdSetTargeting: 'facebook_get_ad_set_targeting',
-  adsInsights: 'facebook_ads_insights',
-  adsReportStatus: 'facebook_ads_report_status',
+  adsInsights: 'facebook_get_ads_insights',
+  adsReportStatus: 'facebook_get_ads_report_status',
 } as const;
 
 /** A tool name that `core` or `api` code may point the model at. */

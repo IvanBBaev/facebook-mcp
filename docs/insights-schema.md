@@ -17,9 +17,14 @@ metrics. In that view each key has a `status` of `ok`, `empty` or `removed`.
 - When Meta **removes** a metric, the key's status becomes `removed`. That is a
   status change, not a breaking change.
 
-The code lives in [`src/api/insights-schema.ts`](../src/api/insights-schema.ts)
-(task C05). It is expand-only: no tool emits the view yet. Lane L2.insights
-adopts it in wave 2, as described [below](#adoption-by-l2insights).
+The code lives in [`src/api/insights-schema.ts`](../src/api/insights-schema.ts).
+Every tool of the `insights` package puts the view in its result as `stable`, next
+to the fields it always had; [where](#where-the-tools-put-it) is described below.
+
+**What is promised.** The key names, their meaning and the entry shape are stable.
+Which Graph metric feeds a key is not: no mapping has been confirmed by a live read
+yet (see [verification.md](verification.md)), so every entry says `unverified: true`
+until one is. A mapping that turns out wrong is corrected as a bug fix.
 
 ## Stable keys (schema version 1, Graph v26.0)
 
@@ -29,7 +34,7 @@ Source names are the names the code reads today:
 - `DEFAULT_POSTS_INSIGHTS_METRICS` in `src/api/insights-batch.ts`;
 - the doctor's probe set in `src/mcp/doctor/insights.ts`;
 - the reshape semantics table in `src/api/insights.ts`;
-- the metric names in the `facebook_reel_insights` description.
+- the metric names in the `facebook_get_reel_insights` description.
 
 Legacy names come from the deprecation table in `src/api/insights.ts`.
 
@@ -82,10 +87,14 @@ which is a different quantity from the post edge's `post_video_views`.
 
 ### Names not confirmed live (⚠)
 
-These rows carry `unverified: true` in the table. The projection treats them like
-any other key. If Meta does not serve one of them, its status is `removed`
-(reason `unavailable` or `rejected`) and nothing breaks. Confirm them in the 1.0
-live pass:
+No row of the three tables has been read live, so all of them are `unverified`. The
+⚠ rows are the doubtful ones: their names are missing from a list where Meta should
+have them, or nothing in the server reads them. If Meta does not serve a name, its
+status is `removed` (reason `unavailable` or `rejected`) and nothing breaks.
+
+A live read that confirms a name sets `verifiedLive: '<Graph version>'` on its row, and
+the `unverified` flag disappears from its entries. Do that only together with a record
+in [verification.md](verification.md). The 1.0 live pass checks every row, ⚠ first:
 
 - `page_daily_unfollows`: not in Meta's current Page reference; only the
   `_unique` variant is listed (doc 12, M1). The `unfollows_unique` key reads the
@@ -93,7 +102,7 @@ live pass:
 - `page_video_view_time`: in the reshape semantics table (a flow), but no default
   list reads it and the doctor does not probe it.
 - The four Reel names other than `blue_reels_play_count` come from the
-  `facebook_reel_insights` description, which cites Meta's reference. No
+  `facebook_get_reel_insights` description, which cites Meta's reference. No
   default list or probe reads them.
 - `avg_watch_time` is kind `gauge` by meaning: an average, never summed. The
   reshape table does not list it, so today its summary has a roll-up only when
@@ -114,6 +123,7 @@ live pass:
     status: 'ok' | 'removed' | 'empty';
     period?: string;                                    // Graph's echoed period
     reason?: 'deprecated' | 'rejected' | 'unavailable'; // only with 'removed'
+    unverified?: true;                                  // no live read has confirmed the mapping
   }>,
   unmapped: string[],
 }
@@ -161,7 +171,7 @@ Rules:
 
 ## Exported API
 
-From `src/api/insights-schema.ts`. Frozen for wave 2 (rule 5 of the dispatch board).
+From `src/api/insights-schema.ts`.
 
 | Export | Kind | Purpose |
 |---|---|---|
@@ -171,8 +181,10 @@ From `src/api/insights-schema.ts`. Frozen for wave 2 (rule 5 of the dispatch boa
 | `stableMetric(level, key)` | function | one definition, or `undefined` |
 | `stableKeyFor(level, metric)` | function | the key a source or legacy name feeds, or `undefined` |
 | `toStableInsights(level, read)` | function | the projection described above |
+| `mergeStableInsights(first, ...others)` | function | one view out of several reads of the same object |
+| `stableTable(level, views)`, `stableValues(view)` | functions | the two halves of the view of a table of posts |
 | `StableMetricKey`, `StableMetricLevel`, `StableMetricKind`, `StableMetricDefinition` | types | the table |
-| `StableInsightStatus`, `StableRemovedReason`, `StableInsightEntry`, `StableInsightsInput`, `StableInsights` | types | the projection |
+| `StableInsightStatus`, `StableRemovedReason`, `StableInsightEntry`, `StableInsightsInput`, `StableInsights`, `StableInsightColumn`, `StableInsightsTable`, `StableValues` | types | the projection |
 
 ## Evolution rules
 
@@ -192,31 +204,26 @@ Drift guards in `src/api/insights-schema.test.ts`:
 - a renamed legacy name points at its key's current source;
 - every metric the Page report and the posts table read has a key.
 
-## Adoption by L2.insights
+## Where the tools put it
 
-Wave 2 lane L2.insights owns `src/tools/insights.ts`, `report.ts`,
-`insights-export.ts`, `src/api/insights*.ts` and `page-report.ts`. It adopts the
-schema as follows. This module does not do any of it.
+1. **`facebook_get_page_insights`, `facebook_get_reel_insights` and the deprecated
+   `facebook_post_insights`**: `stable` is `toStableInsights(scope, result)`, in both
+   `series` and `aggregate` mode and next to an `export` receipt.
+2. **`facebook_get_posts_insights`**: one full entry per key and post would double the
+   table, so the view is split. The table has
+   `stable: {schema_version, level, columns: [{key, source_metric, status, ...}], unmapped}`,
+   where `status` is the best one any post had. Each post has `stable: {views: 10, ...}`:
+   a key with `null` has data but no scalar (a breakdown), and a missing key has no data
+   for that post. A failed post has its `error` and no `stable`.
+3. **`facebook_get_page_report`**: `stable` covers the reads of the current window. That
+   is the daily metrics plus `viewers` when the window has an exact reach. `topPosts` has
+   the same split as the posts table. The older names `views`, `engagement`, `pageViews`
+   and `reach` stay.
+4. **File exports**: a CSV has raw rows only, as before. A JSON export of the posts table
+   is the table as returned, `stable` included.
+5. **`outputSchema`**: the page, Reel, report and posts tools declare `stable`. The objects
+   are open; `reason`, `unverified` and `period` are returned but not declared, for the size
+   of `tools/list` (V3-D20).
 
-1. **Per-object tools** (`facebook_page_insights`, `facebook_post_insights`,
-   `facebook_reel_insights`): call `toStableInsights(scope, result)` on the
-   `fetchInsights` result. Emit the result as a new top-level `stable` field next
-   to the existing `metrics`. Leave every existing field unchanged. Do this in
-   both `series` and `aggregate` mode.
-2. **`outputSchema`** (with C03): declare `stable` as optional, with the entry
-   shape above. `status` is an enum of exactly `ok | removed | empty`. `reason`
-   is an optional enum.
-3. **Posts table** (`insights-batch.ts` / its tool): add `stable` per post row
-   with level `post`. A failed row keeps its error and has no `stable`.
-4. **Page report** (`page-report.ts`, `report.ts`): today the report names its
-   figures with `views`, `engagement` and `pageViews`. Add the stable view for
-   the current-window read under `stable` and keep the old fields. A rename of
-   the old fields is a later contract step, not part of the adoption.
-5. **File export** (`insights-export.ts`): unchanged. The export carries raw rows.
-   The stable view rides in the inline result only.
-6. **Descriptions**: state that `stable` keys are server-owned and do not change
-   when Meta renames a metric. Recommend `stable` to models that compare reads
-   over time. Keep `tools/list` changes inside the lane's metadata regeneration.
-7. **Do not** add a request-side alias such as `metrics: ["views"]` in wave 2.
-   Stable keys are output-only in schema version 1. A request-side mapping
-   would be a new feature (rule 10, feature freeze).
+There is no request-side form such as `metrics: ["views"]`: stable keys are output-only
+in schema version 1.

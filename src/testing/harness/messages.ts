@@ -51,9 +51,8 @@ import { createMessagesPackage } from '../../tools/messages.js';
 import type { WriteToolContext } from '../../tools/shared.js';
 
 /**
- * The gate requires an out-of-band confirmation seam to exist. These suites never
- * reach a high-consequence apply, so they hand in one that always approves rather
- * than leaving the seam missing — which the gate now (correctly) refuses.
+ * Every `facebook_send_message` apply asks a human (SD-1). These suites are not
+ * about that approval, so they hand in a confirmer that always gives it.
  */
 export const ALWAYS_CONFIRMS: Confirmer = {
   confirm: () => Promise.resolve({ confirmed: true, method: 'operator_token' }),

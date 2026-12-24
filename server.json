@@ -223,7 +223,7 @@
         },
         {
           "name": "FB_ADS_BUDGET_CEILING",
-          "description": "Hard ceiling for any ads budget write, in minor units of the ad account's own currency (e.g. cents for USD). Non-negative integer; a write above it is refused. No currency conversion: size it for the account's currency (1000 is $10 but only 1000 JPY).",
+          "description": "Hard ceiling for any ads budget write, in minor units of the ad account's own currency (e.g. cents for USD). Non-negative integer; a write above it is refused, and while it is unset every ads write that can spend is refused. No currency conversion: size it for the account's currency (1000 is $10 but only 1000 JPY).",
           "isRequired": false,
           "format": "number"
         },

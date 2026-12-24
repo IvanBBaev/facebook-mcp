@@ -1,12 +1,16 @@
 // The `insights` tool package (task V02) — Page-, post- and Reel-level Graph
 // insights, reshaped into a compact, flat, model-readable row shape.
 //
-//   * facebook_page_insights — `/{page-id}/insights`: a metric list over a
+//   * facebook_get_page_insights — `/{page-id}/insights`: a metric list over a
 //     since/until window (max 90 days), as flat rows or semantics-aware summaries.
 //   * facebook_post_insights — `/{post-id}/insights`: the same reshape for one
-//     published post.
-//   * facebook_reel_insights — `/{video-id}/video_insights`: the same reshape
+//     published post. Deprecated (V3-D23): it is not an alias of
+//     facebook_get_posts_insights, because that tool takes `post_ids`.
+//   * facebook_get_reel_insights — `/{video-id}/video_insights`: the same reshape
 //     for one Reel (G-TOOL-2).
+//
+// Every result carries `stable` beside the Graph-named metrics: the same figures
+// under keys this server owns (V3-D10, docs/insights-schema.md).
 //
 // All three tools are READ-ONLY — `readOnlyHint:true` ⇔ no `writeTier`, the
 // quadruple doc 06 "Package `insights`" pins (RO true / D false / I true /
@@ -41,7 +45,6 @@
 
 import { z } from 'zod';
 
-import { GraphApiError, classifyGraphError } from '../core/index.js';
 import type {
   PackageSpec,
   ToolAnnotations,
@@ -52,11 +55,19 @@ import {
   INSIGHTS_CONTRACT_VERSION,
   INSIGHTS_MAX_ROWS,
   INSIGHTS_MAX_WINDOW_DAYS,
+  InsightsArgumentError,
   fetchInsights,
   type InsightsScope,
 } from '../api/insights.js';
-import { defineTool, exportOutputArg, type ExportOutput } from '../mcp/index.js';
+import { toStableInsights } from '../api/insights-schema.js';
+import {
+  defineTool,
+  exportOutputArg,
+  readResultSchema,
+  type ExportOutput,
+} from '../mcp/index.js';
 import { exportInsights, withoutRows } from './insights-export.js';
+import { reportArgumentErrors, stableSchema } from './insights-shared.js';
 import { createPageReportTool, createPostsInsightsTool } from './report.js';
 import { profileArg, shapeFor, videoIdArg } from './shared.js';
 
@@ -130,7 +141,7 @@ const metricsArg = z
   .min(1)
   .max(MAX_METRICS)
   .describe(
-    `Graph insights metric names to read, e.g. ["page_media_view","page_follows"] (1-${String(MAX_METRICS)} per call; trimmed and lower-cased). Names are Graph-version dependent and Meta renamed most of them in the 2024-09, 2025-11 and 2026-06 waves: pre-wave names such as "page_impressions" or "page_fans" are dropped before the request and answered with their replacement instead of an error. Graph fails the WHOLE call when one surviving name is invalid: when Graph says which entry it rejected, that name is dropped, the rest are re-read and it is reported in rejectedMetrics; otherwise isolate a suspect name by requesting it alone. Page metrics (page_*) are read on the Page, post metrics (post_*) on a post or Reel.`,
+    `Graph metric names, 1-${String(MAX_METRICS)} per call, e.g. ["page_media_view","page_follows"]: page_* on the Page, post_* on a post or Reel. Names Meta renamed (such as "page_impressions" or "page_fans") are dropped and answered with their replacement. One invalid name can fail the WHOLE call: a name Graph identifies is dropped and listed in rejectedMetrics; otherwise request a suspect name alone.`,
   );
 
 const periodArg = z
@@ -160,7 +171,7 @@ const aggregateArg = z
   .boolean()
   .optional()
   .describe(
-    'True ⇒ return per-metric summaries only and NO per-point rows. Each summary states its `kind` (flow, gauge, unique, unknown) and its `aggregation`, and carries `value` only when one scalar is safe: known flows over disjoint day/month buckets are summed, gauges such as page_follows take the latest value (plus `change`), week/days_28 rolling windows and lifetime counters take the latest window, and unique-audience or unknown day/month series and breakdown maps get aggregation "none" rather than a guess. Use it for wide windows or many metrics when the daily rows would otherwise be truncated.',
+    'True ⇒ per-metric summaries only, NO per-point rows. A summary has `kind`, `aggregation` and, only when one scalar is safe, `value`: flows are summed, gauges, rolling windows and lifetime counters take the latest value, unique audiences and breakdowns get aggregation "none". Use it for wide windows or many metrics.',
   );
 
 const maxRowsArg = z
@@ -196,7 +207,7 @@ const POST_ID_SHAPE = /^\d+(?:_\d+)?$/;
 const BARE_NUMERIC_ID = /^\d+$/;
 
 const BARE_POST_ID_MESSAGE =
-  'Expected the composite "{page-id}_{post-id}" post ID (e.g. "111222333_999"), not a bare number: a bare number is a video or photo ID, or the post half without its Page prefix, and does not resolve on /insights. Pass the `id` facebook_list_posts / facebook_get_post return verbatim; for a Reel or video use facebook_reel_insights with its video ID.';
+  'Expected the composite "{page-id}_{post-id}" post ID (e.g. "111222333_999"), not a bare number: a bare number is a video or photo ID, or the post half without its Page prefix, and does not resolve on /insights. Pass the `id` facebook_list_posts / facebook_get_post return verbatim; for a Reel or video use facebook_get_reel_insights with its video ID.';
 
 const postIdArg = z
   .string()
@@ -208,7 +219,7 @@ const postIdArg = z
   )
   .refine((id) => !BARE_NUMERIC_ID.test(id), BARE_POST_ID_MESSAGE)
   .describe(
-    'The published post to read, as Graph\'s "{page-id}_{post-id}" ID (as returned by facebook_list_posts / facebook_get_post). Permalink URLs and bare numeric IDs are rejected before any request — a bare number is a video/photo ID (see facebook_reel_insights), not a post. The post must belong to the resolved Page, whose token authorizes the read.',
+    'The published post to read, as Graph\'s "{page-id}_{post-id}" ID (as returned by facebook_list_posts / facebook_get_post). Permalink URLs and bare numeric IDs are rejected before any request — a bare number is a video/photo ID (see facebook_get_reel_insights), not a post. The post must belong to the resolved Page, whose token authorizes the read.',
   );
 
 /**
@@ -234,6 +245,21 @@ const insightsArgs = {
   max_rows: maxRowsArg,
   output: exportOutputArg,
 } as const;
+
+/**
+ * The same arguments for the deprecated post tool. The long explanations are not
+ * repeated: the text of a tool that goes away in 1.0 is not worth its bytes.
+ */
+const postInsightsArgs = {
+  ...insightsArgs,
+  metrics: metricsArg.describe('Graph post metric names (post_*), one per entry.'),
+  period: periodArg.describe('As in facebook_get_page_insights; default "lifetime".'),
+  aggregate: aggregateArg.describe('True ⇒ per-metric summaries only, no rows.'),
+  max_rows: maxRowsArg.describe('Lower the row cap for this call.'),
+} as const;
+
+/** The declared part of a Page or Reel result; everything else in it stays open. */
+const insightsResultSchema = readResultSchema({ stable: stableSchema });
 
 // ---------------------------------------------------------------------------
 // Shared handler
@@ -281,7 +307,8 @@ const NUMERIC_COMPOSITE = /^(\d+)_\d+$/;
 function assertPostOnResolvedPage(postId: string, pageId: string): void {
   const postPageId = NUMERIC_COMPOSITE.exec(postId)?.[1];
   if (postPageId === undefined || !/^\d+$/.test(pageId) || postPageId === pageId) return;
-  throw new Error(
+  throw new InsightsArgumentError(
+    'post_id',
     `Post "${postId}" belongs to Page ${postPageId}, but the resolved Page is ${pageId}; its token cannot read another Page's post insights. Pass \`profile\` for Page ${postPageId} (a configured profile key or the raw Page ID — facebook_list_pages lists the Pages this token manages), or pass a post ID of Page ${pageId}.`,
   );
 }
@@ -317,11 +344,7 @@ function assertWindowHasPast(since: string | undefined, nowMs: number): void {
   const tomorrowMs = Date.parse(`${today}T00:00:00Z`) + MS_PER_DAY;
   if (sinceMs <= tomorrowMs) return;
   const message = `Invalid window: \`since\` (${since}) is in the future — today is ${today} (UTC), so no day in the window has happened yet and Graph would answer with empty series that read like an ineligible Page or zero engagement. Pass a \`since\` on or before today.`;
-  throw new GraphApiError(message, {
-    code: 100,
-    httpStatus: 400,
-    action: classifyGraphError({ code: 100, message }),
-  });
+  throw new InsightsArgumentError('since', message);
 }
 
 /**
@@ -370,6 +393,7 @@ async function readInsights(
     // a lone `since` both depend on "now" and must stay testable.
     nowMs: ctx.clock.now(),
   });
+  const stable = toStableInsights(scope, result);
   const object = objectId !== undefined ? { [OBJECT_KEY[scope]]: objectId } : undefined;
   if (input.output === undefined) {
     return shapeFor(ctx, {
@@ -377,6 +401,7 @@ async function readInsights(
       pageId: resolved.pageId,
       ...object,
       contractVersion: INSIGHTS_CONTRACT_VERSION,
+      stable,
       ...result,
     });
   }
@@ -396,6 +421,7 @@ async function readInsights(
     pageId: resolved.pageId,
     ...object,
     contractVersion: INSIGHTS_CONTRACT_VERSION,
+    stable,
     ...withoutRows(result),
     // The cap never applied to the file: every point Graph returned is in it.
     truncated: false,
@@ -419,7 +445,8 @@ export function createInsightsPackage(): PackageSpec {
   // window with no subject is not evidence, and these reads touch neither
   // visitor-authored content nor money — so silence is the honest posture.
   const pageInsights = defineTool({
-    name: 'facebook_page_insights',
+    name: 'facebook_get_page_insights',
+    aliases: ['facebook_page_insights'],
     title: 'Page Insights',
     description:
       'Read Graph insights for one Page in a compact flat shape: one row per ' +
@@ -430,7 +457,11 @@ export function createInsightsPackage(): PackageSpec {
       'stock is never summed, rolling windows are not double-counted, and ' +
       'unique or unknown multi-point metrics are left unaggregated rather than ' +
       'guessed; `derived.followers` reconciles page_follows with daily follows ' +
-      'minus unfollows. Set aggregate:true to omit rows, or output:{format} to ' +
+      'minus unfollows. `stable` repeats the values under keys that keep their ' +
+      'name when Meta renames a metric (views, viewers, followers, ...), each ' +
+      'with `source_metric` and `status` (ok, empty, removed); compare periods ' +
+      'by those keys. `unverified`: mapped from the Meta docs, not checked ' +
+      'live. Set aggregate:true to omit rows, or output:{format} to ' +
       'write the full uncapped series to a CSV/JSON file in FB_EXPORT_DIR and ' +
       'get only its path and the summaries back. The window is ' +
       '[since, until) in Pacific Time, ' +
@@ -441,46 +472,46 @@ export function createInsightsPackage(): PackageSpec {
       'not know. Empty series usually mean the eligibility floor (a Page under ' +
       '100 followers) or a token missing read_insights + the ANALYZE Page task — ' +
       'not zero engagement; the result says which. Reel metrics are NOT available ' +
-      'here: they live on /{video-id}/video_insights — use facebook_reel_insights ' +
+      'here: they live on /{video-id}/video_insights — use facebook_get_reel_insights ' +
       'for those.',
     inputSchema: z.object(insightsArgs),
+    outputSchema: insightsResultSchema,
     annotations: READ_ONLY,
-    handler: async (input, ctx) => readInsights(ctx, input, 'page'),
+    handler: async (input, ctx) =>
+      reportArgumentErrors(() => readInsights(ctx, input, 'page')),
   });
 
   const postInsights = defineTool({
     name: 'facebook_post_insights',
     title: 'Post Insights',
     description:
-      'Read Graph insights for one published post (post_media_view, post_clicks, ' +
-      'post_reactions_by_type_total, video metrics, ...) in the same compact flat ' +
-      'shape as facebook_page_insights: rows plus semantics-aware per-metric ' +
-      'summaries (`total` removed; read `value` and `aggregation`), or ' +
-      'summaries only with aggregate:true (output:{format} writes every row to a ' +
-      'CSV/JSON file instead). The default period is "lifetime" — one ' +
-      'cumulative value per metric. Post metrics lag minutes to hours after ' +
-      'publishing, so empty series on a fresh post are normal and are flagged as ' +
-      'such rather than reported as zeros. Reel metrics are NOT reachable through ' +
-      'this tool: they live on /{video-id}/video_insights, a different edge — a ' +
-      'Reel ID here returns empty series, never Reel numbers. Use ' +
-      'facebook_reel_insights with the VIDEO id instead.',
-    inputSchema: z.object({ ...insightsArgs, post_id: postIdArg }),
+      'Deprecated: for lifetime totals use facebook_get_posts_insights with ' +
+      'post_ids:[id]. Read Graph insights for one published post in the shape of ' +
+      'facebook_get_page_insights; the default period is "lifetime". Post metrics ' +
+      'lag minutes to hours after publishing, so an empty series is not zero. ' +
+      'Reel metrics are NOT reachable here (a Reel ID returns empty series): they ' +
+      'live on /{video-id}/video_insights, so use facebook_get_reel_insights with ' +
+      'the VIDEO id.',
+    inputSchema: z.object({ ...postInsightsArgs, post_id: postIdArg }),
     annotations: READ_ONLY,
-    handler: async (input, ctx) => readInsights(ctx, input, 'post', input.post_id),
+    handler: async (input, ctx) =>
+      reportArgumentErrors(() => readInsights(ctx, input, 'post', input.post_id)),
   });
 
   const reelInsights = defineTool({
-    name: 'facebook_reel_insights',
+    name: 'facebook_get_reel_insights',
+    aliases: ['facebook_reel_insights'],
     title: 'Reel Insights',
     description:
       'Read Graph insights for one Reel from /{video-id}/video_insights — the ' +
-      'edge Reel metrics actually live on, which facebook_post_insights cannot ' +
+      'edge Reel metrics actually live on, which the post insights tools cannot ' +
       'reach. Takes the VIDEO id (digits only, as listed by facebook_list_reels ' +
       'or returned by facebook_create_reel), NOT a "{page-id}_{post-id}" post ID. Same compact ' +
       'shape as the other insights tools: flat rows plus one semantics-aware ' +
       'summary per metric (`total` removed; read `value` and `aggregation`), ' +
       'or summaries only with aggregate:true (output:{format} writes every row to ' +
-      'a CSV/JSON file instead). The default period is "lifetime", ' +
+      'a CSV/JSON file instead). `stable` repeats the values under keys that keep ' +
+      'their name when Meta renames a metric. The default period is "lifetime", ' +
       'because plays and watch time are cumulative counters rather than a daily ' +
       'series. Metric names are their own vocabulary — page/post names do not ' +
       "transfer — and Meta's reference lists blue_reels_play_count, " +
@@ -491,8 +522,10 @@ export function createInsightsPackage(): PackageSpec {
       'usually mean the wrong ID, a Reel that is not PUBLISHED yet, or the usual ' +
       'insights lag — the result says which to check.',
     inputSchema: z.object({ ...insightsArgs, video_id: reelVideoIdArg }),
+    outputSchema: insightsResultSchema,
     annotations: READ_ONLY,
-    handler: async (input, ctx) => readInsights(ctx, input, 'reel', input.video_id),
+    handler: async (input, ctx) =>
+      reportArgumentErrors(() => readInsights(ctx, input, 'reel', input.video_id)),
   });
 
   return {

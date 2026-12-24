@@ -20,7 +20,10 @@ import {
   stableKeyFor,
   stableMetric,
   stableMetricsFor,
+  mergeStableInsights,
+  stableTable,
   toStableInsights,
+  unverifiedFlag,
   type StableInsightEntry,
   type StableInsightsInput,
   type StableMetricLevel,
@@ -86,6 +89,7 @@ test('a source metric with data points is ok and carries the safe scalar', () =>
       value: 140,
       source_metric: 'page_media_view',
       status: 'ok',
+      unverified: true,
       period: 'day',
     },
   ]);
@@ -107,6 +111,7 @@ test('ok with no safe roll-up keeps value null instead of guessing', () => {
     value: null,
     source_metric: 'post_reactions_by_type_total',
     status: 'ok',
+    unverified: true,
     period: 'lifetime',
   });
 });
@@ -127,6 +132,7 @@ test('a valid metric with no data points is empty, not removed', () => {
       value: null,
       source_metric: 'page_daily_follows',
       status: 'empty',
+      unverified: true,
       period: 'day',
     },
   ]);
@@ -149,6 +155,7 @@ test('a requested legacy name is removed (deprecated) under its stable key', () 
       value: null,
       source_metric: 'page_impressions',
       status: 'removed',
+      unverified: true,
       reason: 'deprecated',
     },
   ]);
@@ -168,6 +175,7 @@ test('a legacy name removed with no replacement still lands on its key', () => {
     value: null,
     source_metric: 'post_video_views_unique',
     status: 'removed',
+    unverified: true,
     reason: 'deprecated',
   });
 });
@@ -205,6 +213,7 @@ test('a source metric Graph rejected by position is removed (rejected)', () => {
     value: null,
     source_metric: 'page_daily_unfollows',
     status: 'removed',
+    unverified: true,
     reason: 'rejected',
   });
   assert.equal(entry(stable.entries, 'views')?.status, 'ok');
@@ -226,6 +235,7 @@ test('a source metric Graph omitted from its reply is removed (unavailable)', ()
     value: null,
     source_metric: 'page_views_total',
     status: 'removed',
+    unverified: true,
     reason: 'unavailable',
   });
 });
@@ -384,6 +394,7 @@ test('fetchInsights output projects onto ok, empty, removed and unmapped', async
       value: 7,
       source_metric: 'page_media_view',
       status: 'ok',
+      unverified: true,
       period: 'day',
     },
     {
@@ -391,6 +402,7 @@ test('fetchInsights output projects onto ok, empty, removed and unmapped', async
       value: null,
       source_metric: 'page_fans',
       status: 'removed',
+      unverified: true,
       reason: 'deprecated',
     },
     {
@@ -398,6 +410,7 @@ test('fetchInsights output projects onto ok, empty, removed and unmapped', async
       value: null,
       source_metric: 'page_daily_follows',
       status: 'empty',
+      unverified: true,
       period: 'day',
     },
     {
@@ -405,6 +418,7 @@ test('fetchInsights output projects onto ok, empty, removed and unmapped', async
       value: null,
       source_metric: 'page_views_total',
       status: 'removed',
+      unverified: true,
       reason: 'unavailable',
     },
   ]);
@@ -519,4 +533,66 @@ test('drift guard: every metric the report and the posts table read has a key', 
   const post = [...TOP_POST_METRICS, ...DEFAULT_POSTS_INSIGHTS_METRICS];
   for (const name of page) assert.ok(stableKeyFor('page', name), name);
   for (const name of post) assert.ok(stableKeyFor('post', name), name);
+});
+
+test('no mapping claims a live check that docs/verification.md does not record', () => {
+  // The day a live pass confirms a name, set `verifiedLive` and update this list.
+  assert.deepEqual(
+    STABLE_INSIGHTS_SCHEMA.filter((def) => def.verifiedLive !== undefined),
+    [],
+  );
+});
+
+test('mergeStableInsights joins two reads of one object in table order', () => {
+  const day = toStableInsights('page', read({ queriedMetrics: ['page_follows', 'a'] }));
+  const reach = toStableInsights(
+    'page',
+    read({
+      queriedMetrics: [REACH_METRIC, 'page_follows', 'a', 'b'],
+      metrics: [summary(REACH_METRIC, 1, 9), summary('page_follows', 1, 5)],
+    }),
+  );
+  const merged = mergeStableInsights(day, reach);
+  assert.deepEqual(
+    merged.entries.map((e) => [e.key, e.status]),
+    [
+      ['viewers', 'ok'],
+      ['followers', 'removed'],
+    ],
+    'the first read keeps its own entry',
+  );
+  assert.deepEqual(merged.unmapped, ['a', 'b']);
+});
+
+test('stableTable reports the best status any row had', () => {
+  const of = (points: number | undefined) =>
+    toStableInsights(
+      'post',
+      read({
+        queriedMetrics: ['post_clicks'],
+        metrics: points === undefined ? [] : [summary('post_clicks', points, points)],
+      }),
+    );
+  const status = (...rows: (number | undefined)[]) =>
+    stableTable('post', rows.map(of)).columns.map((c) => [c.status, c.reason ?? null]);
+  assert.deepEqual(status(undefined, 0, 3), [['ok', null]]);
+  assert.deepEqual(status(undefined, 0), [['empty', null]]);
+  assert.deepEqual(status(undefined), [['removed', 'unavailable']]);
+  assert.deepEqual(status(), []);
+});
+
+test('a recorded live check removes the unverified flag, in a table too', () => {
+  assert.deepEqual(unverifiedFlag({}), { unverified: true });
+  assert.deepEqual(unverifiedFlag({ verifiedLive: 'v26.0' }), {});
+  const table = stableTable('post', [
+    {
+      schema_version: INSIGHTS_SCHEMA_VERSION,
+      level: 'post',
+      entries: [{ key: 'clicks', source_metric: 'post_clicks', status: 'ok', value: 1 }],
+      unmapped: [],
+    },
+  ]);
+  assert.deepEqual(table.columns, [
+    { key: 'clicks', source_metric: 'post_clicks', status: 'ok' },
+  ]);
 });

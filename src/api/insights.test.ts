@@ -464,6 +464,7 @@ test('checkWindow echoes the window and computes an exclusive [since, until) day
     until: '2026-07-10',
     days: 9,
     boundary: '[since, until)',
+    until_inclusive: false,
     timezone: 'UTC',
   });
 });
@@ -473,10 +474,12 @@ test('checkWindow measures a lone since against today and omits days without sin
   assert.deepEqual(checkWindow({ scope: 'post', until: '2026-07-10', nowMs: NOW }), {
     until: '2026-07-10',
     boundary: '[since, until)',
+    until_inclusive: false,
     timezone: 'UTC',
   });
   assert.deepEqual(checkWindow({ scope: 'post', nowMs: NOW }), {
     boundary: '[since, until)',
+    until_inclusive: false,
     timezone: 'UTC',
   });
   // A lone since of today is an open, still-filling window, not an error.
@@ -522,6 +525,7 @@ test('checkWindow rejects a calendar date that does not exist instead of rolling
       until: '2024-03-01',
       days: 1,
       boundary: '[since, until)',
+      until_inclusive: false,
       timezone: 'UTC',
     },
   );
@@ -782,6 +786,7 @@ test('fetchInsights defaults the period per scope; a Page always states its wind
   // A Page's daily buckets are Pacific Time, so its window is always echoed.
   assert.deepEqual(page.window, {
     boundary: '[since, until)',
+    until_inclusive: false,
     timezone: 'America/Los_Angeles',
   });
 
@@ -849,6 +854,7 @@ test('fetchInsights returns flat rows plus summaries in series mode', async () =
     since: '2026-07-01',
     days: 19,
     boundary: '[since, until)',
+    until_inclusive: false,
     timezone: 'America/Los_Angeles',
   });
   assert.ok(result.notes.includes(PERIOD_BOUNDARY_NOTE));
@@ -1142,7 +1148,7 @@ test('fetchInsights explains an all-empty post result as lag, or a Reel', async 
   assert.match(POST_EMPTY_NOTE, /video_insights/, 'Reels are named as living elsewhere');
   assert.match(
     POST_EMPTY_NOTE,
-    /facebook_reel_insights/,
+    /facebook_get_reel_insights/,
     'and the tool that actually reaches them is named',
   );
 });
@@ -1771,7 +1777,7 @@ test('a Page metric rejected on the post edge is named as a Page metric, not a t
     }),
   );
   assert.match(err.message, /"page_media_view" is a Page-level metric/);
-  assert.match(err.message, /facebook_page_insights/);
+  assert.match(err.message, /facebook_get_page_insights/);
   assert.doesNotMatch(err.message, /either a typo or unsupported/);
 });
 
@@ -1791,7 +1797,7 @@ test('a post metric rejected on the Page edge is named as a post metric', async 
     fetchInsights(fake.fn, pageRequest({ metrics: ['post_clicks'] })),
   );
   assert.match(err.message, /"post_clicks" is a post-level metric/);
-  assert.match(err.message, /facebook_post_insights/);
+  assert.match(err.message, /facebook_get_posts_insights/);
   assert.doesNotMatch(err.message, /either a typo or unsupported/);
 });
 
@@ -1912,6 +1918,7 @@ test('previousWindow is the same-length window ending where this one starts', ()
     until: '2026-07-01',
     days: 7,
     boundary: '[since, until)',
+    until_inclusive: false,
     timezone: 'America/Los_Angeles',
   });
   assert.equal(previousWindow(checkWindow({ scope: 'page', nowMs: NOW })), undefined);

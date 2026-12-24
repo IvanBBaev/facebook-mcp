@@ -30,7 +30,7 @@
 //     result is EXPLAINED (publish lag / "Reel metrics live on the other edge")
 //     instead of looking like zero engagement. The Page-only eligibility note
 //     must not leak onto a post.
-//   * insights/reel-guardrail — the newly shipped `facebook_reel_insights`
+//   * insights/reel-guardrail — the newly shipped `facebook_get_reel_insights`
 //     refuses a `{page-id}_{post-id}` composite in its INPUT SCHEMA, before any
 //     Graph call, and the refusal points at the VIDEO id. No Reel is created
 //     here: Reel creation consumes the 30-per-24h budget and is owned by another
@@ -75,7 +75,7 @@ const PAGE_SERIES_METRIC = 'page_media_view';
 const POST_METRIC = 'post_media_view';
 
 /**
- * A Reel metric taken from `facebook_reel_insights`'s own description. That
+ * A Reel metric taken from `facebook_get_reel_insights`'s own description. That
  * list is explicitly "examples, not a whitelist", so a Graph rejection of this
  * name is reported and tolerated below rather than failed.
  */
@@ -227,7 +227,7 @@ registerSmoke({
       until: utcDay(2),
     };
 
-    const series = await ctx.callTool('facebook_page_insights', request);
+    const series = await ctx.callTool('facebook_get_page_insights', request);
 
     ctx.assert(
       series.pageId === ctx.pages.readPageId,
@@ -300,7 +300,7 @@ registerSmoke({
 
     // The cross-check: the SAME window, totals only. No fixture can prove these
     // two code paths agree on live data — only reading both can.
-    const totals = await ctx.callTool('facebook_page_insights', {
+    const totals = await ctx.callTool('facebook_get_page_insights', {
       ...request,
       aggregate: true,
     });
@@ -371,7 +371,7 @@ registerSmoke({
   effects: 'none',
   packages: ['reader', 'insights'],
   run: async (ctx) => {
-    const capped = await ctx.callTool('facebook_page_insights', {
+    const capped = await ctx.callTool('facebook_get_page_insights', {
       profile: ctx.profile,
       metrics: [PAGE_SERIES_METRIC],
       period: 'day',
@@ -467,7 +467,7 @@ registerSmoke({
   run: async (ctx) => {
     // `callToolRaw`, because one of the two legitimate live outcomes IS a tool
     // error and this smoke asserts on its text rather than being killed by it.
-    const { payload, isError } = await ctx.callToolRaw('facebook_page_insights', {
+    const { payload, isError } = await ctx.callToolRaw('facebook_get_page_insights', {
       profile: ctx.profile,
       metrics: [PAGE_SERIES_METRIC, BOGUS_METRIC],
       period: 'day',
@@ -611,7 +611,7 @@ registerSmoke({
         expect: /just-published post/,
         // The lag AND the Reels edge, because "empty" has two common causes and
         // they need different fixes.
-        phrases: ['video_insights', 'facebook_reel_insights'],
+        phrases: ['video_insights', 'facebook_get_reel_insights'],
         forbidden: [/eligibility floor/],
       });
       ctx.log.step(`post ${newest.id} has no data points yet, and the result says why`);
@@ -635,7 +635,7 @@ registerSmoke({
 registerSmoke({
   id: 'insights/reel-guardrail',
   phase: 1,
-  title: 'facebook_reel_insights refuses a post composite before any Graph call',
+  title: 'facebook_get_reel_insights refuses a post composite before any Graph call',
   page: 'read',
   writes: false,
   effects: 'none',
@@ -644,7 +644,7 @@ registerSmoke({
     // 1. The negative half. Costs nothing: the composite never leaves the
     //    server, so this half runs even on a Page with no Reels at all.
     const composite = `${ctx.pages.readPageId}_1234567890`;
-    const rejected = await ctx.callToolRaw('facebook_reel_insights', {
+    const rejected = await ctx.callToolRaw('facebook_get_reel_insights', {
       profile: ctx.profile,
       video_id: composite,
       metrics: [REEL_METRIC],
@@ -652,7 +652,7 @@ registerSmoke({
 
     ctx.assert(
       rejected.isError === true,
-      `facebook_reel_insights accepted the post composite ${composite}`,
+      `facebook_get_reel_insights accepted the post composite ${composite}`,
     );
     const message = String(rejected.payload?.error ?? '');
     ctx.assert(
@@ -709,7 +709,7 @@ registerSmoke({
       ctx.log.step('read Page has no Reels (this smoke never creates one)');
       ctx.notExercised(
         'only the negative half ran: with no Reel to read, nothing proved that the id ' +
-          'space facebook_list_reels hands out is the one facebook_reel_insights ' +
+          'space facebook_list_reels hands out is the one facebook_get_reel_insights ' +
           'accepts, and the live /video_insights read never happened. The guard was ' +
           'shown to REFUSE a composite, never to ACCEPT a real video id.',
       );
@@ -721,10 +721,10 @@ registerSmoke({
     // be accepted verbatim by the Reel insights schema.
     ctx.assert(
       typeof reel.id === 'string' && /^\d+$/.test(reel.id),
-      `facebook_list_reels returned id ${String(reel.id)}, which facebook_reel_insights would refuse`,
+      `facebook_list_reels returned id ${String(reel.id)}, which facebook_get_reel_insights would refuse`,
     );
 
-    const read = await ctx.callToolRaw('facebook_reel_insights', {
+    const read = await ctx.callToolRaw('facebook_get_reel_insights', {
       profile: ctx.profile,
       video_id: reel.id,
       metrics: [REEL_METRIC],

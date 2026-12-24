@@ -76,15 +76,17 @@ export function measureListing(registry, toMcpTool) {
  *
  * @param {string} [buildDir] Compiled output; defaults to `<repo>/build`.
  * @returns {Promise<Array<{profile: string, tools: number, bytes: number,
- *   descriptionBytes: number, inputSchemaBytes: number, outputSchemaBytes: number}>>}
+ *   descriptionBytes: number, inputSchemaBytes: number, outputSchemaBytes: number,
+ *   instructionsBytes: number}>>}
  */
 export async function measureProfiles(buildDir = join(REPO_ROOT, 'build')) {
   const load = (...parts) => import(pathToFileURL(join(buildDir, ...parts)).href);
-  const [toolsIndex, mcp, core, schema] = await Promise.all([
+  const [toolsIndex, mcp, core, schema, instructions] = await Promise.all([
     load('tools', 'index.js'),
     load('mcp', 'index.js'),
     load('core', 'index.js'),
     load('server', 'schema.js'),
+    load('server', 'instructions.js'),
   ]);
 
   const packages = Object.entries(toolsIndex)
@@ -100,7 +102,15 @@ export async function measureProfiles(buildDir = join(REPO_ROOT, 'build')) {
       loadEnvFile: false,
     });
     const registry = mcp.createRegistry(packages, settings);
-    return { profile, ...measureListing(registry, schema.toMcpTool) };
+    return {
+      profile,
+      ...measureListing(registry, schema.toMcpTool),
+      // Reported only: `src/server/instructions.test.ts` holds its own limit.
+      instructionsBytes: Buffer.byteLength(
+        instructions.buildInstructions(registry, settings),
+        'utf8',
+      ),
+    };
   });
 }
 
@@ -209,7 +219,16 @@ export function formatBudget(budget) {
 
 function renderTable(measured, budget) {
   const rows = [
-    ['profile', 'tools', 'bytes', '~tokens', 'ceiling', 'target', 'over target'],
+    [
+      'profile',
+      'tools',
+      'bytes',
+      '~tokens',
+      'ceiling',
+      'target',
+      'over target',
+      'instructions',
+    ],
   ];
   for (const m of measured) {
     const target = budget.targets[m.profile];
@@ -221,6 +240,7 @@ function renderTable(measured, budget) {
       String(budget.ceilings[m.profile] ?? '-'),
       String(target ?? '-'),
       target === undefined ? '-' : String(Math.max(0, m.bytes - target)),
+      String(m.instructionsBytes),
     ]);
   }
   const widths = rows[0].map((_, i) => Math.max(...rows.map((r) => r[i].length)));

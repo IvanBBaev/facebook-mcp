@@ -345,8 +345,16 @@ the same envelope, documented once, without advertising it.
   the DSA fields, so the guidance is right whichever code live check D4 records.
 - **ARC-13:** closed. The remaining cache in `src/server/handlers.ts` holds gate instances of one
   server, which is where it belongs.
-- **`facebook_post_insights`:** stays a separate, deprecated tool in 0.9 and is removed in 1.0. An
-  alias is a pure rename and cannot turn `post_id` into `post_ids`.
+- **`facebook_post_insights`:** stays a separate, deprecated tool in 0.9. An alias is a pure rename
+  and cannot turn `post_id` into `post_ids`. It is removed only once
+  `facebook_get_posts_insights` can also read a period and a date window; today that tool returns
+  lifetime totals only, so removing the old one would lose a function (found in L2.insights).
+- **`FB_ADS_BUDGET_CEILING` on activation (L2.ads):** the ceiling applies to each budget, not to
+  their sum. The read of a campaign's ad sets does not say which of them are paused, so a sum would
+  refuse campaigns that hold old, paused ad sets. The approval shows the total worst case.
+- **Doctor severity of a missing ceiling:** a warning. The ads package still reads without it.
+- **`facebook_block_user`:** not outbound. It sends no text, and SD-2 keeps the text-free verbs in
+  one call.
 - **Tool-name literals in `src/core/auth.ts` and `src/core/errors.ts`:** move to
   `src/core/tool-names.ts` in I06.
 

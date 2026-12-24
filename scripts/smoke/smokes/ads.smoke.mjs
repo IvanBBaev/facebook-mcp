@@ -394,7 +394,7 @@ registerSmoke({
     // proves the path, and the one least likely to be pushed onto the async
     // route by size alone. Which route it takes is the account's call, not the
     // smoke's — both are asserted below.
-    const insights = await ctx.callTool('facebook_ads_insights', {
+    const insights = await ctx.callTool('facebook_get_ads_insights', {
       date_preset: 'last_7d',
       time_increment: 'all_days',
       limit: 5,
@@ -453,7 +453,7 @@ registerSmoke({
     // and tells the caller when to stop (CC-ADS-5). A smoke that polled to
     // completion would be asserting Meta's queue latency, not this server's
     // behaviour — and would hang a run for as long as Meta felt like.
-    const status = await ctx.callTool('facebook_ads_report_status', {
+    const status = await ctx.callTool('facebook_get_ads_report_status', {
       report_run_id: insights.reportRunId,
     });
     ctx.assert(
@@ -485,7 +485,7 @@ registerSmoke({
 // The parent chain
 // ---------------------------------------------------------------------------
 //
-// `facebook_list_adsets` and `facebook_list_ads` are answered by the same handler
+// `facebook_list_ad_sets` and `facebook_list_ads` are answered by the same handler
 // as `facebook_list_campaigns` (`listLevel`, src/tools/ads.ts), so the envelope is
 // already proven by `ads/read-surface`. What is NOT proven by it is everything the
 // level itself decides: which fields each level asks Graph for, and the parent ids
@@ -504,11 +504,11 @@ registerSmoke({
   requires: ['FB_AD_ACCOUNT_ID'],
   run: checkingAdsVersion(async (ctx) => {
     // ---- 1. ad sets: the level that owns budget and schedule -------------
-    const adsetPage = await ctx.callTool('facebook_list_adsets', {
+    const adsetPage = await ctx.callTool('facebook_list_ad_sets', {
       limit: LISTING_LIMIT,
     });
     const adsets = assertListing(ctx, adsetPage, {
-      tool: 'facebook_list_adsets',
+      tool: 'facebook_list_ad_sets',
       level: 'adset',
       limit: LISTING_LIMIT,
     });
@@ -523,7 +523,7 @@ registerSmoke({
       // unanswerable without opening Ads Manager.
       ctx.assert(
         typeof record.campaign_id === 'string' && record.campaign_id.length > 0,
-        `facebook_list_adsets (${record.id}): no campaign_id — the ad set names no parent`,
+        `facebook_list_ad_sets (${record.id}): no campaign_id — the ad set names no parent`,
       );
       // `targeting` is kept out of the listing field set deliberately: one spec can
       // outweigh the entire result budget, so a page of ten would come back trimmed
@@ -531,7 +531,7 @@ registerSmoke({
       // nothing to do with the listing.
       ctx.assert(
         record.targeting === undefined,
-        `facebook_list_adsets (${record.id}): a targeting spec rode along in a listing that ` +
+        `facebook_list_ad_sets (${record.id}): a targeting spec rode along in a listing that ` +
           'does not ask for one — a page of these is what blows the result budget',
       );
     }
@@ -541,7 +541,7 @@ registerSmoke({
       // which Graph hides, as the listing's own note says). It is still not
       // evidence: with no ad set there is no campaign id to resolve.
       ctx.notExercised(
-        'facebook_list_adsets returned no ad sets, so nothing here proves an ad set names ' +
+        'facebook_list_ad_sets returned no ad sets, so nothing here proves an ad set names ' +
           'its campaign, nor that the campaign id it names resolves to a campaign on the ' +
           'same ad account',
       );
@@ -729,9 +729,9 @@ registerSmoke({
         'neither of the others; those come from Graph, so the id may have reached the wire',
     );
 
-    // 2. A report run id that is not a run id. `facebook_ads_report_status` only
-    //    ever accepts the digits `facebook_ads_insights` handed back.
-    const run = await ctx.callToolRaw('facebook_ads_report_status', {
+    // 2. A report run id that is not a run id. `facebook_get_ads_report_status` only
+    //    ever accepts the digits `facebook_get_ads_insights` handed back.
+    const run = await ctx.callToolRaw('facebook_get_ads_report_status', {
       report_run_id: 'run-42',
     });
     ctx.assert(run.isError === true, 'a non-numeric report_run_id was accepted');

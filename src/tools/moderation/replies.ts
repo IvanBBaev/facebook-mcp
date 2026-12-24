@@ -6,7 +6,11 @@ import { z } from 'zod';
 
 import type { FbRequestFn } from '../../core/index.js';
 import { GraphApiError } from '../../core/index.js';
-import { replyToComment, type CommentScope } from '../../api/comments.js';
+import {
+  messageFingerprint,
+  replyToComment,
+  type CommentScope,
+} from '../../api/comments.js';
 import {
   MediaSourceError,
   digestLocalMedia,
@@ -16,7 +20,7 @@ import {
 } from '../../api/media-photos.js';
 import { APPLIED_VERDICT, ATTEMPTED_VERDICT, defineTool } from '../../mcp/index.js';
 
-import { executeWrite, writeArgs } from '../shared.js';
+import { confirmableWriteArgs, executeWrite, gateArgs } from '../shared.js';
 import { messageOrSavedReply, savedReplyIdArg } from '../saved-replies.js';
 
 import {
@@ -27,9 +31,9 @@ import {
   MAX_COMMENT_MESSAGE_CHARS,
   messageArg,
   classifyWriteFailure,
-  truncate,
   scopeOf,
 } from './common.js';
+import { outgoingText, outgoingUrl } from './evidence.js';
 
 /**
  * The one attachment a reply can carry next to (or instead of) its text (V14).
@@ -176,7 +180,7 @@ export async function prepareReplyAttachment(
   return { kind: attachment.kind, url: attachment.url };
 }
 
-/** How a preview names a reply attachment: its kind, never the URL or the bytes. */
+/** How a summary (journaled) names a reply attachment: its kind, never its URL. */
 export function attachmentLabel(attachment: ReplyAttachment): string {
   if (attachment.kind !== 'photo_path') {
     return attachment.kind === 'image_url' ? 'a photo (by URL)' : 'a GIF (by URL)';
@@ -237,14 +241,14 @@ export function createReplyToCommentTool() {
     description:
       'Post a PUBLIC reply under a comment — visible to everyone who can see the ' +
       'thread. Takes `message`, an `attachment` (photo URL, GIF URL or a local ' +
-      'photo under FB_MEDIA_DIR), or both. For a private message to the commenter use facebook_private_reply ' +
-      'instead. Always previews first: apply needs the `plan_id` of that preview. ' +
+      'photo under FB_MEDIA_DIR), or both. For a private message to the commenter use facebook_send_private_reply ' +
+      'instead. Plan-first: apply needs `plan_id`. ' +
       'Additive and reversible by deleting the reply, but NOT idempotent: ' +
       'if the response is lost, verify with facebook_list_comments before retrying, ' +
       'or you will post twice. Needs a PAGE token with pages_manage_engagement and ' +
       'the MODERATE task.',
     inputSchema: z.object({
-      ...writeArgs,
+      ...confirmableWriteArgs,
       comment_id: commentIdArg,
       message: messageArg.optional(),
       saved_reply_id: savedReplyIdArg.optional(),
@@ -282,7 +286,8 @@ export function createReplyToCommentTool() {
         MAX_COMMENT_MESSAGE_CHARS,
       );
       const savedReplyId = input.saved_reply_id;
-      const text = message !== undefined ? `"${truncate(message, 300)}"` : '(no text)';
+      const text =
+        message !== undefined ? `${String(message.length)} characters` : 'no text';
       return executeWrite(ctx, {
         tool: 'facebook_reply_to_comment',
         tier: TIERS.facebook_reply_to_comment,
@@ -290,6 +295,7 @@ export function createReplyToCommentTool() {
         // comment it answers (SEC-01): the package's apply default must not post
         // it unseen, so apply is bound to a previewed plan.
         requirePlanId: true,
+        outbound: true,
         pageId: resolved.pageId,
         resolvedPage: resolved,
         // A local photo's size and hash join the bound params, so a plan built
@@ -299,8 +305,7 @@ export function createReplyToCommentTool() {
           ...(message !== undefined ? { message } : {}),
           ...(attachment !== undefined ? { attachment } : {}),
         },
-        ...(input.apply !== undefined ? { apply: input.apply } : {}),
-        ...(input.plan_id !== undefined ? { planId: input.plan_id } : {}),
+        ...gateArgs(input),
         summary:
           `Post a public reply to comment ${input.comment_id} as Page ` +
           `${resolved.pageId}: ${text}` +
@@ -311,6 +316,10 @@ export function createReplyToCommentTool() {
             'facebook_list_comments before retrying.',
         ],
         notPerformedNotice: 'This was a dry run — no reply was posted.',
+        evidence: [
+          ...outgoingText(ctx.redactor, 'Reply text', message),
+          ...outgoingUrl(input.attachment?.url),
+        ],
         // Additive: there is no prior state to diverge from. A comment deleted in
         // the meantime is a hard error, not a no-op — there is nothing to reply to.
         perform: () =>
@@ -325,10 +334,14 @@ export function createReplyToCommentTool() {
         // public already, so it is `attempted`, not `applied` — the response,
         // never the request, decides what the journal records.
         classifyResult: replyVerdict,
-        // The attachment's kind only — never its URL or path.
+        // Length and digest of the text (LEG-02) and the attachment's kind: never
+        // the text, the URL or the path.
         metadata: {
           commentId: input.comment_id,
           messageChars: message?.length ?? 0,
+          ...(message !== undefined
+            ? { messageFingerprint: messageFingerprint(message) }
+            : {}),
           ...(savedReplyId !== undefined ? { savedReplyId } : {}),
           ...(attachment !== undefined ? { attachmentKind: attachment.kind } : {}),
         },

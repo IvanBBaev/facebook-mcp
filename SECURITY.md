@@ -82,7 +82,7 @@ These are properties the design commits to; grounded in the corpus:
 - **Tiered plan-and-apply write gating with an out-of-band confirmation gate.**
   Write tools default to a validating dry-run preview that performs zero network
   mutations. Reversible writes may be applied via an explicit signal; but
-  **irreversible (delete) and spend (ads) actions require an out-of-band
+  **irreversible (a delete, a direct message) and spend (ads) actions require an out-of-band
   confirmation the model cannot supply itself** (MCP elicitation where supported,
   an operator fallback otherwise), and this tier is **never** bypassed by the
   `FB_WRITE_MODE` environment flag. With `FB_CONFIRM_TOKEN_MODE=code` the
@@ -108,7 +108,8 @@ These are properties the design commits to; grounded in the corpus:
   Messenger inbox is reading text written by strangers, and the default package
   profile can also post as the Page in that same session. Run such a session
   with a read-only profile (`FB_TOOL_PACKAGES_READONLY`), or with an MCP client that
-  supports elicitation so a human sees each confirmation. From 0.9.0 on, the
+  supports elicitation so a human sees each confirmation. From 0.9.0 on, every
+  `facebook_send_message` asks a human, whatever was read before. From 0.9.0 on, the
   free-text moderation verbs (`facebook_reply_to_comment`,
   `facebook_comment_on_post`, `facebook_edit_comment`,
   `facebook_reply_and_hide_comment`) are plan-first: they always return a

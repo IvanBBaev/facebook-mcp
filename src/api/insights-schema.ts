@@ -15,8 +15,8 @@
 // a breaking change.
 //
 // Expand only: nothing here changes the raw `metrics` / `rows` an insights read
-// returns. Callers (lane L2.insights) put the stable view ALONGSIDE them. The
-// spec for adopting it is `docs/insights-schema.md`.
+// returns. The insights tools put the stable view ALONGSIDE them, as `stable`.
+// The contract is described in `docs/insights-schema.md`.
 //
 // Layering: api layer. Imports only TYPES from `./insights.js`, so the table and
 // the projection carry no runtime dependency on the insights read itself.
@@ -84,12 +84,12 @@ export interface StableMetricDefinition {
    */
   readonly legacyMetrics: readonly string[];
   /**
-   * True when the source name comes from the code and Meta's reference but has
-   * not been confirmed by a live read on the pinned version (doc 12, M1). The
-   * status projection treats it like any other key; the flag is for the doc and
-   * the 1.0 live pass.
+   * Graph version on which a live read confirmed that `sourceMetric` is served
+   * and means this key, e.g. `v26.0`. Absent ⇒ the mapping rests on Meta's
+   * reference only and every entry read through it says `unverified: true`
+   * (META-12). Set it only from a result recorded in `docs/verification.md`.
    */
-  readonly unverified?: boolean;
+  readonly verifiedLive?: string;
   /** One sentence on what the key counts. */
   readonly description: string;
 }
@@ -134,6 +134,11 @@ export interface StableInsightEntry {
   readonly period?: string;
   /** Present iff `status` is `removed`. */
   readonly reason?: StableRemovedReason;
+  /**
+   * Present while no live read has confirmed the key's mapping. The key name is
+   * stable; which Graph metric feeds it may still be corrected.
+   */
+  readonly unverified?: true;
 }
 
 /**
@@ -158,6 +163,25 @@ export interface StableInsights {
    */
   readonly unmapped: readonly string[];
 }
+
+/** One stable key over several reads: an entry without a value of its own. */
+export type StableInsightColumn = Omit<StableInsightEntry, 'value' | 'period'>;
+
+/**
+ * The stable view of a table of reads of one level (one read per post): what each
+ * key was read from, once for the table. The values are per row
+ * ({@link stableValues}).
+ */
+export interface StableInsightsTable {
+  readonly schema_version: typeof INSIGHTS_SCHEMA_VERSION;
+  readonly level: StableMetricLevel;
+  /** `status` is the best one any row had: `ok`, else `empty`, else `removed`. */
+  readonly columns: readonly StableInsightColumn[];
+  readonly unmapped: readonly string[];
+}
+
+/** Stable key to value for one row; see {@link stableValues}. */
+export type StableValues = Readonly<Partial<Record<StableMetricKey, number | null>>>;
 
 // ---------------------------------------------------------------------------
 // 2. The stable map
@@ -250,7 +274,6 @@ export const STABLE_INSIGHTS_SCHEMA: readonly StableMetricDefinition[] = [
     periods: PAGE_DAY,
     kind: 'flow',
     legacyMetrics: ['page_fan_removes'],
-    unverified: true,
     description: 'Unfollows in the window.',
   },
   {
@@ -287,7 +310,6 @@ export const STABLE_INSIGHTS_SCHEMA: readonly StableMetricDefinition[] = [
     periods: PAGE_DAY,
     kind: 'flow',
     legacyMetrics: [],
-    unverified: true,
     description: 'Total time the Page’s videos were watched.',
   },
 
@@ -383,7 +405,6 @@ export const STABLE_INSIGHTS_SCHEMA: readonly StableMetricDefinition[] = [
     periods: LIFETIME,
     kind: 'flow',
     legacyMetrics: [],
-    unverified: true,
     description: 'Total time the Reel was watched.',
   },
   {
@@ -393,7 +414,6 @@ export const STABLE_INSIGHTS_SCHEMA: readonly StableMetricDefinition[] = [
     periods: LIFETIME,
     kind: 'gauge',
     legacyMetrics: [],
-    unverified: true,
     description: 'Average watch time per play.',
   },
   {
@@ -403,7 +423,6 @@ export const STABLE_INSIGHTS_SCHEMA: readonly StableMetricDefinition[] = [
     periods: LIFETIME,
     kind: 'breakdown',
     legacyMetrics: [],
-    unverified: true,
     description: 'Reactions by type (a map). No scalar: the value is null.',
   },
   {
@@ -413,7 +432,6 @@ export const STABLE_INSIGHTS_SCHEMA: readonly StableMetricDefinition[] = [
     periods: LIFETIME,
     kind: 'breakdown',
     legacyMetrics: [],
-    unverified: true,
     description: 'Comments and shares (a map). No scalar: the value is null.',
   },
 ];
@@ -462,11 +480,22 @@ export function stableKeyFor(
 // 4. The pure projection
 // ---------------------------------------------------------------------------
 
+/** The flag of an entry read through `def`; gone once a live read is recorded. */
+export function unverifiedFlag(def: Pick<StableMetricDefinition, 'verifiedLive'>): {
+  readonly unverified?: true;
+} {
+  return def.verifiedLive === undefined ? { unverified: true } : {};
+}
+
 function entryForSource(
   def: StableMetricDefinition,
   read: StableInsightsInput,
 ): StableInsightEntry {
-  const base = { key: def.key, source_metric: def.sourceMetric } as const;
+  const base = {
+    key: def.key,
+    source_metric: def.sourceMetric,
+    ...unverifiedFlag(def),
+  } as const;
   const rejected = (read.rejectedMetrics ?? []).some(
     (r) => canonical(r.metric) === def.sourceMetric,
   );
@@ -538,6 +567,7 @@ export function toStableInsights(
         source_metric: legacy,
         status: 'removed',
         reason: 'deprecated',
+        ...unverifiedFlag(def),
       });
     }
   }
@@ -549,4 +579,75 @@ export function toStableInsights(
   const unmapped = requested.filter((name) => stableKeyFor(level, name) === undefined);
 
   return { schema_version: INSIGHTS_SCHEMA_VERSION, level, entries, unmapped };
+}
+
+/** Position of a key in its level's table. */
+function tableOrder(level: StableMetricLevel, key: StableMetricKey): number {
+  return stableMetricsFor(level).findIndex((def) => def.key === key);
+}
+
+/**
+ * One view out of several reads of the SAME object that asked for different keys
+ * (the Page report reads reach apart from the daily metrics). A key two reads
+ * touched keeps the first one's entry.
+ */
+export function mergeStableInsights(
+  first: StableInsights,
+  ...others: readonly StableInsights[]
+): StableInsights {
+  const entries = [...first.entries];
+  for (const entry of others.flatMap((view) => view.entries)) {
+    if (!entries.some((known) => known.key === entry.key)) entries.push(entry);
+  }
+  entries.sort((a, b) => tableOrder(first.level, a.key) - tableOrder(first.level, b.key));
+  return {
+    ...first,
+    entries,
+    unmapped: [...new Set([first, ...others].flatMap((view) => view.unmapped))],
+  };
+}
+
+const STATUS_RANK: Readonly<Record<StableInsightStatus, number>> = {
+  ok: 0,
+  empty: 1,
+  removed: 2,
+};
+
+/** The table-level half of the stable view of several objects of one level. */
+export function stableTable(
+  level: StableMetricLevel,
+  views: readonly StableInsights[],
+): StableInsightsTable {
+  const best = new Map<StableMetricKey, StableInsightEntry>();
+  for (const entry of views.flatMap((view) => view.entries)) {
+    const known = best.get(entry.key);
+    if (known === undefined || STATUS_RANK[entry.status] < STATUS_RANK[known.status]) {
+      best.set(entry.key, entry);
+    }
+  }
+  return {
+    schema_version: INSIGHTS_SCHEMA_VERSION,
+    level,
+    columns: [...best.values()]
+      .sort((a, b) => tableOrder(level, a.key) - tableOrder(level, b.key))
+      .map(({ key, source_metric, status, reason, unverified }) => ({
+        key,
+        source_metric,
+        status,
+        ...(reason !== undefined ? { reason } : {}),
+        ...(unverified !== undefined ? { unverified } : {}),
+      })),
+    unmapped: [...new Set(views.flatMap((view) => view.unmapped))],
+  };
+}
+
+/**
+ * The row-level half: only the keys this object answered (`ok`). A key that is
+ * `null` has data but no safe scalar (a breakdown); a key that is absent has no
+ * data for this row.
+ */
+export function stableValues(view: StableInsights): StableValues {
+  return Object.fromEntries(
+    view.entries.filter((e) => e.status === 'ok').map((e) => [e.key, e.value]),
+  );
 }

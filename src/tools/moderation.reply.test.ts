@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { fbErr, fbOk } from '../core/fakes/index.js';
 import { GraphApiError } from '../core/index.js';
 import type { JsonRequest } from '../core/index.js';
+import { messageFingerprint } from '../api/comments.js';
 import { TAINT_BEGIN, TAINT_END } from '../mcp/index.js';
 import {
   INJECTION,
@@ -57,7 +58,12 @@ test('a reversible reply previews and touches nothing when the mode is plan', as
   assert.equal(payload.tier, 'reversible');
   assert.equal(payload.planId, 'plan-1');
   assert.equal(payload.pageId, PAGE.pageId);
-  assert.ok(str(payload.summary).includes('Thanks for the feedback!'));
+  assert.ok(str(payload.summary).includes('24 characters'));
+  assert.deepEqual(
+    payload.evidence,
+    [{ label: 'Reply text', value: 'Thanks for the feedback!', trusted: true }],
+    'the text is shown to the approver, not put in the journaled summary',
+  );
   assert.ok(str(payload.nextStep).includes('plan_id:"plan-1"'));
   assert.ok(str(payload.notPerformedNotice).includes('no reply was posted'));
   assert.ok(arr(payload.warnings).some((w) => str(w).includes('PUBLIC')));
@@ -101,7 +107,11 @@ test('the package apply default never posts a free-text reply without a plan_id'
   assert.equal(entry.tool, 'facebook_reply_to_comment');
   assert.equal(entry.outcome, 'applied');
   assert.equal(entry.pageId, PAGE.pageId);
-  assert.deepEqual(entry.metadata, { commentId: 'c1', messageChars: 24 });
+  assert.deepEqual(entry.metadata, {
+    commentId: 'c1',
+    messageChars: 24,
+    messageFingerprint: messageFingerprint('Thanks for the feedback!'),
+  });
 });
 
 test('a reply acknowledged without an id is not applied and journalled attempted', async () => {
@@ -350,7 +360,8 @@ test('a comment on a post previews the post excerpt and mutates nothing in plan 
   assert.equal(payload.tier, 'reversible');
   assert.ok(str(payload.summary).includes(`Comment as ${PAGE.name}`));
   assert.ok(str(payload.summary).includes(`on post ${POST_ID}`));
-  assert.ok(str(payload.summary).includes('Tickets are live'));
+  assert.ok(!str(payload.summary).includes('Tickets are live'));
+  assert.equal(obj(arr(payload.evidence)[0]).value, 'Tickets are live — link in bio');
   const warnings = arr(payload.warnings).map(str);
   assert.ok(warnings.some((w) => w.includes('Our autumn tour starts on Friday')));
   assert.ok(!warnings.some((w) => w.includes("another Page's")));
@@ -415,6 +426,7 @@ test('an applied comment on a post sends message and photo and journals the writ
   assert.deepEqual(journal.entries[0]?.metadata, {
     postId: POST_ID,
     messageChars: 16,
+    messageFingerprint: messageFingerprint('Tickets are live'),
     withPhoto: true,
   });
 });

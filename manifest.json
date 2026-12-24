@@ -135,16 +135,16 @@
       "description": "Poll where one video stands in Meta's pipeline: uploading, processing, ready or error."
     },
     {
-      "name": "facebook_page_insights",
+      "name": "facebook_get_page_insights",
       "description": "Read Graph insights for one Page in a compact flat shape: one row per metric per data point ({metric, date, value}, plus `breakdown` for by-action-type metrics) and one…"
     },
     {
       "name": "facebook_post_insights",
-      "description": "Read Graph insights for one published post (post_media_view, post_clicks, post_reactions_by_type_total, video metrics, ...) in the same compact flat shape as…"
+      "description": "Deprecated: for lifetime totals use facebook_get_posts_insights with post_ids:[id]."
     },
     {
-      "name": "facebook_reel_insights",
-      "description": "Read Graph insights for one Reel from /{video-id}/video_insights — the edge Reel metrics actually live on, which facebook_post_insights cannot reach."
+      "name": "facebook_get_reel_insights",
+      "description": "Read Graph insights for one Reel from /{video-id}/video_insights — the edge Reel metrics actually live on, which the post insights tools cannot reach."
     },
     {
       "name": "facebook_get_page_report",
@@ -179,7 +179,7 @@
       "description": "Replace the text of a comment the Page itself wrote — e.g. fix a typo in a reply."
     },
     {
-      "name": "facebook_hide_comment",
+      "name": "facebook_set_comment_visibility",
       "description": "Hide or unhide up to 50 comments in one call (`hidden:true` hides, `hidden:false` restores)."
     },
     {
@@ -195,7 +195,7 @@
       "description": "PERMANENTLY delete up to 50 comments."
     },
     {
-      "name": "facebook_private_reply",
+      "name": "facebook_send_private_reply",
       "description": "Send a private message to the author of a comment, or of a visitor post on the Page (post_id)."
     },
     {
@@ -252,7 +252,7 @@
     },
     {
       "name": "facebook_list_labels",
-      "description": "List the Page’s custom Messenger labels (id and name), or — with psid — the labels on one person."
+      "description": "List the Page’s custom Messenger labels (id and name), or — with recipient_id — the labels on one person."
     },
     {
       "name": "facebook_create_label",
@@ -268,15 +268,15 @@
     },
     {
       "name": "facebook_list_campaigns",
-      "description": "List campaigns under one ad account, a cursor page at a time."
+      "description": "List campaigns under one ad account."
     },
     {
-      "name": "facebook_list_adsets",
-      "description": "List ad sets under one ad account, a cursor page at a time."
+      "name": "facebook_list_ad_sets",
+      "description": "List ad sets under one ad account."
     },
     {
       "name": "facebook_list_ads",
-      "description": "List individual ads under one ad account, a cursor page at a time."
+      "description": "List individual ads under one ad account."
     },
     {
       "name": "facebook_get_ad_object",
@@ -287,11 +287,11 @@
       "description": "Show how an existing ad, an existing ad creative, or a Page post used as an ad would render in one placement (`ad_format`, default MOBILE_FEED_STANDARD)."
     },
     {
-      "name": "facebook_ads_insights",
+      "name": "facebook_get_ads_insights",
       "description": "Read performance numbers (impressions, clicks, spend, reach, cpc, ctr) for an ad account, campaign, ad set or ad."
     },
     {
-      "name": "facebook_ads_report_status",
+      "name": "facebook_get_ads_report_status",
       "description": "Probe one async insights report run and, with fetch_results:true, read its rows once it has completed."
     },
     {

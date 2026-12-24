@@ -21,7 +21,7 @@ export const PACKAGE_PERMISSIONS: Partial<Record<PackageName, readonly string[]>
   // pages_read_engagement is facebook_get_page_report's published_posts scan.
   insights: ['read_insights', 'pages_read_engagement'],
   // pages_read_engagement is facebook_list_comments' own requirement and
-  // pages_messaging facebook_private_reply's; without them a row blocked only by
+  // pages_messaging facebook_send_private_reply's; without them a row blocked only by
   // one of those read "missing: (none)" and named nothing to grant.
   moderation: [
     'pages_read_engagement',
@@ -82,9 +82,9 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
   facebook_get_video_status: ['pages_read_engagement'],
 
   // insights (V02)
-  facebook_page_insights: ['read_insights'],
+  facebook_get_page_insights: ['read_insights'],
   facebook_post_insights: ['read_insights'],
-  facebook_reel_insights: ['read_insights'],
+  facebook_get_reel_insights: ['read_insights'],
   // v2 F2: Page insights plus the published_posts scan for the top posts.
   facebook_get_page_report: ['read_insights', 'pages_read_engagement'],
   // v2 F4: post insights, plus the published_posts read behind `latest`.
@@ -101,14 +101,14 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
   facebook_reply_to_comment: ['pages_manage_engagement'],
   facebook_comment_on_post: ['pages_manage_engagement'],
   facebook_edit_comment: ['pages_manage_engagement'],
-  facebook_hide_comment: ['pages_manage_engagement'],
+  facebook_set_comment_visibility: ['pages_manage_engagement'],
   facebook_reply_and_hide_comment: ['pages_manage_engagement', 'pages_read_engagement'],
   facebook_like_comment: ['pages_manage_engagement'],
   facebook_delete_comment: ['pages_manage_engagement', 'pages_read_user_content'],
   // Meta's Private Replies doc: sending needs pages_messaging (+ MESSAGING task),
   // not pages_manage_engagement; the pre-flight comment GET that checks the
   // 7-day window needs the facebook_get_comment set.
-  facebook_private_reply: [
+  facebook_send_private_reply: [
     'pages_messaging',
     'pages_read_engagement',
     'pages_read_user_content',
@@ -147,12 +147,12 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
 
   // ads (V08/V09/V10)
   facebook_list_campaigns: ['ads_read'],
-  facebook_list_adsets: ['ads_read'],
+  facebook_list_ad_sets: ['ads_read'],
   facebook_list_ads: ['ads_read'],
   facebook_get_ad_object: ['ads_read'],
   facebook_get_ad_preview: ['ads_read'],
-  facebook_ads_insights: ['ads_read'],
-  facebook_ads_report_status: ['ads_read'],
+  facebook_get_ads_insights: ['ads_read'],
+  facebook_get_ads_report_status: ['ads_read'],
   facebook_update_ad_object: ['ads_management'],
   facebook_archive_ad_object: ['ads_management'],
   facebook_delete_ad_object: ['ads_management'],

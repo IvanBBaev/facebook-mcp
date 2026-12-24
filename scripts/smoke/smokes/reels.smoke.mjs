@@ -30,7 +30,7 @@
 //   * `video_state: 'PUBLISHED'` and `'SCHEDULED'` — both put a real Reel in front
 //     of real followers, and neither can be taken down through this server. DRAFT
 //     is the only state a self-cleaning-ish harness may use.
-//   * the `{page-id}_{post-id}`-composite refusal on `facebook_reel_insights` —
+//   * the `{page-id}_{post-id}`-composite refusal on `facebook_get_reel_insights` —
 //     already asserted by `insights/reel-guardrail`. `reels/status-guardrail`
 //     below covers the OTHER tool that shares `videoIdArg`, which nothing else
 //     touches.
@@ -41,7 +41,7 @@ import { registerSmoke } from '../registry.mjs';
 /**
  * A bare Graph VIDEO id: digits only — `VIDEO_ID_SHAPE` / `videoIdArg()` in
  * src/tools/shared.ts, the ONE definition every `video_id` argument is built
- * from. It is shared on purpose: `facebook_reel_insights` and
+ * from. It is shared on purpose: `facebook_get_reel_insights` and
  * `facebook_get_video_status` once carried separate definitions, and the laxer
  * of the two (in src/tools/posts.ts) checked no shape at all, which is what
  * `reels/status-guardrail` below exists to catch.
@@ -121,7 +121,7 @@ registerSmoke({
       ctx.log.step('read Page has no Reels');
       ctx.notExercised(
         'everything past the empty listing never ran: no listed id was checked ' +
-          'against the VIDEO id space facebook_reel_insights accepts, the ' +
+          'against the VIDEO id space facebook_get_reel_insights accepts, the ' +
           'nextCursor round-trip that keeps "page until empty" from looping forever ' +
           'was never taken, and — the contract this smoke exists for — nothing ' +
           'proved that Reels stay ABSENT from the facebook_list_posts timeline',
@@ -135,7 +135,7 @@ registerSmoke({
     for (const [index, reel] of reels.entries()) {
       ctx.assert(
         typeof reel.id === 'string' && VIDEO_ID_SHAPE.test(reel.id),
-        `reel ${index} has id ${String(reel.id)}, which facebook_reel_insights would refuse`,
+        `reel ${index} has id ${String(reel.id)}, which facebook_get_reel_insights would refuse`,
       );
     }
 

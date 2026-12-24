@@ -35,6 +35,7 @@
 //     as short-lived.
 
 import { ambiguousWriteAction, errorMessageOf, GraphApiError } from '../core/index.js';
+import { isRecord } from '../core/json.js';
 import type {
   ErrorAction,
   FbRequestFn,
@@ -44,6 +45,7 @@ import type {
   PageRequest,
 } from '../core/index.js';
 import { fetchPage, type EdgeRequest } from './shared.js';
+import { isThreadOwnerError, THREAD_OWNER_ACTION } from './thread-owner.js';
 
 // ---------------------------------------------------------------------------
 // 1. Wire constants
@@ -80,19 +82,18 @@ export const MESSAGE_FIELDS =
   'shares{link,name},reactions{reaction,users{id}}' +
   (READ_REPLY_TO ? ',reply_to{mid,is_self_reply}' : '');
 
-/**
- * What a caller can actually do once the 24-hour window has closed. Used both by
- * the client-side refusal and by the mapped Graph window error so the model never
- * sees two different explanations of the same rule.
- */
+/** What this server cannot send once the window has closed (META-06). */
+export const OUTSIDE_WINDOW_LIMITS =
+  'This server sends only RESPONSE messages. Outside the 24-hour window Meta allows ' +
+  'HUMAN_AGENT (7 days, written by a person, App Review) and template-based messages; ' +
+  'this server supports neither.';
+
+/** What to do about it; the local refusal and the mapped Graph error share it. */
 export const MESSAGE_TAG_GUIDANCE =
-  'Outside the 24-hour standard messaging window a plain RESPONSE message is ' +
-  'rejected by Facebook: a message tag would be required. Every message tag now ' +
-  'hard-fails except HUMAN_AGENT, which needs a separate App Review approval and ' +
-  'is NOT supported by this server — so there is no tag this tool can send. ' +
+  `${OUTSIDE_WINDOW_LIMITS} ` +
   'Options: (1) wait until the person messages the Page again, which reopens the ' +
   'window; (2) if they commented in the last 7 days, reply privately with ' +
-  'facebook_private_reply; (3) answer publicly on the post. Never resend blindly.';
+  'facebook_send_private_reply; (3) answer publicly on the post. Never resend blindly.';
 
 /** Honest description of what a conversation listing is (CC-MSG-5). */
 export const POLLING_NOTE =
@@ -273,10 +274,6 @@ export interface ConversationRecord {
 // ---------------------------------------------------------------------------
 // 4. Pure shaping helpers
 // ---------------------------------------------------------------------------
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
 
 /** A string field off the wire, or `undefined` when Graph sent something else. */
 function readString(raw: unknown): string | undefined {
@@ -757,11 +754,8 @@ function matchesRecipientText(message: string): boolean {
   );
 }
 
-// NOTE: these two classifiers deliberately return a plain `boolean` rather than a
-// `err is GraphApiError` type predicate. Every caller consults them on a value
-// that is ALREADY narrowed to `GraphApiError`, and a predicate would make the
-// negative branch subtract `GraphApiError` from itself, narrowing the value to
-// `never` for the rest of the function.
+// NOTE: these classifiers return `boolean`, not `err is GraphApiError`: on a value
+// already narrowed, a predicate would make the negative branch `never`.
 
 /** True when a send failure is the closed 24-hour window (CC-MSG-1). */
 export function isMessagingWindowError(err: unknown): boolean {
@@ -863,8 +857,7 @@ function reclassify(
     ...(err.fbtraceId !== undefined ? { fbtraceId: err.fbtraceId } : {}),
     httpStatus: err.httpStatus,
     action,
-    // Meta's own headline and reason: on a refusal they are often the only
-    // human-readable explanation, so a rebuilt error must not drop them.
+    // Meta's own headline and reason, often the only human-readable explanation.
     ...(err.userTitle !== undefined ? { userTitle: err.userTitle } : {}),
     ...(err.userMessage !== undefined ? { userMessage: err.userMessage } : {}),
     cause: err,
@@ -937,6 +930,13 @@ export function explainSendFailure(
       err,
       `Message NOT sent — the 24-hour standard messaging window is closed. ${err.message}`,
       windowClosedAction(),
+    );
+  }
+  if (isThreadOwnerError(err)) {
+    return reclassify(
+      err,
+      `NOT sent — another app controls this conversation. ${err.message}`,
+      THREAD_OWNER_ACTION,
     );
   }
   if (isRecipientUnavailableError(err)) {

@@ -124,7 +124,7 @@ function writes(fb: FakeFbRequest): readonly string[] {
   return fb.calls.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.path}`);
 }
 
-test('list reads the Page labels, or one person’s with psid', async () => {
+test('list reads the Page labels, or one person’s with recipient_id', async () => {
   const h = makeHarness();
   h.fb.on(() => true, fbOk({ data: [{ id: LABEL_ID, page_label_name: 'vip' }] }));
   const page = await call('facebook_list_labels', {}, h.ctx);
@@ -132,7 +132,7 @@ test('list reads the Page labels, or one person’s with psid', async () => {
   assert.equal(page.count, 1);
   assert.deepEqual(page.labels, [{ id: LABEL_ID, name: 'vip' }]);
 
-  const person = await call('facebook_list_labels', { psid: PSID }, h.ctx);
+  const person = await call('facebook_list_labels', { recipient_id: PSID }, h.ctx);
   assert.equal(person.scope, 'person');
   assert.equal(h.fb.lastRequest()?.path, `/${PSID}/custom_labels`);
 });
@@ -141,7 +141,7 @@ test('assign previews the label by name and keeps the PSID out of summary and jo
   const h = makeHarness();
   stubLabelRead(h.fb);
   h.fb.on((r) => r.method === 'POST', fbOk({ success: true }));
-  const args = { label_id: LABEL_ID, psid: PSID };
+  const args = { label_id: LABEL_ID, recipient_id: PSID };
 
   const preview = await call('facebook_assign_label', args, h.ctx);
   assert.equal(preview.status, 'preview');
@@ -165,7 +165,7 @@ test('remove:true unassigns; an unconfirmed acknowledgement is not applied', asy
   h.fb.on((r) => r.method === 'DELETE', fbOk({ success: false }));
   const out = await call(
     'facebook_assign_label',
-    { label_id: LABEL_ID, psid: PSID, remove: true, apply: true },
+    { label_id: LABEL_ID, recipient_id: PSID, remove: true, apply: true },
     h.ctx,
   );
   assert.deepEqual(writes(h.fb), [`DELETE /${LABEL_ID}/label`]);
@@ -184,7 +184,7 @@ test('an unreadable label still previews, with a warning (fail open)', async () 
   );
   const preview = await call(
     'facebook_assign_label',
-    { label_id: LABEL_ID, psid: PSID },
+    { label_id: LABEL_ID, recipient_id: PSID },
     h.ctx,
   );
   assert.equal(preview.status, 'preview');
@@ -237,4 +237,34 @@ test('create is applied with an id, attempted without one', async () => {
   bare.fb.on((r) => r.method === 'POST', fbOk({ success: true }));
   await call('facebook_create_label', { name: 'vip', apply: true }, bare.ctx);
   assert.equal(bare.journal.entries[0]?.outcome, 'attempted');
+});
+
+test('psid still works as the old name of recipient_id (AUX-07)', async () => {
+  const h = makeHarness();
+  stubLabelRead(h.fb);
+  h.fb.on((r) => r.path === `/${PSID}/custom_labels`, fbOk({ data: [] }));
+  await tool('facebook_list_labels').handler({ psid: PSID }, h.ctx);
+  assert.equal(h.fb.lastRequest()?.path, `/${PSID}/custom_labels`);
+  const preview = await tool('facebook_assign_label').handler(
+    { label_id: LABEL_ID, psid: PSID },
+    h.ctx,
+  );
+  assert.notEqual(preview.isError, true);
+});
+
+test('delete shows the approver the label name, as untrusted text', async () => {
+  const h = makeHarness();
+  stubLabelRead(h.fb);
+  const preview = await call('facebook_delete_label', { label_id: LABEL_ID }, h.ctx);
+  const evidence = preview.evidence as Record<string, unknown>;
+  assert.equal(evidence.__tainted, true);
+  assert.deepEqual(evidence.content, [{ label: 'Label name', value: 'vip' }]);
+
+  const unread = makeHarness();
+  unread.fb.on((r) => r.method === 'GET', fbErr(new Error('timeout')));
+  const blind = await call('facebook_delete_label', { label_id: LABEL_ID }, unread.ctx);
+  assert.equal(blind.status, 'preview', 'a failed read does not block the preview');
+  assert.deepEqual(blind.evidence, [
+    { label: 'Label name', value: 'could not be read', trusted: true },
+  ]);
 });

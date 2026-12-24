@@ -2,6 +2,7 @@
 
 import { GraphApiError, classifyGraphError } from '../../core/index.js';
 import type { Cursor, FbRequestFn, ParamValue } from '../../core/index.js';
+import { withAction } from '../ads-money.js';
 import { DEFAULT_PAGE_LIMIT, fetchPage } from '../shared.js';
 import { validationError } from './account-id.js';
 import { ADS_RATE_LIMIT_NOTE, MARKETING_API } from './levels.js';
@@ -110,9 +111,24 @@ export interface AdsInsightsOptions extends AdsRequestOptions, AdsInsightsQuery 
   readonly forceAsync?: boolean;
 }
 
+/**
+ * The window an insights read covers (OD-3, AUX-06). Unlike every other tool,
+ * the end is INCLUSIVE: Graph's `time_range` is, and Ads Manager shows the same.
+ */
+export interface AdsInsightsWindow {
+  readonly since?: string;
+  readonly until?: string;
+  /** The preset that was asked for; Meta turns it into dates. */
+  readonly date_preset?: string;
+  /** Days are the ad account's own; its zone is not read for this call. */
+  readonly timezone: 'ad account timezone';
+  readonly until_inclusive: true;
+}
+
 export interface AdsInsightsResult extends AdPagedResult {
   readonly mode: 'sync' | 'async';
   readonly objectId: string;
+  readonly window: AdsInsightsWindow;
   /** Present in `sync` mode; absent when an async run was started instead. */
   readonly rows?: readonly AdRecord[];
   readonly rowCount?: number;
@@ -205,6 +221,53 @@ export function capRows(
   };
 }
 
+/** The window of a query; without explicit dates, the one the rows name. */
+export function insightsWindow(
+  query: AdsInsightsQuery,
+  rows: readonly AdRecord[] = [],
+): AdsInsightsWindow {
+  const tail = { timezone: 'ad account timezone', until_inclusive: true } as const;
+  if (query.since !== undefined && query.until !== undefined) {
+    return { since: query.since, until: query.until, ...tail };
+  }
+  const preset = query.datePreset !== undefined ? { date_preset: query.datePreset } : {};
+  // Rows of a series each cover a slice, and a page need not hold every slice.
+  const whole = query.timeIncrement === undefined || query.timeIncrement === 'all_days';
+  const since: unknown = whole ? rows[0]?.date_start : undefined;
+  const until: unknown = whole ? rows[0]?.date_stop : undefined;
+  return {
+    ...preset,
+    ...(typeof since === 'string' && typeof until === 'string' ? { since, until } : {}),
+    ...tail,
+  };
+}
+
+/**
+ * Graph refusing a breakdown: some are open only to enabled ad accounts, others
+ * not beside the requested fields. No subcode is documented, so the text decides,
+ * and only for a call that asked for a breakdown.
+ */
+function mapInsightsError(err: unknown, query: AdsInsightsQuery): unknown {
+  if (!(err instanceof GraphApiError) || isOversizedSyncError(err)) return err;
+  const category = err.action?.category;
+  if (
+    query.breakdowns === undefined ||
+    query.breakdowns.length === 0 ||
+    (category !== undefined &&
+      !['validation', 'permission', 'unknown'].includes(category)) ||
+    !/breakdown/i.test(`${err.message} ${err.userTitle ?? ''} ${err.userMessage ?? ''}`)
+  ) {
+    return err;
+  }
+  return withAction(err, {
+    category: 'unsupported',
+    retryable: false,
+    operatorText:
+      `Meta refused the breakdowns ${query.breakdowns.join(', ')} for this query. Retrying unchanged fails the same way. ` +
+      'Drop or split them, or ask for other fields; if the message says the breakdown is not enabled, only Meta can enable it for the ad account.',
+  });
+}
+
 /**
  * Start an async report run and return its id. This is the escape hatch for
  * queries Graph refuses to answer synchronously (CC-ADS-5); the run is polled
@@ -214,14 +277,17 @@ export async function startAdsReport(
   fbRequest: FbRequestFn,
   opts: AdsRequestOptions & AdsInsightsQuery,
 ): Promise<string> {
+  const requestBody = insightsParams(opts);
   const res = await fbRequest<unknown>({
     protocol: 'json',
     method: 'POST',
     host: 'graph',
     api: MARKETING_API,
     path: `/${opts.objectId}/insights`,
-    body: insightsParams(opts),
+    body: requestBody,
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
+  }).catch((err: unknown) => {
+    throw mapInsightsError(err, opts);
   });
   const body: Record<string, unknown> = isRecord(res.data) ? res.data : {};
   const id = readReportRunId(body.report_run_id);
@@ -252,7 +318,7 @@ export async function fetchAdsInsights(
 
   if (opts.forceAsync === true) {
     const reportRunId = await startAdsReport(fbRequest, opts);
-    return asyncStarted(opts.objectId, reportRunId, false);
+    return asyncStarted(opts, reportRunId, false);
   }
 
   const limit = cappedPageLimit(opts.limit, maxRows);
@@ -267,9 +333,9 @@ export async function fetchAdsInsights(
       },
     );
   } catch (err) {
-    if (!isOversizedSyncError(err)) throw err;
+    if (!isOversizedSyncError(err)) throw mapInsightsError(err, opts);
     const reportRunId = await startAdsReport(fbRequest, opts);
-    return asyncStarted(opts.objectId, reportRunId, true);
+    return asyncStarted(opts, reportRunId, true);
   }
 
   const rows = page.data.map((row) => normalizeInsightsRow(row));
@@ -295,6 +361,7 @@ export async function fetchAdsInsights(
   return {
     mode: 'sync',
     objectId: opts.objectId,
+    window: insightsWindow(opts, rows),
     rows: capped.kept,
     rowCount: capped.kept.length,
     truncated: page.truncated || capped.note !== undefined,
@@ -307,20 +374,21 @@ export async function fetchAdsInsights(
 }
 
 function asyncStarted(
-  objectId: string,
+  query: AdsInsightsQuery,
   reportRunId: string,
   fellBack: boolean,
 ): AdsInsightsResult {
   return {
     mode: 'async',
-    objectId,
+    objectId: query.objectId,
+    window: insightsWindow(query),
     reportRunId,
     truncated: false,
     notes: [
       fellBack
         ? `Graph refused this query synchronously because it is too large, so an async report run was started instead (report_run_id ${reportRunId}). NO rows were read yet.`
         : `Async report run ${reportRunId} started. NO rows were read yet.`,
-      `Poll facebook_ads_report_status with report_run_id=${reportRunId} — wait about ${String(
+      `Poll facebook_get_ads_report_status with report_run_id=${reportRunId} — wait about ${String(
         REPORT_POLL_INTERVAL_MS / 1000,
       )}s between probes, and stop polling after ~${String(
         REPORT_STALL_MS / 60_000,

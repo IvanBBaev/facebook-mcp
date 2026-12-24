@@ -73,7 +73,7 @@ test('get targeting returns the summary, the raw blob only on request', async ()
   const get = tool('facebook_get_ad_set_targeting');
 
   const plain = body(
-    await get.handler(get.inputSchema.parse({ adset_id: ADSET_ID }), ctx),
+    await get.handler(get.inputSchema.parse({ ad_set_id: ADSET_ID }), ctx),
   );
   assert.equal(plain.adsetId, ADSET_ID);
   assert.equal(obj(plain.summary).editable_by_this_server, true);
@@ -83,7 +83,7 @@ test('get targeting returns the summary, the raw blob only on request', async ()
 
   const raw = body(
     await get.handler(
-      get.inputSchema.parse({ adset_id: ADSET_ID, include_raw: true }),
+      get.inputSchema.parse({ ad_set_id: ADSET_ID, include_raw: true }),
       ctx,
     ),
   );
@@ -96,7 +96,7 @@ test('get targeting says when Advantage+ audience is unset', async () => {
   const get = tool('facebook_get_ad_set_targeting');
 
   const summary = obj(
-    body(await get.handler(get.inputSchema.parse({ adset_id: ADSET_ID }), ctx)).summary,
+    body(await get.handler(get.inputSchema.parse({ ad_set_id: ADSET_ID }), ctx)).summary,
   );
   assert.equal(summary.advantage_audience_state, 'unset');
   assert.equal(summary.advantage_audience, null);
@@ -112,7 +112,7 @@ test('get targeting refuses an ad set from another explicitly named account', as
   await assert.rejects(
     () =>
       get.handler(
-        get.inputSchema.parse({ adset_id: ADSET_ID, ad_account_id: ACCOUNT_ID }),
+        get.inputSchema.parse({ ad_set_id: ADSET_ID, ad_account_id: ACCOUNT_ID }),
         ctx,
       ),
     new RegExp(`belongs to ad account ${OTHER_ACCOUNT_ID}`),
@@ -127,7 +127,7 @@ test('a targeting edit previews before → after as a spend write and changes no
   const preview = body(
     await update.handler(
       update.inputSchema.parse({
-        adset_id: ADSET_ID,
+        ad_set_id: ADSET_ID,
         countries: ['us', 'ca'],
         age_max: 65,
       }),
@@ -149,7 +149,7 @@ test('applying a targeting edit posts the whole blob with only the owned keys ch
   stubTargetingReads(fb, current);
   fb.on((r) => r.method === 'POST', fbOk({ success: true }));
   const update = tool('facebook_update_ad_set_targeting');
-  const args = { adset_id: ADSET_ID, age_min: 30 };
+  const args = { ad_set_id: ADSET_ID, age_min: 30 };
 
   const preview = body(await update.handler(update.inputSchema.parse(args), ctx));
   const applied = body(
@@ -183,7 +183,7 @@ test('a targeting edit diverges when any key changed after the preview', async (
   );
   fb.on((r) => r.method === 'POST', fbOk({ success: true }));
   const update = tool('facebook_update_ad_set_targeting');
-  const args = { adset_id: ADSET_ID, age_min: 30 };
+  const args = { ad_set_id: ADSET_ID, age_min: 30 };
 
   const preview = body(await update.handler(update.inputSchema.parse(args), ctx));
   const result = body(
@@ -202,7 +202,7 @@ test('a complex audience is refused before any preview', async () => {
   const update = tool('facebook_update_ad_set_targeting');
   await assert.rejects(
     () =>
-      update.handler(update.inputSchema.parse({ adset_id: ADSET_ID, age_min: 30 }), ctx),
+      update.handler(update.inputSchema.parse({ ad_set_id: ADSET_ID, age_min: 30 }), ctx),
     /more complex than this tool edits.*custom audiences/,
   );
   assert.equal(writes(fb).length, 0);
@@ -211,7 +211,7 @@ test('a complex audience is refused before any preview', async () => {
 test('adding EU countries without DSA info is refused; with account defaults it previews', async () => {
   const update = tool('facebook_update_ad_set_targeting');
   const args: unknown = update.inputSchema.parse({
-    adset_id: ADSET_ID,
+    ad_set_id: ADSET_ID,
     countries: ['US', 'DE'],
   });
   const isDsaRead = (r: FbRequest): boolean =>
@@ -239,16 +239,16 @@ test('a targeting edit with nothing to change is refused', async () => {
   stubTargetingReads(fb, simpleTargeting());
   const update = tool('facebook_update_ad_set_targeting');
   await assert.rejects(
-    () => update.handler(update.inputSchema.parse({ adset_id: ADSET_ID }), ctx),
+    () => update.handler(update.inputSchema.parse({ ad_set_id: ADSET_ID }), ctx),
     /Nothing to change/,
   );
   await assert.rejects(
     () =>
-      update.handler(update.inputSchema.parse({ adset_id: ADSET_ID, age_min: 25 }), ctx),
+      update.handler(update.inputSchema.parse({ ad_set_id: ADSET_ID, age_min: 25 }), ctx),
     /Nothing to change/,
   );
   assert.throws(() =>
-    update.inputSchema.parse({ adset_id: ADSET_ID, countries: ['USA'] }),
+    update.inputSchema.parse({ ad_set_id: ADSET_ID, countries: ['USA'] }),
   );
-  assert.throws(() => update.inputSchema.parse({ adset_id: 'act_1', age_min: 30 }));
+  assert.throws(() => update.inputSchema.parse({ ad_set_id: 'act_1', age_min: 30 }));
 });

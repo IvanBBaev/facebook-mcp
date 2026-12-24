@@ -8,6 +8,7 @@ import {
   type ParamValue,
   type Settings,
 } from '../../core/index.js';
+import { isRecord } from '../../core/json.js';
 import { UNANSWERED_SKIP_REASON, runProbe } from './probes.js';
 import {
   type DoctorDeps,
@@ -102,10 +103,6 @@ function resolveProbePage(settings: Settings): ProbeTarget | undefined {
     .sort(([a], [b]) => a.localeCompare(b))[0];
   if (named === undefined) return undefined;
   return { pageId: named[1], source: `profile "${named[0]}"`, profile: named[0] };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 /**
