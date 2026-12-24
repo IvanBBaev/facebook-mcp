@@ -8,7 +8,7 @@ import {
 } from '../../api/posts-write.js';
 import { fetchPage } from '../../api/shared.js';
 import { defineTool } from '../../mcp/index.js';
-import { listArgs, shapeFor } from '../shared.js';
+import { listArgs, listPaging, shapeFor } from '../shared.js';
 import { READ_ONLY_ANNOTATIONS, pageTimezoneArg } from './args.js';
 import { prepareBase, requestScope } from './context.js';
 import { guarded } from './errors.js';
@@ -99,9 +99,7 @@ export function buildListScheduledPosts() {
           pageId: base.page.pageId,
           pageTimezone: base.pageTimezone ?? null,
           posts: page.data.map((post) => mapScheduledPost(post, base.pageTimezone)),
-          nextCursor: page.nextCursor ?? null,
-          truncated: page.truncated,
-          ...(page.note !== undefined ? { note: page.note } : {}),
+          ...listPaging(page),
           timezoneCaveat: SCHEDULE_TIMEZONE_CAVEAT,
         });
       }),

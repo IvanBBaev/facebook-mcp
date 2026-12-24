@@ -90,7 +90,7 @@ test('list_scheduled_posts forwards the cursor and performs no write', async () 
     await tool('facebook_list_scheduled_posts').handler({ after: 'CUR1' }, ctx),
   );
   assert.deepEqual(parsed['posts'], []);
-  assert.equal(parsed['nextCursor'], null);
+  assert.equal(Object.hasOwn(parsed, 'nextCursor'), false, 'no further page');
   assert.match(String(parsed['timezoneCaveat']), /\S/);
 
   const edge = findJson(fb, (req) => req.path === `/${PAGE_ID}/scheduled_posts`);

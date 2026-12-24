@@ -527,7 +527,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Create a Page post: plain text, a link, a multi-link card carousel, or a multi-photo carousel. Publishes now, keeps it as a draft (published:false), or schedules it (scheduled_publish_time). Dry run by default — repeat the call with apply:true to actually publish.",
+      "description": "Create a Page post: plain text, a link, a multi-link card carousel, or a multi-photo carousel. Publishes now, keeps it as a draft (published:false), or schedules it (scheduled_publish_time). Publishing now is plan-first.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -557,6 +557,11 @@
             },
             "type": "array"
           },
+          "confirm_token": {
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
+            "minLength": 1,
+            "type": "string"
+          },
           "link": {
             "description": "A URL to attach. Facebook renders its own preview from the URL's Open Graph tags — the title/image cannot be overridden here. Cannot be combined with photos.",
             "minLength": 1,
@@ -567,7 +572,7 @@
             "type": "string"
           },
           "page_timezone": {
-            "description": "IANA timezone name of the Page (e.g. \"Europe/Sofia\"), used only to echo a scheduled instant in Page-local time next to UTC. Omitted ⇒ the server reads the Page's own timezone; if that read fails the echo is UTC-only.",
+            "description": "IANA timezone (e.g. \"Europe/Sofia\") used only to echo a scheduled time locally. Omitted ⇒ the Page's own.",
             "minLength": 1,
             "type": "string"
           },
@@ -683,7 +688,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Publish ONE photo to a Page, optionally with a caption, as a draft, or scheduled, and optionally into one of the Page albums (album_id). The photo is either an https:// URL Meta fetches itself or a local file inside FB_MEDIA_DIR. Dry run by default.",
+      "description": "Publish ONE photo to a Page, optionally with a caption, as a draft, or scheduled, and optionally into one of the Page albums (album_id). The photo is either an https:// URL Meta fetches itself or a local file inside FB_MEDIA_DIR. Publishing now is plan-first.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -707,8 +712,13 @@
             "description": "Text shown with the photo. Unicode and emoji pass through unchanged.",
             "type": "string"
           },
+          "confirm_token": {
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
+            "minLength": 1,
+            "type": "string"
+          },
           "page_timezone": {
-            "description": "IANA timezone name of the Page (e.g. \"Europe/Sofia\"), used only to echo a scheduled instant in Page-local time next to UTC. Omitted ⇒ the server reads the Page's own timezone; if that read fails the echo is UTC-only.",
+            "description": "IANA timezone (e.g. \"Europe/Sofia\") used only to echo a scheduled time locally. Omitted ⇒ the Page's own.",
             "minLength": 1,
             "type": "string"
           },
@@ -802,7 +812,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Upload a video to a Page. A local path inside FB_MEDIA_DIR is streamed chunk-by-chunk through the resumable protocol (progress is reported); an https:// URL is handed to Meta to fetch. A completed upload is a CREATED video, not yet an encoded, published one. Dry run by default.",
+      "description": "Upload a video to a Page. A local path inside FB_MEDIA_DIR is streamed chunk-by-chunk through the resumable protocol (progress is reported); an https:// URL is handed to Meta to fetch. A completed upload is a CREATED video, not yet an encoded, published one. Publishing now is plan-first.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -810,12 +820,17 @@
             "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
+          "confirm_token": {
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
+            "minLength": 1,
+            "type": "string"
+          },
           "description": {
             "description": "The post text shown with the video (the video caption).",
             "type": "string"
           },
           "page_timezone": {
-            "description": "IANA timezone name of the Page (e.g. \"Europe/Sofia\"), used only to echo a scheduled instant in Page-local time next to UTC. Omitted ⇒ the server reads the Page's own timezone; if that read fails the echo is UTC-only.",
+            "description": "IANA timezone (e.g. \"Europe/Sofia\") used only to echo a scheduled time locally. Omitted ⇒ the Page's own.",
             "minLength": 1,
             "type": "string"
           },
@@ -913,7 +928,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Publish a Facebook Reel through the three-phase upload (start → transfer → finish) with an explicit video_state: PUBLISHED, DRAFT or SCHEDULED. The file must be local (the protocol streams the bytes from this server). Each publish consumes one of the Page's 30 API Reels per rolling 24 h. Dry run by default.",
+      "description": "Publish a Facebook Reel through the three-phase upload (start → transfer → finish) with an explicit video_state: PUBLISHED, DRAFT or SCHEDULED. The file must be local (the protocol streams the bytes from this server). Each publish consumes one of the Page's 30 API Reels per rolling 24 h. Publishing now is plan-first.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -921,12 +936,17 @@
             "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
+          "confirm_token": {
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
+            "minLength": 1,
+            "type": "string"
+          },
           "description": {
             "description": "The Reel caption. Omitted ⇒ the Reel is published without one.",
             "type": "string"
           },
           "page_timezone": {
-            "description": "IANA timezone name of the Page (e.g. \"Europe/Sofia\"), used only to echo a scheduled instant in Page-local time next to UTC. Omitted ⇒ the server reads the Page's own timezone; if that read fails the echo is UTC-only.",
+            "description": "IANA timezone (e.g. \"Europe/Sofia\") used only to echo a scheduled time locally. Omitted ⇒ the Page's own.",
             "minLength": 1,
             "type": "string"
           },
@@ -969,12 +989,12 @@
     },
     {
       "annotations": {
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Publish a photo or video story on the Page. A story is public at once for 24 hours, cannot be scheduled, and this server cannot delete it, so it is irreversible: applying needs apply:true and the plan_id of a preceding dry run, whatever FB_WRITE_MODE says. Verify with facebook_list_stories. Dry run by default.",
+      "description": "Publish a photo or video story on the Page. A story is public at once for 24 hours, cannot be scheduled, and this server cannot delete it, so it is irreversible: always plan-first, apply needs `plan_id`. Verify with facebook_list_stories.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1016,6 +1036,42 @@
         "type": "object"
       },
       "name": "facebook_create_story",
+      "outputSchema": {
+        "additionalProperties": {},
+        "properties": {
+          "_truncation": { "type": "string" },
+          "applied": { "type": "boolean" },
+          "diverged": {
+            "items": {
+              "additionalProperties": {},
+              "properties": { "field": { "type": "string" } },
+              "required": ["field"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dropped": { "type": "string" },
+          "evidence": {},
+          "expiresAt": { "type": "string" },
+          "journalStatus": { "enum": ["ok", "failed"], "type": "string" },
+          "nextStep": { "type": "string" },
+          "notPerformedNotice": { "type": "string" },
+          "outcome": { "enum": ["applied", "attempted", "failed"], "type": "string" },
+          "pageId": { "type": "string" },
+          "planId": { "type": "string" },
+          "result": {},
+          "status": {
+            "enum": ["preview", "applied", "not_applied", "diverged"],
+            "type": "string"
+          },
+          "summary": { "type": "string" },
+          "tier": { "type": "string" },
+          "tool": { "type": "string" },
+          "warnings": { "items": { "type": "string" }, "type": "array" }
+        },
+        "required": ["status", "applied", "tool"],
+        "type": "object"
+      },
       "title": "Create Story"
     },
     {
@@ -1025,7 +1081,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Edit a Page post the app itself created, or move it through the scheduled-post lifecycle. action:\"edit\" changes message/is_hidden/is_pinned; \"publish_now\" publishes a draft or scheduled post immediately; \"reschedule\" moves the publish time; \"cancel_schedule\" is not a Graph transition and is answered with the delete path to use instead. Dry run by default; an edit OVERWRITES the previous text, which Graph does not keep. Pinning is undocumented Graph behaviour and replaces the currently pinned post; the dry run names that post.",
+      "description": "Edit a Page post the app itself created, or move it through the scheduled-post lifecycle. action:\"edit\" changes message/is_hidden/is_pinned; \"publish_now\" publishes a draft or scheduled post immediately; \"reschedule\" moves the publish time; \"cancel_schedule\" is not a Graph transition and is answered with the delete path to use instead. publish_now is plan-first. An edit OVERWRITES the previous text, which Graph does not keep. Pinning is undocumented Graph behaviour and replaces the currently pinned post; the dry run names that post.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1037,6 +1093,11 @@
           "apply": {
             "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
+          },
+          "confirm_token": {
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
+            "minLength": 1,
+            "type": "string"
           },
           "is_hidden": {
             "description": "action:\"edit\" only. true ⇒ hide the post from the Page timeline without deleting it.",
@@ -1051,7 +1112,7 @@
             "type": "string"
           },
           "page_timezone": {
-            "description": "IANA timezone name of the Page (e.g. \"Europe/Sofia\"), used only to echo a scheduled instant in Page-local time next to UTC. Omitted ⇒ the server reads the Page's own timezone; if that read fails the echo is UTC-only.",
+            "description": "IANA timezone (e.g. \"Europe/Sofia\") used only to echo a scheduled time locally. Omitted ⇒ the Page's own.",
             "minLength": 1,
             "type": "string"
           },
@@ -1090,7 +1151,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Permanently delete a Page post the app itself created — including a scheduled one, which is the only way to cancel it. There is no undo and no trash: the text, comments, reactions and shares are gone. Irreversible tier, so applying ALWAYS needs both apply:true and the plan_id of a preceding dry run, whatever FB_WRITE_MODE says. Reels: whether a Reel can be deleted here by its video ID is UNVERIFIED against the live API — Reels are invisible on post endpoints, so assume neither outcome and re-read the Page afterwards.",
+      "description": "Permanently delete a Page post the app itself created — including a scheduled one, which is the only way to cancel it. There is no undo and no trash: the text, comments, reactions and shares are gone. Irreversible, so always plan-first: apply needs `plan_id`. Reels: whether a Reel can be deleted here by its video ID is UNVERIFIED against the live API — Reels are invisible on post endpoints, so assume neither outcome and re-read the Page afterwards.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1124,6 +1185,42 @@
         "type": "object"
       },
       "name": "facebook_delete_post",
+      "outputSchema": {
+        "additionalProperties": {},
+        "properties": {
+          "_truncation": { "type": "string" },
+          "applied": { "type": "boolean" },
+          "diverged": {
+            "items": {
+              "additionalProperties": {},
+              "properties": { "field": { "type": "string" } },
+              "required": ["field"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dropped": { "type": "string" },
+          "evidence": {},
+          "expiresAt": { "type": "string" },
+          "journalStatus": { "enum": ["ok", "failed"], "type": "string" },
+          "nextStep": { "type": "string" },
+          "notPerformedNotice": { "type": "string" },
+          "outcome": { "enum": ["applied", "attempted", "failed"], "type": "string" },
+          "pageId": { "type": "string" },
+          "planId": { "type": "string" },
+          "result": {},
+          "status": {
+            "enum": ["preview", "applied", "not_applied", "diverged"],
+            "type": "string"
+          },
+          "summary": { "type": "string" },
+          "tier": { "type": "string" },
+          "tool": { "type": "string" },
+          "warnings": { "items": { "type": "string" }, "type": "array" }
+        },
+        "required": ["status", "applied", "tool"],
+        "type": "object"
+      },
       "title": "Delete Post"
     },
     {
@@ -1149,7 +1246,7 @@
             "type": "integer"
           },
           "page_timezone": {
-            "description": "IANA timezone name of the Page (e.g. \"Europe/Sofia\"), used only to echo a scheduled instant in Page-local time next to UTC. Omitted ⇒ the server reads the Page's own timezone; if that read fails the echo is UTC-only.",
+            "description": "IANA timezone (e.g. \"Europe/Sofia\") used only to echo a scheduled time locally. Omitted ⇒ the Page's own.",
             "minLength": 1,
             "type": "string"
           },

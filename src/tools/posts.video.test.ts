@@ -333,6 +333,8 @@ test('create_reel keeps Meta\u2019s own explanation and trace id on a phase fail
   // are the reason the model can act on, and the trace id is what support asks for.
   assert.equal(parsed['userMessage'], 'Reels must be 90 seconds or shorter.');
   assert.equal(parsed['userTitle'], 'Video Too Long');
+  assert.equal(parsed['code'], 'graph_error');
+  assert.equal(parsed['graphCode'], 100);
   assert.equal(parsed['subcode'], 1363040);
   assert.equal(parsed['fbtraceId'], 'AbCtrace');
 });
@@ -347,8 +349,9 @@ test('create_reel does not invent a Graph code for a locally raised refusal', as
     ),
   );
   assert.equal(parsed['reason'], 'reel_schedule');
+  assert.equal(parsed['code'], 'request_failed');
   assert.equal(
-    Object.hasOwn(parsed, 'code'),
+    Object.hasOwn(parsed, 'graphCode'),
     false,
     'no Graph round trip, so no Graph code',
   );
@@ -849,6 +852,9 @@ test('create_story reports an unconfirmed story step as attempted, never applied
   const parsed = body(result);
   assert.equal(parsed['outcome'], 'attempted');
   assert.equal(parsed['reason'], 'story_unconfirmed');
+  assert.equal(parsed['code'], 'ambiguous_write');
+  assert.equal(parsed['retryable'], false);
+  assert.equal(parsed['nextTool'], 'facebook_list_stories');
   assert.equal(parsed['mediaId'], 'ph-1');
   assert.equal(
     fb.calls.filter((req) => req.method === 'DELETE').length,
