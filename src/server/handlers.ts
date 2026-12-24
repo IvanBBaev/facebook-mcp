@@ -45,6 +45,7 @@ import {
   withFollowableAdvice,
   type ToolAvailability,
 } from './errors.js';
+import { buildInstructions } from './instructions.js';
 import { progressReporterFor } from './progress.js';
 import { TolerantCallToolRequestSchema, toCallToolResult, toMcpTool } from './schema.js';
 
@@ -109,7 +110,10 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
 
   const server = new Server(
     { name: SERVER_NAME, version: deps.serverVersion },
-    { capabilities: { tools: {} } },
+    {
+      capabilities: { tools: {} },
+      instructions: buildInstructions(registry, settings),
+    },
   );
 
   // The elicitation seam is wired unconditionally: whether the connected client
