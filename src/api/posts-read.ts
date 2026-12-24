@@ -16,7 +16,7 @@
 //     opaque `after` cursor crosses this boundary (C3 / CC-PAGE-4).
 //   * HONESTY NOTES ARE DATA, NOT PROSE. The ~600-ranked-posts-per-year cap
 //     (CC-PUB-3) and the Reels invisibility of the post edges (doc 03 §Reels)
-//     are emitted as an in-band `note` on the RESULT, not only in the tool
+//     are emitted as in-band `notes` on the RESULT, not only in the tool
 //     description: a model that paginates to the end must not read "no
 //     nextCursor" as "this is the complete history" (UX #4).
 //   * Reaction TOTALS come from ONE field-expansion call on the post node
@@ -31,7 +31,14 @@
 
 import { GraphApiError } from '../core/index.js';
 import type { Cursor, FbRequestFn, PageRequest, ParamValue } from '../core/index.js';
-import { CURSOR_EXPIRED_NOTE, fetchPage, type EdgeRequest } from './shared.js';
+import {
+  CURSOR_EXPIRED_NOTE,
+  NOTE_SEPARATOR,
+  fetchPage,
+  pageNotes,
+  type EdgeRequest,
+  type ListPage,
+} from './shared.js';
 
 // ---------------------------------------------------------------------------
 // Edges
@@ -225,7 +232,9 @@ export const RANKING_CAP_NOTE =
   'listing, never as the complete post history.';
 
 /**
- * Emitted on every post listing: what the post edges never contain. Reels live
+ * Emitted where a post listing ends or is empty, the point at which a missing
+ * post gets a conclusion drawn from it: what the post edges never contain. With a
+ * page still to follow it would repeat the tool description (AUX-12). Reels live
  * only on `/video_reels` (doc 03 §Reels); scheduled posts sit on
  * `/scheduled_posts` until their publish time, and unpublished drafts are on no
  * listing this server reads. Naming Reels alone implies everything else is
@@ -304,10 +313,18 @@ export function reactionTotalsUnknownNote(missing: readonly string[]): string {
   );
 }
 
-/** Join the present note fragments into one model-facing sentence run. */
-function composeNote(parts: readonly (string | undefined)[]): string | undefined {
-  const kept = parts.filter((p): p is string => p !== undefined && p.length > 0);
-  return kept.length > 0 ? kept.join(' ') : undefined;
+/** The advisory notes of a result: the list, and its deprecated joined form. */
+interface Notes {
+  /** Model-facing guidance, in order; absent when there is none. */
+  readonly notes?: readonly string[];
+  /** @deprecated `notes` joined into one string; removed in 2.0. */
+  readonly note?: string;
+}
+
+/** Keep the notes that are present; `{}` when there are none. */
+function composeNotes(...parts: readonly (string | undefined)[]): Notes {
+  const notes = parts.filter((p): p is string => p !== undefined && p.length > 0);
+  return notes.length > 0 ? { notes, note: notes.join(NOTE_SEPARATOR) } : {};
 }
 
 // ---------------------------------------------------------------------------
@@ -548,14 +565,15 @@ export interface GetReactionsOptions extends PagedOptions {
 // Result shapes
 // ---------------------------------------------------------------------------
 
-/** Cursor-pagination fields shared by every listing result. */
-interface PagedResult {
+/**
+ * Cursor-pagination fields shared by every listing result. The notes cover cursor
+ * expiry, the ranking cap and what the edge never lists.
+ */
+interface PagedResult extends Notes {
   /** Opaque forward cursor for the next page; absent ⇒ no further page. */
   readonly nextCursor?: Cursor;
   /** True when the page is PARTIAL (cursor expiry) rather than complete. */
   readonly truncated: boolean;
-  /** Model-facing guidance: cursor expiry, ranking cap, Reels invisibility. */
-  readonly note?: string;
 }
 
 export interface PostListResult extends PagedResult {
@@ -573,11 +591,10 @@ export interface ReelListResult extends PagedResult {
   readonly count: number;
 }
 
-export interface PostDetailResult {
+/** The notes say what a flattened count does and does not include. */
+export interface PostDetailResult extends Notes {
   readonly postId: string;
   readonly post: GraphRecord;
-  /** Model-facing guidance on what a flattened count does and does not include. */
-  readonly note?: string;
 }
 
 export interface ReactionsResult extends PagedResult {
@@ -662,22 +679,17 @@ function requireNode(data: unknown, id: string): Record<string, unknown> {
 
 /**
  * Project a `fetchPage` result onto the cursor-pagination fields of a
- * {@link PagedResult}, optionally replacing the note with a composed one (the
- * helper's own expiry note is then expected to be folded into `noteOverride`).
+ * {@link PagedResult}. The page's own notes (cursor expiry, dropped rows) come
+ * before the ones of the caller.
  */
 function pagedFields(
-  page: {
-    readonly nextCursor?: Cursor;
-    readonly truncated: boolean;
-    readonly note?: string;
-  },
-  noteOverride?: string,
+  page: ListPage<unknown>,
+  ...notes: readonly (string | undefined)[]
 ): PagedResult {
-  const note = noteOverride ?? page.note;
   return {
     ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
     truncated: page.truncated,
-    ...(note !== undefined ? { note } : {}),
+    ...composeNotes(...pageNotes(page), ...notes),
   };
 }
 
@@ -688,8 +700,8 @@ function pagedFields(
 /**
  * List one cursor page of a Page's posts from the selected edge. Emits the
  * ranking-cap note whenever no forward cursor comes back (CC-PUB-3) and the
- * Reels-invisibility note always (UX #4); a cursor-expiry note from `fetchPage`
- * is preserved ahead of both (CC-PAGE-2).
+ * Reels-invisibility note when the listing ends or is empty (UX #4); a
+ * cursor-expiry note from `fetchPage` is preserved ahead of both (CC-PAGE-2).
  *
  * @throws RangeError for an unknown `edge` name; Graph errors propagate.
  */
@@ -714,20 +726,21 @@ export async function listPosts(
   const noForwardCursor =
     page.nextCursor === undefined && page.note !== CURSOR_EXPIRED_NOTE;
   const emptyWithCursor = posts.length === 0 && page.nextCursor !== undefined;
-  const note = composeNote([
-    page.note,
-    emptyWithCursor ? EMPTY_POSTS_PAGE_MORE_FOLLOWS_NOTE : undefined,
-    partialExpansionNoteFor(posts),
-    noForwardCursor ? RANKING_CAP_NOTE : undefined,
-    REELS_NOT_LISTED_NOTE,
-  ]);
   return {
     pageId: opts.pageId,
     edge,
     visitorContent: isVisitorContentEdge(edge),
     posts,
     count: posts.length,
-    ...pagedFields(page, note),
+    ...pagedFields(
+      page,
+      emptyWithCursor ? EMPTY_POSTS_PAGE_MORE_FOLLOWS_NOTE : undefined,
+      partialExpansionNoteFor(posts),
+      noForwardCursor ? RANKING_CAP_NOTE : undefined,
+      posts.length === 0 || page.nextCursor === undefined
+        ? REELS_NOT_LISTED_NOTE
+        : undefined,
+    ),
   };
 }
 
@@ -759,15 +772,14 @@ export async function getPost(
           (key) => post[key] === undefined,
         )
       : [];
-  const note = composeNote([
-    toplevelCount ? TOPLEVEL_COMMENT_COUNT_NOTE : undefined,
-    unreported.length > 0 ? reactionTotalsUnknownNote(unreported) : undefined,
-    partialExpansionNoteFor([post]),
-  ]);
   return {
     postId: opts.postId,
     post,
-    ...(note !== undefined ? { note } : {}),
+    ...composeNotes(
+      toplevelCount ? TOPLEVEL_COMMENT_COUNT_NOTE : undefined,
+      unreported.length > 0 ? reactionTotalsUnknownNote(unreported) : undefined,
+      partialExpansionNoteFor([post]),
+    ),
   };
 }
 
@@ -791,16 +803,15 @@ export async function listReels(
   );
   const reels = page.data.map(normalizeNode);
   const emptyWithCursor = reels.length === 0 && page.nextCursor !== undefined;
-  const note = composeNote([
-    page.note,
-    emptyWithCursor ? EMPTY_REELS_PAGE_MORE_FOLLOWS_NOTE : undefined,
-    partialExpansionNoteFor(reels),
-  ]);
   return {
     pageId: opts.pageId,
     reels,
     count: reels.length,
-    ...pagedFields(page, note),
+    ...pagedFields(
+      page,
+      emptyWithCursor ? EMPTY_REELS_PAGE_MORE_FOLLOWS_NOTE : undefined,
+      partialExpansionNoteFor(reels),
+    ),
   };
 }
 
@@ -854,12 +865,6 @@ export async function getReactions(
     pageOf(opts),
   );
   const users = page.data.map(normalizeReactionUser);
-  const note = composeNote([
-    page.note,
-    missing.length > 0 ? reactionTotalsUnknownNote(missing) : undefined,
-    REACTION_IDENTITY_NOTE,
-    types.includes('LIKE') || type === 'CARE' ? CARE_FOLDED_NOTE : undefined,
-  ]);
 
   return {
     postId: opts.postId,
@@ -868,6 +873,11 @@ export async function getReactions(
     totals,
     users,
     userCount: users.length,
-    ...pagedFields(page, note),
+    ...pagedFields(
+      page,
+      missing.length > 0 ? reactionTotalsUnknownNote(missing) : undefined,
+      REACTION_IDENTITY_NOTE,
+      types.includes('LIKE') || type === 'CARE' ? CARE_FOLDED_NOTE : undefined,
+    ),
   };
 }

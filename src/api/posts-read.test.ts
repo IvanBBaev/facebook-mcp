@@ -272,11 +272,23 @@ test('listPosts omits the ranking-cap note while more pages remain', async () =>
 
   const res = await listPosts(fb.fn, { pageId: PAGE_ID });
 
-  assert.equal(res.note?.includes(RANKING_CAP_NOTE), false);
-  assert.equal(res.note, REELS_NOT_LISTED_NOTE);
+  // Nothing can be concluded mid-listing, and the tool description says what the
+  // edge leaves out, so a page with more to follow carries no static note (AUX-12).
+  assert.equal(res.notes, undefined);
+  assert.equal(res.note, undefined);
 });
 
-test('listPosts always tells the caller Reels live on a different tool', async () => {
+test('listPosts returns each note on its own, with the joined form beside it', async () => {
+  const fb = createFakeFbRequest();
+  fb.on(() => true, fbOk(lastPage([{ id: 'p1' }])));
+
+  const res = await listPosts(fb.fn, { pageId: PAGE_ID });
+
+  assert.deepEqual(res.notes, [RANKING_CAP_NOTE, REELS_NOT_LISTED_NOTE]);
+  assert.equal(res.note, `${RANKING_CAP_NOTE}; ${REELS_NOT_LISTED_NOTE}`);
+});
+
+test('listPosts tells the caller Reels live on a different tool when a listing ends', async () => {
   const fb = createFakeFbRequest();
   fb.on(() => true, fbOk(lastPage([])));
 
@@ -1125,7 +1137,7 @@ test('listPosts adds no more-follows note to a non-empty page or a terminal empt
   const withRows = createFakeFbRequest();
   withRows.on(() => true, fbOk(pageWithNext([{ id: POST_ID }], 'C1')));
   const a = await listPosts(withRows.fn, { pageId: PAGE_ID });
-  assert.equal(a.note?.includes(EMPTY_POSTS_PAGE_MORE_FOLLOWS_NOTE), false);
+  assert.ok(!a.notes?.includes(EMPTY_POSTS_PAGE_MORE_FOLLOWS_NOTE));
 
   const terminal = createFakeFbRequest();
   terminal.on(() => true, fbOk(lastPage([])));
