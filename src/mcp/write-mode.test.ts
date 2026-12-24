@@ -110,6 +110,15 @@ test('authorize: safe/reversible honor the FB_WRITE_MODE default and an explicit
   assert.equal(PLAN_TTL_MS, 5 * 60 * 1000);
 });
 
+test('authorize: apply:false is always a preview, also where the default applies', () => {
+  for (const tier of ['safe', 'reversible', 'irreversible', 'spend'] as const) {
+    for (const defaultWriteMode of ['plan', 'apply'] as const) {
+      const input = { tier, apply: false, planId: 'p1', defaultWriteMode };
+      assert.equal(authorize(input).mode, 'plan', `${tier}, default ${defaultWriteMode}`);
+    }
+  }
+});
+
 test('authorize: requirePlanId gives a low tier the two-step gate without raising it', () => {
   const base = { tier: 'reversible', requirePlanId: true } as const;
 

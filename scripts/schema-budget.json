@@ -1,6 +1,6 @@
 {
-  "$comment": "tools/list byte budget per profile (R13, OD-4). Ceilings ratchet down; see scripts/measure-schema.mjs.",
-  "slack": 1000,
+  "$comment": "tools/list byte budget per profile (R13, OD-4). Ceilings ratchet down; see scripts/measure-schema.mjs. Slack is 15000 during wave 2 so the lanes can spend what I07 saved (V3-D20); C01b sets it back to 1000.",
+  "slack": 15000,
   "targets": {
     "core": 90000,
     "all": 110000,

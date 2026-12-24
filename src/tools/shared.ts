@@ -48,18 +48,14 @@ export const profileArg = z
   .string()
   .min(1)
   .optional()
-  .describe(
-    'Page profile key (e.g. "brand-a") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).',
-  );
+  .describe('Page: a configured profile key or Page ID. Omitted ⇒ the default Page.');
 
 /** Forward-only cursor argument for listing tools (CC-PAGE-2). */
 export const afterArg = z
   .string()
   .min(1)
   .optional()
-  .describe(
-    "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
-  );
+  .describe('`nextCursor` of the previous page. Omitted ⇒ the first page.');
 
 /** Page-size argument for listing tools; kept small to protect the char budget. */
 export const limitArg = z
@@ -69,7 +65,7 @@ export const limitArg = z
   .max(100)
   .optional()
   .describe(
-    `Maximum items to return in this page (1–100). Defaults to ${String(DEFAULT_PAGE_LIMIT)}. Large values risk truncation by the result budget.`,
+    `Rows per page, 1–100 (default ${String(DEFAULT_PAGE_LIMIT)}). Large pages can be truncated.`,
   );
 
 /**
@@ -190,8 +186,8 @@ export function graphNodeIdArg(options: GraphNodeIdArgOptions = {}): z.ZodString
 
 /**
  * The apply switch every write tool carries. `apply:true` is the only way to
- * REQUEST a mutation; whether omitting it yields a dry run is not this
- * argument's to promise. The server's effective write mode decides that, and
+ * REQUEST a mutation and `apply:false` is always a preview; whether OMITTING it
+ * yields a dry run is not this argument's to promise. The server's effective write mode decides that, and
  * `moderation` ships `writeModeDefault: 'apply'` while `FB_WRITE_MODE=apply`
  * reaches every `reversible` tool — so "omitted ⇒ dry run" was true for most
  * deployments and false for the rest, which is the worst thing a model-facing
@@ -205,7 +201,7 @@ export const applyArg = z
   .boolean()
   .optional()
   .describe(
-    'Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.',
+    'true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.',
   );
 
 /**
@@ -217,7 +213,7 @@ export const planIdArg = z
   .min(1)
   .optional()
   .describe(
-    'The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.',
+    '`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.',
   );
 
 /**
@@ -231,14 +227,15 @@ export const planIdArg = z
  * the model to ask a human for approval where no confirmation is required.
  *
  * It is the fallback route: with a client that supports MCP elicitation the
- * confirmation prompt is raised there instead and this argument is unnecessary.
+ * confirmation prompt is raised there instead and this argument is unnecessary,
+ * unless `FB_CONFIRM_REQUIRE=token` rules prompts out.
  */
 export const confirmTokenArg = z
   .string()
   .min(1)
   .optional()
   .describe(
-    'Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.',
+    'Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.',
   );
 
 /**

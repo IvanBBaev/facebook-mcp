@@ -1,11 +1,5 @@
-# A01 → integrator: shared arguments, budget report, taint latch line
+# A01 → integrator: budget report, taint latch line, raw Page IDs
 
-- **Shared argument texts:** 13,520 of the 19,179 B that `instructions` lets go are in
-  `src/tools/shared.ts` and `src/mcp/export-file.ts`, which no lane owns. The exact old and new texts
-  are in [`docs/tool-descriptions.md`](../../docs/tool-descriptions.md#shared-arguments-one-integrator-change-not-a-lane).
-  One integration task should apply them. If it runs before the lanes and lowers the ceilings, the
-  lanes lose the credit: count each lane against its size at `796ffbd`, or lower the ceilings after
-  the last lane. The new `confirm_token` text also has to fit I06 (`FB_CONFIRM_REQUIRE`).
 - **`scripts/measure-schema.mjs`:** report the size of `instructions` per profile beside
   `tools/list` (`buildInstructions` in `build/server/instructions.js`). It should not count against
   the `tools/list` ceilings: `src/server/instructions.test.ts` holds its own limit of 2,000 B.

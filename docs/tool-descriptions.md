@@ -79,14 +79,13 @@ So the repetition is in the shared arguments, about 30 KB, and not in the tool d
 ## Shared arguments: one integrator change, not a lane
 
 These texts live in `src/tools/shared.ts` and, for `output`, in `src/mcp/export-file.ts`. No lane
-owns either file. **A lane does not edit them.** One integration task applies the table before or
-beside the lanes, so that the text changes once.
+owns either file. **A lane does not edit them.** Task I07 has applied this table.
 
 **`apply`** — 32 copies — saves 6336 B
 
 ```text
 old: Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.
-new: true ⇒ perform the write. Omitted or false ⇒ usually only a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.
+new: true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.
 ```
 
 **`plan_id`** — 32 copies — saves 1536 B
@@ -416,8 +415,8 @@ new: Comma-separated Graph fields that REPLACE the default set (e.g. "id,name,st
   `requirePlanId: true`, then use the short form "Plan-first: the preview shows file, size and
   account; apply needs its `plan_id`."
 - moderation, `hide_comment`, `like_comment`, `block_user` and `unblock_user` write on the first
-  call by default (the package is apply-first), also with `apply:false`, and do not say so. Add "By
-  default this runs at once, without a preview." (about 50 B each).
+  call when `apply` is omitted (the package is apply-first), and do not say so. Add "Without
+  `apply` this runs at once; apply:false previews." (about 50 B each).
 
 ### core and page-admin
 

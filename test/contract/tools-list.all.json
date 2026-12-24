@@ -180,7 +180,7 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -195,13 +195,13 @@
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -234,7 +234,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -257,7 +257,7 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -267,13 +267,13 @@
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -295,12 +295,12 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -312,7 +312,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -340,18 +340,18 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -392,18 +392,18 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -425,7 +425,7 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -435,13 +435,13 @@
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -468,7 +468,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "child_attachments": {
@@ -536,12 +536,12 @@
             "type": "array"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -636,7 +636,7 @@
             "type": "string"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "caption": {
@@ -654,12 +654,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -743,7 +743,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "description": {
@@ -756,12 +756,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -854,7 +854,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "description": {
@@ -867,12 +867,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -915,11 +915,11 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -938,12 +938,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -971,7 +971,7 @@
             "type": "string"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "is_hidden": {
@@ -992,7 +992,7 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
@@ -1003,7 +1003,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1031,16 +1031,16 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
@@ -1051,7 +1051,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -1074,12 +1074,12 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -1090,7 +1090,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -1112,7 +1112,7 @@
         "additionalProperties": false,
         "properties": {
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1177,7 +1177,7 @@
           },
           "output": {
             "additionalProperties": false,
-            "description": "Write the FULL series to a local file in FB_EXPORT_DIR instead of returning rows. The row cap does not apply to the file; the inline result is the aggregate-mode summary (no rows, max_rows and aggregate are ignored) plus `export: {path, format, rows, bytes, sha256}`. Use it for long daily series that would otherwise be truncated.",
+            "description": "Write the FULL series to a file in FB_EXPORT_DIR instead of returning rows (no row cap; max_rows and aggregate are ignored). The result has the summaries plus `export: {path, format, rows, bytes, sha256}`.",
             "properties": {
               "file_name": {
                 "description": "Optional bare file name (1-80 of A-Z a-z 0-9 . _ -, no path, no leading dot). The extension is added when missing. Omitted ⇒ <scope>-<objectId>-<since>-<until>-<timestamp>. An existing file is never overwritten; a numeric suffix is added instead.",
@@ -1199,7 +1199,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1250,7 +1250,7 @@
           },
           "output": {
             "additionalProperties": false,
-            "description": "Write the FULL series to a local file in FB_EXPORT_DIR instead of returning rows. The row cap does not apply to the file; the inline result is the aggregate-mode summary (no rows, max_rows and aggregate are ignored) plus `export: {path, format, rows, bytes, sha256}`. Use it for long daily series that would otherwise be truncated.",
+            "description": "Write the FULL series to a file in FB_EXPORT_DIR instead of returning rows (no row cap; max_rows and aggregate are ignored). The result has the summaries plus `export: {path, format, rows, bytes, sha256}`.",
             "properties": {
               "file_name": {
                 "description": "Optional bare file name (1-80 of A-Z a-z 0-9 . _ -, no path, no leading dot). The extension is added when missing. Omitted ⇒ <scope>-<objectId>-<since>-<until>-<timestamp>. An existing file is never overwritten; a numeric suffix is added instead.",
@@ -1278,7 +1278,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1329,7 +1329,7 @@
           },
           "output": {
             "additionalProperties": false,
-            "description": "Write the FULL series to a local file in FB_EXPORT_DIR instead of returning rows. The row cap does not apply to the file; the inline result is the aggregate-mode summary (no rows, max_rows and aggregate are ignored) plus `export: {path, format, rows, bytes, sha256}`. Use it for long daily series that would otherwise be truncated.",
+            "description": "Write the FULL series to a file in FB_EXPORT_DIR instead of returning rows (no row cap; max_rows and aggregate are ignored). The result has the summaries plus `export: {path, format, rows, bytes, sha256}`.",
             "properties": {
               "file_name": {
                 "description": "Optional bare file name (1-80 of A-Z a-z 0-9 . _ -, no path, no leading dot). The extension is added when missing. Omitted ⇒ <scope>-<objectId>-<since>-<until>-<timestamp>. An existing file is never overwritten; a numeric suffix is added instead.",
@@ -1351,7 +1351,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1395,7 +1395,7 @@
             "type": "boolean"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1466,7 +1466,7 @@
           },
           "output": {
             "additionalProperties": false,
-            "description": "Write the FULL series to a local file in FB_EXPORT_DIR instead of returning rows. The row cap does not apply to the file; the inline result is the aggregate-mode summary (no rows, max_rows and aggregate are ignored) plus `export: {path, format, rows, bytes, sha256}`. Use it for long daily series that would otherwise be truncated.",
+            "description": "Write the FULL series to a file in FB_EXPORT_DIR instead of returning rows (no row cap; max_rows and aggregate are ignored). The result has the summaries plus `export: {path, format, rows, bytes, sha256}`.",
             "properties": {
               "file_name": {
                 "description": "Optional bare file name (1-80 of A-Z a-z 0-9 . _ -, no path, no leading dot). The extension is added when missing. Omitted ⇒ <scope>-<objectId>-<since>-<until>-<timestamp>. An existing file is never overwritten; a numeric suffix is added instead.",
@@ -1490,7 +1490,7 @@
             "type": "array"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -1512,7 +1512,7 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1526,7 +1526,7 @@
             "type": "boolean"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -1543,7 +1543,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -1572,7 +1572,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1626,7 +1626,7 @@
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1660,7 +1660,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "attachment": {
@@ -1701,12 +1701,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1734,7 +1734,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "attachment_url": {
@@ -1749,7 +1749,7 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
@@ -1760,7 +1760,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -1783,7 +1783,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "comment_id": {
@@ -1799,12 +1799,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -1827,7 +1827,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "comment_ids": {
@@ -1846,12 +1846,12 @@
             "type": "boolean"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -1874,7 +1874,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "attachment": {
@@ -1915,12 +1915,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -1943,7 +1943,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "comment_ids": {
@@ -1958,12 +1958,12 @@
             "type": "array"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -1990,7 +1990,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "comment_ids": {
@@ -2005,17 +2005,17 @@
             "type": "array"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -2042,7 +2042,7 @@
             "type": "boolean"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "attachment": {
@@ -2076,7 +2076,7 @@
             "type": "string"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -2087,7 +2087,7 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
@@ -2098,7 +2098,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2125,16 +2125,16 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2164,16 +2164,16 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2203,7 +2203,7 @@
         "additionalProperties": false,
         "properties": {
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -2225,7 +2225,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "blocked_words": {
@@ -2250,7 +2250,7 @@
             "type": "object"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
@@ -2260,7 +2260,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -2282,18 +2282,18 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2320,7 +2320,7 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2331,13 +2331,13 @@
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -2360,7 +2360,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "attachment": {
@@ -2400,12 +2400,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2443,7 +2443,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "conversation_id": {
@@ -2459,12 +2459,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2503,16 +2503,16 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2567,7 +2567,7 @@
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2595,7 +2595,7 @@
         "additionalProperties": false,
         "properties": {
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2631,7 +2631,7 @@
             "type": "boolean"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2671,7 +2671,7 @@
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -2694,18 +2694,18 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2732,7 +2732,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "name": {
@@ -2742,12 +2742,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -2770,7 +2770,7 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "label_id": {
@@ -2780,12 +2780,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2818,11 +2818,11 @@
         "additionalProperties": false,
         "properties": {
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -2833,12 +2833,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           }
@@ -2866,7 +2866,7 @@
             "type": "string"
           },
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2883,7 +2883,7 @@
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -2911,7 +2911,7 @@
             "type": "string"
           },
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2928,7 +2928,7 @@
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -2956,7 +2956,7 @@
             "type": "string"
           },
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -2973,7 +2973,7 @@
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -3092,7 +3092,7 @@
             "type": "string"
           },
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -3123,7 +3123,7 @@
             "type": "string"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -3173,7 +3173,7 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "Opaque forward cursor from a previous call's `nextCursor`. Omitted ⇒ start from the first page. Cursors expire; on an expiry note, restart the listing without this argument.",
+            "description": "`nextCursor` of the previous page. Omitted ⇒ the first page.",
             "minLength": 1,
             "type": "string"
           },
@@ -3182,7 +3182,7 @@
             "type": "boolean"
           },
           "limit": {
-            "description": "Maximum items to return in this page (1–100). Defaults to 25. Large values risk truncation by the result budget.",
+            "description": "Rows per page, 1–100 (default 25). Large pages can be truncated.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -3223,11 +3223,11 @@
             "type": "string"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -3255,7 +3255,7 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
@@ -3294,11 +3294,11 @@
             "type": "string"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -3314,7 +3314,7 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           }
@@ -3342,11 +3342,11 @@
             "type": "string"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -3362,7 +3362,7 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           }
@@ -3390,11 +3390,11 @@
             "type": "string"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -3410,7 +3410,7 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           }
@@ -3487,11 +3487,11 @@
             "type": "integer"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -3503,7 +3503,7 @@
             "type": "array"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           }
@@ -3531,11 +3531,11 @@
             "type": "string"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -3556,7 +3556,7 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
@@ -3603,7 +3603,7 @@
             "type": "integer"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "bid_amount_minor": {
@@ -3619,7 +3619,7 @@
             "type": "string"
           },
           "confirm_token": {
-            "description": "Operator approval for one irreversible or spend-tier apply, needed only when the MCP client cannot show a confirmation prompt. Apply without it first, then ask the human operator: for a one-time code if the refusal says so, else for FB_CONFIRM_TOKEN.",
+            "description": "Approval of an irreversible or spending apply. Apply without it first; if the refusal asks for it, ask the human operator. Never guess it.",
             "minLength": 1,
             "type": "string"
           },
@@ -3674,7 +3674,7 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
@@ -3730,7 +3730,7 @@
             "type": "string"
           },
           "apply": {
-            "description": "Set true to actually perform the write. Omitted or false ⇒ the server decides from its configured write mode: usually a dry run that returns a plan preview and changes nothing, but a server (or package) configured apply-first performs the write. To be certain nothing happens, read the result: a dry run always reports the plan and says the write was NOT performed.",
+            "description": "true ⇒ perform the write. false ⇒ preview only. Omitted ⇒ usually a preview, but an apply-first server or package WRITES at once. A preview says the write was NOT performed.",
             "type": "boolean"
           },
           "description": {
@@ -3776,12 +3776,12 @@
             "type": "string"
           },
           "plan_id": {
-            "description": "The `planId` returned by a preceding dry-run preview of this same tool. Required for irreversible and spend-tier writes; plans expire a few minutes after they are created.",
+            "description": "`planId` from the preview of this same call. Required for irreversible, spending and plan-first writes; expires in minutes.",
             "minLength": 1,
             "type": "string"
           },
           "profile": {
-            "description": "Page profile key (e.g. \"brand-a\") or a raw Page ID. Omitted ⇒ the default Page (FB_PAGE_ID).",
+            "description": "Page: a configured profile key or Page ID. Omitted ⇒ the default Page.",
             "minLength": 1,
             "type": "string"
           },

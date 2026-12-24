@@ -17,7 +17,7 @@
 //     - that a write is public, irreversible, overwrites something, reaches a
 //       person or spends money, and the ad terms sentence;
 //     - that a tool needs a `plan_id` (plan-first), or writes at once;
-//     - that omitting `apply` is not a promise of a dry run;
+//     - that omitting `apply` is not a promise of a dry run (`apply:false` is);
 //     - "a lost response may have been a success, do not resend" on every write
 //       that is not idempotent;
 //     - that a result holds untrusted content, and under which field;
@@ -91,7 +91,7 @@ function writeSection(registry: ToolRegistry, writes: readonly ToolSpec[]): stri
   );
   if (applyFirst.length > 0) {
     lines.push(
-      `EXCEPTION (packages: ${packagesOf(applyFirst)}): a reversible write can run on the first call, without a preview, even with apply:false.`,
+      `EXCEPTION (packages: ${packagesOf(applyFirst)}): a reversible write can run on the first call, without a preview; pass apply:false to get one.`,
     );
   }
   if (writes.length > gated.length) {

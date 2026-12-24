@@ -131,8 +131,8 @@ export function buildServer(deps: BuildServerDeps): ConnectableServer {
   // The session taint latch (SEC-01, C08): set by the first tool result that
   // carries untrusted content, read by every gate on every call, so from then
   // on an `outbound` write needs out-of-band confirmation. One per server and
-  // never reset — the server outlives a single HTTP session, so the latch
-  // errs toward confirming (an open owner question, changes/unreleased/c08.md).
+  // never reset: all HTTP sessions share one operator and one bearer, so they are
+  // one trust domain (V3-D22).
   const taintLatch = createTaintLatch();
 
   const gates = new Map<WriteMode, WriteGate>();

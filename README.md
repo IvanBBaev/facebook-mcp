@@ -930,7 +930,7 @@ that corpus, not a replacement for it.
 - **Plan-and-apply write gating.** Writes default to `plan` (a non-mutating
   preview); `apply` executes. The exception is `moderation`, which defaults to
   `apply` for its text-free verbs because hiding a comment is high-volume,
-  reversible work — and
+  reversible work (`apply:false` on a call still gives a preview) — and
   `FB_WRITE_MODE` overrides any package default outright, in either direction, so
   the mode is an operator decision rather than a per-tool promise. What the mode
   cannot touch: irreversible and spend actions always require an out-of-band
