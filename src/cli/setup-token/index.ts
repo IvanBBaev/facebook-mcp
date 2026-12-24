@@ -37,7 +37,7 @@
 // helpers), `env-file.ts` (persistence), `flow.ts` (`runSetupToken`) and
 // `report.ts` (rendering). It imports the frozen `core` contracts and the
 // `mcp` package/permission/launch-command tables. No `api` / `tools` import,
-// no runtime Zod. `src/mcp/setup-token.ts` re-exports this module as a facade.
+// no runtime Zod.
 
 export { parseSetupTokenArgs } from './args.js';
 export {

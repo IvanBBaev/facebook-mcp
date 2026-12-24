@@ -31,8 +31,8 @@ import {
   fbErr,
   fbOk,
   type FakeFbRequest,
-} from '../core/fakes/index.js';
-import { GraphApiError, loadEnvFile } from '../core/index.js';
+} from '../../core/fakes/index.js';
+import { GraphApiError, loadEnvFile } from '../../core/index.js';
 import type {
   AtomicWriteResult,
   FbRequest,
@@ -40,8 +40,8 @@ import type {
   LogFields,
   Logger,
   Settings,
-} from '../core/index.js';
-import { withEnv } from '../testing/index.js';
+} from '../../core/index.js';
+import { withEnv } from '../../testing/index.js';
 import {
   parseSetupTokenArgs,
   renderEnvFile,
@@ -55,7 +55,7 @@ import {
   type SetupTokenInput,
   type SetupTokenResult,
   type SetupTokenStep,
-} from './setup-token.js';
+} from './index.js';
 
 // ---------------------------------------------------------------------------
 // Scaffolding

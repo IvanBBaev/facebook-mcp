@@ -60,6 +60,7 @@ src/
   cli/      operator subcommands (setup-token, confirm)
   server/   process entry: bootstrap and request handlers; src/index.ts is its facade
   contract/ tests that compare tools/list and sample results with test/contract/
+  conformance/ tests of the MCP specification, with the known deviations
   testing/  test harness (network fence, withEnv/withFetch helpers)
 scripts/    generators, repository gates, fixture recorder, live smoke harness
 changes/    changelog fragments of unreleased changes (changes/unreleased/)
@@ -116,27 +117,29 @@ purpose; [test/contract/README.md](test/contract/README.md) explains how.
 
 ## Architecture rule: layers point leftward only
 
-The codebase is a lint-enforced six-layer stack:
+The codebase is a lint-enforced stack of five layers; `tools` and `cli` share one:
 
 ```
-core ← api ← mcp ← tools ← cli ← server
+core ← api ← mcp ← { tools, cli } ← server
 ```
 
 Imports may only point **leftward** — `tools` may import from `mcp`, `api`, and
 `core`; `mcp` may import from `api` and `core`; `api` may import from `core`;
-`core` imports from nothing above it. Two exceptions to strict ordering:
+`core` imports from nothing above it. In addition:
 
-- `cli/` (operator subcommands such as `setup-token`) may import `core`, `api`
-  and `mcp` only — never `tools` or `server`.
+- `tools/` and `cli/` (operator subcommands such as `setup-token`) are siblings.
+  `cli` may import `core`, `api` and `mcp`, like `tools`; neither imports the
+  other.
 - `server/` (process entry, bootstrap, request handlers; `src/index.ts` is its
   entry facade) is the top layer and may import every layer below it. Nothing
-  imports `server/`.
+  else imports `server/` or `src/index.ts`.
+- Only `server/` and `mcp/transport.ts` import `@modelcontextprotocol/sdk`, types
+  included.
+- Test support (`src/testing/`, `src/core/fakes/`) is not published, so only tests
+  and test support import it.
 
-The one allowed upward import is the facade `src/mcp/setup-token.ts`, which
-re-exports `cli/setup-token/` until a later task removes it.
-
-This is enforced by ESLint (`import-x/no-restricted-paths` plus
-`no-restricted-imports`), so a wrong-direction import fails `npm run check`, not
+This is enforced by ESLint (`import-x/no-restricted-paths` plus both
+`no-restricted-imports` rules), so a wrong-direction import fails `npm run check`, not
 just review. In particular, `tools` must **never** import `core/http` directly —
 all Graph traffic goes through the `api` layer.
 
