@@ -106,8 +106,8 @@ export interface WriteAction<T = unknown> {
   /**
    * Classifies a `perform` failure for the journal. Return `'attempted'` when the
    * request reached the wire but the outcome is ambiguous (C2 / CC-LIFE-2).
-   * When omitted, a `GraphApiError` the http layer stamped `ambiguous` is journaled
-   * `'attempted'` and anything else `'failed'`.
+   * When omitted, a `GraphApiError` is journaled `'failed'` unless the http layer
+   * stamped it `ambiguous`; anything else (a cancellation) is `'attempted'`.
    */
   readonly classifyOutcome?: (err: unknown) => Exclude<JournalOutcome, 'applied'>;
   /**

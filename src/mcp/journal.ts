@@ -52,8 +52,10 @@
 //     append of a process, once a day after that and after every rotation
 //     (LEG-02, GDPR Art. 5(1)(e)). The live file is never rewritten in place —
 //     a live file whose oldest record expired is ROTATED, which is safe against
-//     other servers appending to it — and only the retained generation, which
-//     nobody appends to, has its expired head cut off (atomic temp + rename).
+//     other servers appending to it — and only the retained generation has its
+//     expired head cut off (atomic temp + rename). A server that opened the
+//     file just before the rename still writes to it, so the generation is cut
+//     only after a minute without a change, on the next append after that.
 //     Retention runs under the rotation lock and, like rotation, is
 //     housekeeping: a failed pass is a stderr note and never costs the entry.
 //   * SERIALIZED. Concurrent tool calls append concurrently, and rotation is a
@@ -99,6 +101,9 @@ import { stripPagingAndTokens } from './result.js';
 /** Default rotation threshold in bytes (~5 MB — G-RUN-1). */
 export const JOURNAL_MAX_BYTES = 5 * 1024 * 1024;
 
+/** How long the retained generation must be unchanged before retention cuts it. */
+export const JOURNAL_SETTLE_MS = 60_000;
+
 /** Construction dependencies for {@link createJournal}. */
 export interface JournalDeps {
   /** Time seam used to stamp each entry's `timestamp` (no `Date.now()`). */
@@ -114,6 +119,8 @@ export interface JournalDeps {
    * {@link DEFAULT_JOURNAL_RETENTION_DAYS} (`Settings.journalRetentionDays`).
    */
   readonly retentionDays?: number;
+  /** Quiet time before the retained generation is cut; default {@link JOURNAL_SETTLE_MS}. */
+  readonly settleMs?: number;
   /**
    * Sink for the (redacted) failure note. Defaults to a `console.error` line on
    * stderr — never stdout, which is the stdio JSON-RPC channel (CC-CFG-1).
@@ -216,8 +223,9 @@ export function createJournal(deps: JournalDeps): Journal {
   const dir = path.dirname(filePath);
   const lockPath = `${filePath}.rotating`;
   const retentionMs = (deps.retentionDays ?? DEFAULT_JOURNAL_RETENTION_DAYS) * DAY_MS;
-  /** Clock reading of the last retention pass; `undefined` = due now. */
-  let lastRetentionAt: number | undefined;
+  const settleMs = deps.settleMs ?? JOURNAL_SETTLE_MS;
+  /** Clock reading from which the next retention pass is due; `undefined` = now. */
+  let nextRetentionAt: number | undefined;
   const reportError =
     deps.onError ??
     ((message: string): void => {
@@ -472,26 +480,39 @@ export function createJournal(deps: JournalDeps): Journal {
   }
 
   /**
+   * Whether a file has gone unchanged long enough that no append is still on its
+   * way to it. The rename sets `ctime`, an append both. These are times of the
+   * operating system, so they are compared with its clock, not the injected one.
+   */
+  async function isSettled(file: string): Promise<boolean> {
+    if (settleMs <= 0) return true;
+    const { ctimeMs, mtimeMs } = await stat(file);
+    return Math.abs(Date.now() - Math.max(ctimeMs, mtimeMs)) >= settleMs;
+  }
+
+  /**
    * Drop entries stamped before `cutoff` from both generations (LEG-02).
-   * Answers `false` when another server holds the rotation lock, so the pass is
-   * retried on the next append.
+   * Answers `held` when another server holds the rotation lock, so the pass is
+   * retried on the next append, and `settling` when the retained generation
+   * changed too recently to be cut.
    *
    * A live file whose oldest entry expired is rotated rather than rewritten:
    * every entry of the retained generation is older still, so replacing it
    * loses nothing that should be kept, and `rename` is the one operation that
    * cannot lose a record another server is appending at the same moment. The
-   * retained generation is then trimmed — only rotation, under this same lock,
-   * ever writes it. The lock is taken only when something has expired, so a
+   * retained generation is trimmed later: an append that opened the file before
+   * the rename lands in it after, and replacing it then would lose the entry.
+   * The lock is taken only when something has expired, so a
    * pass with nothing to drop touches nothing.
    */
-  async function applyRetention(cutoff: number): Promise<boolean> {
+  async function applyRetention(cutoff: number): Promise<'done' | 'held' | 'settling'> {
     const rotated = rotatedJournalPath(filePath);
     const expired = async (file: string): Promise<boolean> => {
       const text = await readIfPresent(file);
       return text !== undefined && retainedJournalText(text, cutoff).dropped;
     };
-    if (!(await expired(filePath)) && !(await expired(rotated))) return true;
-    if (!(await acquireRotationLock())) return false;
+    if (!(await expired(filePath)) && !(await expired(rotated))) return 'done';
+    if (!(await acquireRotationLock())) return 'held';
     try {
       // Re-checked under the lock: another server may have rotated meanwhile.
       if (await expired(filePath)) {
@@ -499,15 +520,16 @@ export function createJournal(deps: JournalDeps): Journal {
         await rename(filePath, rotated);
       }
       const older = await readIfPresent(rotated);
-      if (older === undefined) return true;
+      if (older === undefined) return 'done';
       const { kept, dropped } = retainedJournalText(older, cutoff);
-      if (!dropped) return true;
+      if (!dropped) return 'done';
+      if (!(await isSettled(rotated))) return 'settling';
       if (kept.trim() === '') {
         await rm(rotated, { force: true });
       } else {
         await atomicWriteFile(rotated, kept);
       }
-      return true;
+      return 'done';
     } finally {
       await releaseRotationLock();
     }
@@ -522,10 +544,12 @@ export function createJournal(deps: JournalDeps): Journal {
   async function retainIfDue(force: boolean): Promise<void> {
     if (retentionMs <= 0) return;
     const now = deps.clock.now();
-    if (!force && lastRetentionAt !== undefined && now - lastRetentionAt < DAY_MS) return;
-    lastRetentionAt = now;
+    if (!force && nextRetentionAt !== undefined && now < nextRetentionAt) return;
+    nextRetentionAt = now + DAY_MS;
     try {
-      if (!(await applyRetention(now - retentionMs))) lastRetentionAt = undefined;
+      const pass = await applyRetention(now - retentionMs);
+      if (pass === 'held') nextRetentionAt = undefined;
+      if (pass === 'settling') nextRetentionAt = now + settleMs;
     } catch (err) {
       reportNote(
         `journal retention pass failed; expired entries are kept until the next pass: ` +

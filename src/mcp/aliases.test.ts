@@ -274,7 +274,7 @@ test('deny, read-only and selection remove a tool and its aliases together', () 
     [
       { FB_TOOL_PACKAGES: 'posts', FB_TOOL_PACKAGES_READONLY: 'posts' },
       WRITES,
-      /^FB_PACKAGES_READONLY drops the write tools of package 'posts'$/,
+      /^FB_TOOL_PACKAGES_READONLY .*drops the write tools of package 'posts'$/,
     ],
     [
       { FB_TOOL_PACKAGES: 'posts', FB_TOOL_PACKAGES_DENY: 'posts' },

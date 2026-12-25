@@ -5,14 +5,25 @@
 //     day after that, and after a size rotation;
 //   * a live file whose oldest entry expired is rotated, never rewritten in place,
 //     and only the retained generation's expired head is cut off (0600 kept);
+//   * that cut waits until the generation is quiet (the other tests set 0);
 //   * an undatable line is dropped only when an expired entry follows it;
 //   * `0` disables retention; a held lock or a failed pass never costs the entry.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { createFakeClock } from '../core/fakes/fakeClock.js';
 import { createFakeRedactor } from '../core/fakes/fakeRedactor.js';
@@ -85,6 +96,7 @@ test('at the first append, an expired live head is rotated and trimmed off', asy
     await writeFile(rotated, line('ancient', 0), { mode: 0o644 });
     await writeFile(journalPath, line('expired', 5 * DAY) + line('recent', 50 * DAY));
     const journal = createJournal({
+      settleMs: 0,
       clock: createFakeClock(100 * DAY),
       redactor: createFakeRedactor(),
       journalPath,
@@ -105,6 +117,46 @@ test('at the first append, an expired live head is rotated and trimmed off', asy
   });
 });
 
+test('a generation rotated a moment ago is not cut: another server may still append', async () => {
+  await withDir(async (dir) => {
+    const journalPath = path.join(dir, 'journal.ndjson');
+    const rotated = rotatedJournalPath(journalPath);
+    await writeFile(journalPath, line('expired', 5 * DAY) + line('recent', 50 * DAY));
+    const clock = createFakeClock(100 * DAY);
+    const journal = createJournal({
+      settleMs: 300,
+      clock,
+      redactor: createFakeRedactor(),
+      journalPath,
+    });
+    // Another server opened the live file before the rename and writes after it.
+    const late = await open(journalPath, 'a');
+    try {
+      assert.equal(await journal.append(entry({ summary: 'fresh' })), 'ok');
+      await late.write(line('late', 100 * DAY));
+    } finally {
+      await late.close();
+    }
+    clock.advance(300);
+    assert.equal(await journal.append(entry({ summary: 'too soon' })), 'ok');
+    assert.deepEqual(summaries(await readFile(rotated, 'utf8')), [
+      'expired',
+      'recent',
+      'late',
+    ]);
+
+    await sleep(400);
+    clock.advance(300);
+    assert.equal(await journal.append(entry({ summary: 'quiet' })), 'ok');
+    assert.deepEqual(summaries(await readFile(rotated, 'utf8')), ['recent', 'late']);
+    assert.deepEqual(summaries(await readFile(journalPath, 'utf8')), [
+      'fresh',
+      'too soon',
+      'quiet',
+    ]);
+  });
+});
+
 test('a fully expired retained generation is removed; a current live file stays', async () => {
   await withDir(async (dir) => {
     const journalPath = path.join(dir, 'journal.ndjson');
@@ -112,6 +164,7 @@ test('a fully expired retained generation is removed; a current live file stays'
     await writeFile(rotated, line('old-1', 1 * DAY) + line('old-2', 2 * DAY));
     await writeFile(journalPath, line('recent', 95 * DAY));
     const journal = createJournal({
+      settleMs: 0,
       clock: createFakeClock(100 * DAY),
       redactor: createFakeRedactor(),
       journalPath,
@@ -129,6 +182,7 @@ test('after the first pass, retention runs again only once a day has passed', as
     const journalPath = path.join(dir, 'journal.ndjson');
     const clock = createFakeClock(10 * DAY);
     const journal = createJournal({
+      settleMs: 0,
       clock,
       redactor: createFakeRedactor(),
       journalPath,
@@ -163,6 +217,7 @@ test('a size rotation triggers a retention pass on the generation it retains', a
     const journalPath = path.join(dir, 'journal.ndjson');
     const clock = createFakeClock(10 * DAY);
     const journal = createJournal({
+      settleMs: 0,
       clock,
       redactor: createFakeRedactor(),
       journalPath,
@@ -188,6 +243,7 @@ test('retentionDays 0 keeps every entry', async () => {
     const journalPath = path.join(dir, 'journal.ndjson');
     await writeFile(journalPath, line('ancient', 0));
     const journal = createJournal({
+      settleMs: 0,
       clock: createFakeClock(10_000 * DAY),
       redactor: createFakeRedactor(),
       journalPath,
@@ -212,6 +268,7 @@ test('a held rotation lock skips the pass, and the next append retries it', asyn
     // Held by a live process (this one), so it is not stale.
     await writeFile(lockPath, `${String(process.pid)}\n`);
     const journal = createJournal({
+      settleMs: 0,
       clock: createFakeClock(100 * DAY),
       redactor: createFakeRedactor(),
       journalPath,
@@ -250,6 +307,7 @@ test(
       await writeFile(journalPath, line('recent', 99 * DAY));
       const notes: string[] = [];
       const journal = createJournal({
+        settleMs: 0,
         clock: createFakeClock(100 * DAY),
         redactor: createFakeRedactor(),
         journalPath,
@@ -278,6 +336,7 @@ test('a retained generation that is not a regular file is left to rotation, sile
     await writeFile(journalPath, line('recent', 99 * DAY));
     const notes: string[] = [];
     const journal = createJournal({
+      settleMs: 0,
       clock: createFakeClock(100 * DAY),
       redactor: createFakeRedactor(),
       journalPath,
@@ -303,6 +362,7 @@ test(
       await writeFile(journalPath, line('recent', 99 * DAY));
       const notes: string[] = [];
       const journal = createJournal({
+        settleMs: 0,
         clock: createFakeClock(100 * DAY),
         redactor: createFakeRedactor(),
         journalPath,

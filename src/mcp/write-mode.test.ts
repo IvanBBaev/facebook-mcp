@@ -835,7 +835,7 @@ test('an ambiguous perform failure journals `attempted` and re-throws (CC-LIFE-2
   assert.ok(journal.entries[0]?.error?.includes('socket hang up'));
 });
 
-test('a plain perform failure defaults to journaling `failed` and re-throws', async () => {
+test('a perform failure that is no Graph answer defaults to `attempted` and re-throws', async () => {
   const { gate, journal } = makeGate();
   const action = makeAction({
     tier: 'reversible',
@@ -848,7 +848,7 @@ test('a plain perform failure defaults to journaling `failed` and re-throws', as
     gate.execute({ ...action, apply: true, planId: planned.preview.planId }),
     /boom/,
   );
-  assert.equal(journal.entries[0]?.outcome, 'failed');
+  assert.equal(journal.entries[0]?.outcome, 'attempted');
 });
 
 test('with no classifyOutcome, a failure the transport stamped ambiguous journals `attempted`', async () => {
@@ -1753,7 +1753,7 @@ test('a non-Error perform rejection is journaled with its text and re-thrown unc
       (err: unknown) => err === failure,
     );
     assert.equal(journal.entries.length, 1);
-    assert.equal(journal.entries[0]?.outcome, 'failed');
+    assert.equal(journal.entries[0]?.outcome, 'attempted');
     assert.equal(journal.entries[0]?.error, expected);
   }
 });

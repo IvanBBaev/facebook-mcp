@@ -194,7 +194,7 @@ test('a tool disabled by package configuration says so, not "unknown tool"', asy
     [
       { FB_PACKAGES_READONLY: 'posts' },
       'facebook_delete_post',
-      /FB_PACKAGES_READONLY drops the write tools of package 'posts'/,
+      /FB_TOOL_PACKAGES_READONLY .*drops the write tools of package 'posts'/,
     ],
   ];
   for (const [env, name, expected] of cases) {

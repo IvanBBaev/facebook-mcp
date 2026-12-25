@@ -368,6 +368,11 @@ function parseInstant(field: string, value: string | number): number {
  * rules: a daily budget may spend up to 175% of itself on one day but no more
  * than 7× itself in a calendar week; a lifetime budget is spent over the run
  * and may front-load. The spend cap bounds everything.
+ *
+ * The rules count calendar days and weeks in the ad account's time zone, which is
+ * not known here, so a run is given the most of each it can touch: seven days from
+ * a Wednesday noon touch eight dates in two weeks. The total may be above what
+ * Meta can really spend, never below it.
  */
 export function worstCaseEnvelope(input: SpendEnvelopeInput): SpendEnvelope {
   const cap = validateSpendCapMinor('spend_cap_minor', input.spendCapMinor);
@@ -403,8 +408,9 @@ export function worstCaseEnvelope(input: SpendEnvelopeInput): SpendEnvelope {
         spendCapMinor: cap,
       };
     }
-    const weeks = Math.ceil(Math.ceil((end - start) / DAY_MS) / 7);
-    const byBudget = perWeekMaxMinor * weeks;
+    const dates = Math.ceil((end - start) / DAY_MS) + 1;
+    const weeks = Math.ceil((dates - 1) / 7) + 1;
+    const byBudget = Math.min(perDayMaxMinor * dates, perWeekMaxMinor * weeks);
     return byBudget < cap
       ? {
           perDayMaxMinor,
@@ -445,7 +451,7 @@ export function describeEnvelope(
   }
   const by =
     envelope.boundBy === 'daily_flex'
-      ? 'the daily budget over the scheduled weeks'
+      ? 'the daily budget over the calendar days and weeks the run can touch'
       : envelope.boundBy === 'lifetime_budget'
         ? 'the lifetime budget'
         : 'the campaign spend cap';

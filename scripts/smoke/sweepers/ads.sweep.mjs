@@ -10,6 +10,7 @@
 // Archiving a campaign takes its ad sets and ads with it, so those are archived
 // one by one only when their parent is not among the campaigns handled here.
 
+import { readListing } from '../paging.mjs';
 import { registerSweeper } from '../registry.mjs';
 
 const PAGE_SIZE = 100;
@@ -25,22 +26,22 @@ const LEVELS = [
 
 /** Every marked object of one level that is not archived or deleted yet. */
 async function listMarked(ctx, tool) {
-  const found = [];
-  let after;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const result = await ctx.callTool(tool, {
-      ad_account_id: ctx.pages.testAdAccountId,
-      limit: PAGE_SIZE,
-      ...(after === undefined ? {} : { after }),
-    });
-    for (const object of ctx.unwrap(result.objects) ?? []) {
-      const nonce = ctx.findMarkerNonce(object.name);
-      if (nonce !== undefined) found.push({ ...object, nonce });
-    }
-    after = result.nextCursor ?? undefined;
-    if (after === undefined) return { found, complete: true };
+  const { rows, end } = await readListing(
+    ctx.callTool,
+    {
+      tool,
+      args: { ad_account_id: ctx.pages.testAdAccountId },
+      pageSize: PAGE_SIZE,
+      maxPages: MAX_PAGES,
+    },
+    (result) => ctx.unwrap(result.objects) ?? [],
+  );
+  const found = new Map();
+  for (const object of rows) {
+    const nonce = ctx.findMarkerNonce(object.name);
+    if (nonce !== undefined) found.set(object.id, { ...object, nonce });
   }
-  return { found, complete: false };
+  return { found: [...found.values()], end };
 }
 
 function reasonOf(err) {
@@ -74,12 +75,16 @@ registerSweeper({
         });
         continue;
       }
-      if (!listing.complete) {
+      if (listing.end !== 'end') {
         items.push({
           kind: level,
           id: '(listing)',
           deleted: false,
-          reason: `stopped after ${MAX_PAGES} pages; look for the run marker in Ads Manager`,
+          reason:
+            (listing.end === 'bound'
+              ? `stopped after ${MAX_PAGES} pages`
+              : 'the server withheld rows even at limit 1') +
+            '; look for the run marker in Ads Manager',
         });
       }
       for (const object of listing.found) {

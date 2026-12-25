@@ -268,3 +268,24 @@ test('delete shows the approver the label name, as untrusted text', async () => 
     { label: 'Label name', value: 'could not be read', trusted: true },
   ]);
 });
+
+test('a label write cut off in flight is journaled as attempted, not failed', async () => {
+  for (const [name, args] of [
+    ['facebook_create_label', { name: 'vip' }],
+    ['facebook_assign_label', { label_id: LABEL_ID, recipient_id: PSID }],
+    ['facebook_delete_label', { label_id: LABEL_ID }],
+  ] as const) {
+    const h = makeHarness();
+    stubLabelRead(h.fb);
+    h.fb.on(
+      (r) => r.method !== 'GET',
+      fbErr(new DOMException('Connection closed', 'AbortError')),
+    );
+    const preview = await call(name, args, h.ctx);
+    await call(name, { ...args, apply: true, plan_id: preview.planId }, h.ctx).catch(
+      () => undefined,
+    );
+    assert.equal(writes(h.fb).length, 1, name);
+    assert.equal(h.journal.entries[0]?.outcome, 'attempted', name);
+  }
+});

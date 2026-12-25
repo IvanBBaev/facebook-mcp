@@ -42,6 +42,7 @@
 // `code: "confirmation_denied"` and each comment is reported as a leak naming that
 // code, exactly like the posts sweeper does, and the run exits non-zero.
 
+import { readListing } from '../paging.mjs';
 import { registerSweeper } from '../registry.mjs';
 
 /** Stop paging eventually, whatever Graph's ranked edges decide to return. */
@@ -78,66 +79,63 @@ function swept(candidate, alreadyGone) {
 
 /** The newest posts of the test Page — the objects comments can hang off. */
 async function collectHostPosts(ctx, profile) {
-  const hosts = [];
-  let after;
-  for (let page = 0; page < MAX_HOST_PAGES; page += 1) {
-    const result = await ctx.callTool('facebook_list_posts', {
-      profile,
-      edge: 'published_posts',
-      limit: PAGE_SIZE,
-      ...(after === undefined ? {} : { after }),
-    });
-    for (const post of ctx.unwrap(result.posts) ?? []) {
-      if (typeof post?.id === 'string') {
-        hosts.push(post.id);
-      }
-    }
-    after = result.nextCursor ?? undefined;
-    if (after === undefined || after === null) {
-      break;
-    }
-  }
-  return hosts;
+  const { rows, end } = await readListing(
+    ctx.callTool,
+    {
+      tool: 'facebook_list_posts',
+      args: { profile, edge: 'published_posts' },
+      pageSize: PAGE_SIZE,
+      maxPages: MAX_HOST_PAGES,
+    },
+    (result) => ctx.unwrap(result.posts) ?? [],
+  );
+  const ids = rows.map((post) => post?.id).filter((id) => typeof id === 'string');
+  return { hosts: [...new Set(ids)], end };
 }
 
 /** Collect the marked comments on one host object, replies included. */
 async function collectMarked(ctx, { profile, objectId }) {
-  const found = [];
-  let after;
-  for (let page = 0; page < MAX_COMMENT_PAGES; page += 1) {
-    const result = await ctx.callTool('facebook_list_comments', {
-      profile,
-      object_id: objectId,
+  const { rows, end } = await readListing(
+    ctx.callTool,
+    {
+      tool: 'facebook_list_comments',
       // Replies inline, oldest first: a parent is then attempted before its own
       // replies, which turns the replies Graph removes with it into a clean
       // "already gone" instead of a failure.
-      filter: 'stream',
-      order: 'chronological',
-      limit: PAGE_SIZE,
-      ...(after === undefined ? {} : { after }),
+      args: { profile, object_id: objectId, filter: 'stream', order: 'chronological' },
+      pageSize: PAGE_SIZE,
+      maxPages: MAX_COMMENT_PAGES,
+    },
+    (result) => ctx.unwrap(result.comments) ?? [],
+  );
+  const found = [];
+  for (const comment of rows) {
+    // The comment's own text only: `message` inside the unwrapped list.
+    // `content` is the rendered per-comment envelope of older servers.
+    const text = [ctx.unwrap(comment?.content), comment?.message];
+    // Two questions, in this order: may this be touched at all, and which run
+    // left it behind. Anything unmarked is someone else's comment — skip it.
+    if (!ctx.isMarked(text) || typeof comment?.id !== 'string') {
+      continue;
+    }
+    found.push({
+      kind: 'comment',
+      id: comment.id,
+      nonce: ctx.findMarkerNonce(text),
+      host: objectId,
     });
-    for (const comment of ctx.unwrap(result.comments) ?? []) {
-      // The comment's own text only: `message` inside the unwrapped list.
-      // `content` is the rendered per-comment envelope of older servers.
-      const text = [ctx.unwrap(comment?.content), comment?.message];
-      // Two questions, in this order: may this be touched at all, and which run
-      // left it behind. Anything unmarked is someone else's comment — skip it.
-      if (!ctx.isMarked(text) || typeof comment?.id !== 'string') {
-        continue;
-      }
-      found.push({
-        kind: 'comment',
-        id: comment.id,
-        nonce: ctx.findMarkerNonce(text),
-        host: objectId,
-      });
-    }
-    after = result.nextCursor ?? undefined;
-    if (after === undefined || after === null) {
-      break;
-    }
   }
-  return found;
+  return { found, end };
+}
+
+/** One report record for a post whose comments were not all looked at. */
+function unscanned(id, why) {
+  return {
+    kind: 'unscanned post',
+    id,
+    deleted: false,
+    reason: `${why} — a marked comment there would have been missed`,
+  };
 }
 
 registerSweeper({
@@ -151,25 +149,29 @@ registerSweeper({
     // Deduplicated by comment id: the same comment can be reached twice when a
     // host post shows up on two cursor pages of a ranked edge.
     const candidates = new Map();
-    for (const host of await collectHostPosts(ctx, profile)) {
+    const { hosts, end: hostsEnd } = await collectHostPosts(ctx, profile);
+    // Reaching the page bound is the documented reach of this scan; withheld rows
+    // are not.
+    if (hostsEnd === 'cut') {
+      items.push(unscanned('(listing)', 'the server withheld posts even at limit 1'));
+    }
+    for (const host of hosts) {
       try {
-        for (const candidate of await collectMarked(ctx, { profile, objectId: host })) {
+        const { found, end } = await collectMarked(ctx, { profile, objectId: host });
+        for (const candidate of found) {
           if (!candidates.has(candidate.id)) {
             candidates.set(candidate.id, candidate);
           }
+        }
+        if (end !== 'end') {
+          items.push(unscanned(host, 'its comments were not read to the end'));
         }
       } catch (err) {
         // Not a leak that can be named, but not a clean Page either: report the
         // host that was never checked rather than a sweep that silently skipped
         // it. The remaining hosts are still swept.
-        items.push({
-          kind: 'unscanned post',
-          id: host,
-          deleted: false,
-          reason:
-            `could not list its comments: ${err instanceof Error ? err.message : String(err)} ` +
-            '— a marked comment on this post would have been missed',
-        });
+        const why = err instanceof Error ? err.message : String(err);
+        items.push(unscanned(host, `could not list its comments: ${why}`));
       }
     }
 
