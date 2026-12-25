@@ -246,6 +246,8 @@ the two `FB_ADS_*` limits must allow them. The start time is four weeks ahead.
 - `facebook_update_ad_object`, the only tool that can activate or change a budget, and
   `facebook_duplicate_ad_object` are never called, not even for a preview. Any other call with a
   status of `ACTIVE` is refused too.
+- The run refuses to start when `FB_SMOKE_TEST_AD_ACCOUNT_ID` and `FB_AD_ACCOUNT_ID` are the
+  same account. It cannot recognise a real account that is set only as the test one.
 - A boost goes only to `FB_SMOKE_TEST_AD_ACCOUNT_ID`, and is applied only when its preview lists
   the four known steps on that account with campaign, ad set and ad `PAUSED`.
 

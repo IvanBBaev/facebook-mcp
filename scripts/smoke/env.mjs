@@ -57,10 +57,15 @@ export class SmokeConfigError extends Error {
   }
 }
 
+/** An ad account variable as `act_<digits>`, or undefined when it is not set. */
+function adAccountId(env, name) {
+  const digits = nonEmpty(env, name)?.replace(/^act_/, '');
+  return digits === undefined ? undefined : `act_${digits}`;
+}
+
 /** The test ad account as `act_<digits>`, or undefined when it is not set. */
 export function testAdAccountId(env = process.env) {
-  const digits = nonEmpty(env, SMOKE_ENV.testAdAccountId)?.replace(/^act_/, '');
-  return digits === undefined ? undefined : `act_${digits}`;
+  return adAccountId(env, SMOKE_ENV.testAdAccountId);
 }
 
 /** True only for `FB_SMOKE=1`. Deliberately not "truthy". */
@@ -199,6 +204,17 @@ export function resolveSmokeEnv({
     );
   }
 
+  // The same rule for money: the boost smokes create campaigns on the test ad
+  // account and its sweeper archives them, on every run that has the variable set.
+  const testAccount = testAdAccountId(env);
+  if (testAccount !== undefined && testAccount === adAccountId(env, 'FB_AD_ACCOUNT_ID')) {
+    problems.push(
+      `${SMOKE_ENV.testAdAccountId} and FB_AD_ACCOUNT_ID, the server's default ad account, ` +
+        `are the same account (${testAccount}) — the smokes create and archive campaigns on ` +
+        'the test ad account, so it must be a separate one',
+    );
+  }
+
   if (needsTestPage && testPageId !== undefined) {
     const path = tokenPathFor(env, testPageId, SMOKE_ENV.testPageToken);
     if (path === undefined) {
@@ -305,7 +321,7 @@ export function resolveSmokeEnv({
   return {
     readPageId,
     testPageId,
-    testAdAccountId: testAdAccountId(env),
+    testAdAccountId: testAccount,
     sweepEnabled,
     packages: [...packages],
     warnings,
