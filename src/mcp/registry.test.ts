@@ -306,7 +306,7 @@ test('an unknown selection name surfaces the valid-names error', () => {
 
 // Three environment variables feed expandSelection and every one of them fails
 // the server closed. The message is the operator's only signal, and the runbook
-// (docs/runbooks/kill-switch.md) sends people to edit FB_PACKAGES_DENY under
+// (docs/runbooks/kill-switch.md) sends people to edit the deny list under
 // incident pressure — so "which variable" has to be in the text, not inferred.
 test('a bad name in FB_TOOL_PACKAGES names FB_TOOL_PACKAGES', () => {
   assert.throws(
@@ -331,9 +331,9 @@ test('a bad name in FB_PACKAGES_DENY names FB_PACKAGES_DENY, not the allow list'
       ),
     (err: unknown) => {
       assert.ok(err instanceof PackageSelectionError);
-      assert.equal(err.source, 'FB_PACKAGES_DENY');
-      assert.match(err.message, /in FB_PACKAGES_DENY/);
-      assert.doesNotMatch(err.message, /FB_TOOL_PACKAGES/);
+      assert.match(err.source ?? '', /^FB_TOOL_PACKAGES_DENY\b/);
+      assert.match(err.message, /in FB_TOOL_PACKAGES_DENY .*FB_PACKAGES_DENY/);
+      assert.doesNotMatch(err.message, /FB_TOOL_PACKAGES(?!_DENY)/);
       return true;
     },
   );
@@ -344,8 +344,8 @@ test('a bad name in FB_PACKAGES_READONLY names FB_PACKAGES_READONLY', () => {
     () => createRegistry(allPackages(), makeSettings({ packagesReadonly: ['red-only'] })),
     (err: unknown) => {
       assert.ok(err instanceof PackageSelectionError);
-      assert.equal(err.source, 'FB_PACKAGES_READONLY');
-      assert.match(err.message, /in FB_PACKAGES_READONLY/);
+      assert.match(err.source ?? '', /^FB_TOOL_PACKAGES_READONLY\b/);
+      assert.match(err.message, /in FB_TOOL_PACKAGES_READONLY .*FB_PACKAGES_READONLY/);
       return true;
     },
   );

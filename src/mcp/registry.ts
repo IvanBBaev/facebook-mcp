@@ -35,6 +35,10 @@ import {
   sortByCanonical,
 } from './packages.js';
 
+/** Both spellings: the operator may have set either one. */
+const DENY_SETTING = 'FB_TOOL_PACKAGES_DENY (formerly FB_PACKAGES_DENY)';
+const READONLY_SETTING = 'FB_TOOL_PACKAGES_READONLY (formerly FB_PACKAGES_READONLY)';
+
 /** The `core` package is always enabled (doc 06 "Package `core` (always on)"). */
 const ALWAYS_ON: PackageName = 'core';
 
@@ -172,7 +176,7 @@ export function createRegistry(
 
   // 2. Deny (unknown deny names also throw), then force `core` back on.
   const denied = new Set<PackageName>(
-    expandSelection(settings.packagesDeny, 'FB_PACKAGES_DENY'),
+    expandSelection(settings.packagesDeny, DENY_SETTING),
   );
   const selected = new Set<PackageName>();
   for (const name of selectedRaw) {
@@ -184,7 +188,7 @@ export function createRegistry(
 
   // 3. Read-only packages: their write-tier tools are dropped.
   const readOnly = new Set<PackageName>(
-    expandSelection(settings.packagesReadonly, 'FB_PACKAGES_READONLY'),
+    expandSelection(settings.packagesReadonly, READONLY_SETTING),
   );
 
   const tools: ToolSpec[] = [];
@@ -243,8 +247,8 @@ export function createRegistry(
   const disabled = new Map<string, string>();
   for (const pkg of packages) {
     const reason = packageNames.some((loaded) => loaded === pkg.name)
-      ? `FB_PACKAGES_READONLY drops the write tools of package '${pkg.name}'`
-      : `package '${pkg.name}' is not loaded (FB_TOOL_PACKAGES does not select it, or FB_PACKAGES_DENY removes it)`;
+      ? `${READONLY_SETTING} drops the write tools of package '${pkg.name}'`
+      : `package '${pkg.name}' is not loaded (FB_TOOL_PACKAGES does not select it, or ${DENY_SETTING} removes it)`;
     for (const name of pkg.tools.flatMap(namesOf)) {
       if (!byToolName.has(name)) disabled.set(name, reason);
     }

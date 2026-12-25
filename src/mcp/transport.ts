@@ -296,7 +296,7 @@ async function startHttp(
   const token = settings.httpToken;
   if (token === undefined || token.length === 0) {
     throw new Error(
-      'HTTP transport requires FB_HTTP_TOKEN to be set; refusing to start without it ' +
+      'HTTP transport requires FB_HTTP_BEARER (formerly FB_HTTP_TOKEN) to be set; refusing to start without it ' +
         '(fail-closed — CC-CFG-6 / Security #4).',
     );
   }
