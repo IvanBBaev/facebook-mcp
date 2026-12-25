@@ -288,6 +288,27 @@ test('the test Page may not be the server default Page, even when a different re
   );
 });
 
+test('the test ad account may not be the server default ad account, in either form', () => {
+  const resolve = (extra: Record<string, string>) =>
+    env.resolveSmokeEnv({
+      env: {
+        FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN,
+        FB_APP_SECRET: 'fake-app-secret',
+        FB_SMOKE_PAGE_ID: '444',
+        FB_SMOKE_TEST_AD_ACCOUNT_ID: 'act_700',
+        ...extra,
+      },
+      smokes: [smokeStub('fake/read', 'read')],
+    });
+  for (const account of ['act_700', '700']) {
+    const problems = problemsOf(() => resolve({ FB_AD_ACCOUNT_ID: account }));
+    assert.equal(problems.length, 1);
+    assert.match(problems[0] ?? '', /FB_SMOKE_TEST_AD_ACCOUNT_ID and FB_AD_ACCOUNT_ID/);
+  }
+  resolve({ FB_AD_ACCOUNT_ID: 'act_701' });
+  resolve({});
+});
+
 test('SEC-05: the run refuses without an app secret unless it is waived', () => {
   const base = { FB_SYSTEM_TOKEN: FAKE_SYSTEM_TOKEN, FB_SMOKE_PAGE_ID: '444' };
   const resolve = (extra: Record<string, string>) =>
