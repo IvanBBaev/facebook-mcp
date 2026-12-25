@@ -78,7 +78,8 @@ Move the pure money code into **`src/api/ads-money.ts`** (re-exported from
 - `worstCaseEnvelope({dailyBudgetMinor?, lifetimeBudgetMinor?, startTime, endTime?, spendCapMinor})`
   → `{perDayMaxMinor, perWeekMaxMinor, totalMaxMinor, boundBy: 'spend_cap'|'lifetime_budget'|'daily_flex'}`:
   - daily: per day = `ceil(1.75 × daily)`, per week = `7 × daily`; total = min(spend_cap,
-    `7 × daily × ceil(days/7)` when `end_time` set, else spend_cap).
+    the smaller of 175% per calendar day and 7× per calendar week the run can touch
+    when `end_time` set, else spend_cap).
   - lifetime: total = min(lifetime, spend_cap); per day not bounded by Meta beyond
     lifetime pacing — state "pacing may front-load".
   - The envelope ALWAYS prints the spend_cap as the absolute ceiling.

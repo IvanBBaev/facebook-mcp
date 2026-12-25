@@ -124,7 +124,7 @@ test('worstCaseEnvelope: the envelope table', () => {
       },
     },
     {
-      name: 'daily, 10 days: two weeks of budget under a large cap',
+      name: 'daily, 10 days: 11 dates at 175% stay below three weeks of budget',
       input: {
         dailyBudgetMinor: 1_000,
         startTime: START,
@@ -134,7 +134,39 @@ test('worstCaseEnvelope: the envelope table', () => {
       expected: {
         perDayMaxMinor: 1_750,
         perWeekMaxMinor: 7_000,
+        totalMaxMinor: 19_250,
+        boundBy: 'daily_flex',
+        spendCapMinor: 50_000,
+      },
+    },
+    {
+      name: 'daily, one week from mid-week: two calendar weeks of budget',
+      input: {
+        dailyBudgetMinor: 1_000,
+        startTime: '2026-12-02T00:00:00Z',
+        endTime: '2026-12-09T00:00:00Z',
+        spendCapMinor: 50_000,
+      },
+      expected: {
+        perDayMaxMinor: 1_750,
+        perWeekMaxMinor: 7_000,
         totalMaxMinor: 14_000,
+        boundBy: 'daily_flex',
+        spendCapMinor: 50_000,
+      },
+    },
+    {
+      name: 'daily, one day: two dates at 175%, not a week of budget',
+      input: {
+        dailyBudgetMinor: 1_000,
+        startTime: '2026-12-02T12:00:00Z',
+        endTime: '2026-12-03T12:00:00Z',
+        spendCapMinor: 50_000,
+      },
+      expected: {
+        perDayMaxMinor: 1_750,
+        perWeekMaxMinor: 7_000,
+        totalMaxMinor: 3_500,
         boundBy: 'daily_flex',
         spendCapMinor: 50_000,
       },

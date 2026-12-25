@@ -13,6 +13,7 @@
 // audience. `facebook_delete_post` is the only way to cancel one, which is
 // exactly why the delete path is smoked here.
 
+import { readListing } from '../paging.mjs';
 import { registerSweeper } from '../registry.mjs';
 
 /** Stop paging eventually, whatever Graph's ranked edges decide to return. */
@@ -34,27 +35,33 @@ function reasonOf(err) {
 
 /** Collect marked posts from one cursor-paginated tool. */
 async function collectMarked(ctx, { tool, args, kind }) {
+  const { rows, end } = await readListing(
+    ctx.callTool,
+    { tool, args, pageSize: PAGE_SIZE, maxPages: MAX_PAGES },
+    (result) => ctx.unwrap(result.posts) ?? [],
+  );
   const found = [];
-  let after;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const result = await ctx.callTool(tool, {
-      ...args,
-      limit: PAGE_SIZE,
-      ...(after === undefined ? {} : { after }),
-    });
-    const posts = ctx.unwrap(result.posts) ?? [];
-    for (const post of posts) {
-      const nonce = ctx.findMarkerNonce([post.message, post.story]);
-      if (nonce !== undefined && typeof post.id === 'string') {
-        found.push({ kind, id: post.id, nonce });
-      }
-    }
-    after = result.nextCursor ?? undefined;
-    if (after === undefined || after === null) {
-      break;
+  for (const post of rows) {
+    const nonce = ctx.findMarkerNonce([post.message, post.story]);
+    if (nonce !== undefined && typeof post.id === 'string') {
+      found.push({ kind, id: post.id, nonce });
     }
   }
-  return found;
+  return { found, end };
+}
+
+/** One report record for a listing that was not read to its end. */
+function unread(kind, end) {
+  return {
+    kind,
+    id: '(listing)',
+    deleted: false,
+    reason:
+      (end === 'bound'
+        ? `stopped after ${MAX_PAGES} pages`
+        : 'the server withheld rows even at limit 1') +
+      ' — look for the run marker on the test Page by hand',
+  };
 }
 
 registerSweeper({
@@ -67,24 +74,33 @@ registerSweeper({
     // Both listings, deduplicated: a scheduled post can surface on either edge
     // depending on how close it is to its publish time.
     const candidates = new Map();
-    for (const item of [
-      ...(await collectMarked(ctx, {
-        tool: 'facebook_list_posts',
-        args: { profile, edge: 'published_posts' },
-        kind: 'post',
-      })),
-      ...(await collectMarked(ctx, {
-        tool: 'facebook_list_scheduled_posts',
-        args: { profile },
-        kind: 'scheduled post',
-      })),
-    ]) {
+    const items = [];
+    const published = await collectMarked(ctx, {
+      tool: 'facebook_list_posts',
+      args: { profile, edge: 'published_posts' },
+      kind: 'post',
+    });
+    const scheduled = await collectMarked(ctx, {
+      tool: 'facebook_list_scheduled_posts',
+      args: { profile },
+      kind: 'scheduled post',
+    });
+    for (const item of [...published.found, ...scheduled.found]) {
       if (!candidates.has(item.id)) {
         candidates.set(item.id, item);
       }
     }
+    // Published posts come newest first, so an old Page that is longer than the
+    // scan is only worth a warning. A scheduled post that was not looked at would
+    // publish itself, and withheld rows can be this run's own: both fail the run.
+    if (published.end === 'cut') items.push(unread('post', published.end));
+    if (published.end === 'bound') {
+      ctx.log.warn(
+        `only the newest ${MAX_PAGES * PAGE_SIZE} published posts were checked for a marker`,
+      );
+    }
+    if (scheduled.end !== 'end') items.push(unread('scheduled post', scheduled.end));
 
-    const items = [];
     let deletions = 0;
     for (const candidate of candidates.values()) {
       if (deletions >= ctx.deleteCap) {

@@ -577,6 +577,8 @@ Rules for a sweeper:
   exception);
 - **never throw** for an artifact you could not delete — return it with
   `deleted: false` and a `reason`, so the run can report the leak precisely;
+- read listings with `readListing` (`paging.mjs`): a missing `nextCursor` can also mean that
+  the server withheld rows. Report a listing that was not read to its end;
 - respect `ctx.deleteCap`.
 
 See `sweepers/posts.sweep.mjs` for the reference implementation.

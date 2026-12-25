@@ -808,7 +808,7 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
       // already decided: the http layer stamps `ambiguous` on a 5xx or a
       // mid-flight network fault on a write (C2), and a `failed` entry for one
       // would assert that a mutation which may have landed did not.
-      let outcome: JournalOutcome = isTransportAmbiguous(err) ? 'attempted' : 'failed';
+      let outcome: JournalOutcome = mayHaveLanded(err) ? 'attempted' : 'failed';
       if (action.classifyOutcome) {
         try {
           const classified: unknown = action.classifyOutcome(err);
@@ -912,12 +912,14 @@ export function createWriteGate(deps: WriteGateDeps): SessionWriteGate {
 }
 
 /**
- * Whether the http layer classified this failure as an ambiguous write — the
- * request reached the wire and the mutation may have landed (C2). The default
- * journal outcome for an action that supplies no `classifyOutcome`.
+ * Whether a rejected write may have landed: the default journal outcome for an
+ * action that supplies no `classifyOutcome`. The http layer marks a lost answer
+ * `ambiguous` (C2). A caller's cancellation or a closed connection arrives as it
+ * was thrown, not as a `GraphApiError`, and says nothing about the request that
+ * was in flight, so it counts as unknown too.
  */
-function isTransportAmbiguous(err: unknown): boolean {
-  return err instanceof GraphApiError && err.action?.category === 'ambiguous';
+function mayHaveLanded(err: unknown): boolean {
+  return !(err instanceof GraphApiError) || err.action?.category === 'ambiguous';
 }
 
 /** What a per-plan confirmation code is bound to: the stored plan (SEC-02). */
