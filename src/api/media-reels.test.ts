@@ -999,6 +999,58 @@ test('publishReel does not finish a Reel whose chunks were refused with success:
   );
 });
 
+test('a refused chunk cannot finish a Reel by also reporting an advancing offset', async () => {
+  for (const response of [
+    fbOk({ success: false }, { file_offset: '8' }),
+    fbOk({ success: 'false', start_offset: 8 }),
+    fbOk({ success: null, offset: '6' }),
+  ]) {
+    const { fb, deps } = harness({ chunkBytes: 4 });
+    fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+    fb.enqueue(fbOk({}, { file_offset: '4' }));
+    fb.enqueue(response);
+    fb.on(isFinishCall, fbOk({ success: true }));
+
+    const err = await expectReelError(() =>
+      publishReel(deps, { pageId: PAGE_ID, data: bytes(8), videoState: 'PUBLISHED' }),
+    );
+
+    assert.equal(err.reel.kind, 'session');
+    assert.equal(err.reel.phase, 'transfer');
+    assert.match(err.reel.operatorText, /refused the chunk at 4/);
+    assert.deepEqual(
+      fb.calls.filter(isTransferCall).map((req) => ruploadOf(req).fileOffset),
+      [0, 4],
+    );
+    assert.equal(fb.calls.filter(isStartCall).length, 1);
+    assert.equal(fb.calls.filter(isFinishCall).length, 0);
+  }
+});
+
+test('a refused chunk can still rewind the same Reel to an earlier offset', async () => {
+  const { fb, deps } = harness({ chunkBytes: 4, maxResumeAttempts: 1 });
+  fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+  fb.enqueue(fbOk({ file_offset: 4 }));
+  fb.enqueue(fbOk({ success: false, file_offset: 2 }));
+  fb.enqueue(fbOk({ success: true, file_offset: 6 }));
+  fb.enqueue(fbOk({ success: true, file_offset: 8 }));
+  fb.enqueue(fbOk({ success: true }));
+
+  const { transfer } = await publishReel(deps, {
+    pageId: PAGE_ID,
+    data: bytes(8),
+    videoState: 'DRAFT',
+  });
+
+  assert.equal(transfer.finalOffset, 8);
+  assert.deepEqual(
+    fb.calls.filter(isTransferCall).map((req) => ruploadOf(req).fileOffset),
+    [0, 4, 2, 6],
+  );
+  assert.equal(fb.calls.filter(isStartCall).length, 1);
+  assert.equal(fb.calls.filter(isFinishCall).length, 1);
+});
+
 test('uploadReelBinary treats a desynced session as terminal, not as a resume', async () => {
   const { fb, deps } = harness({ chunkBytes: 4 });
   fb.enqueue(

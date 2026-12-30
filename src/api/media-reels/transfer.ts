@@ -216,6 +216,17 @@ export async function uploadReelBinary(
         `The rupload host reported offset ${String(reported)} after only ${String(submittedEnd)} bytes of this new Reel were submitted. ${REEL_SESSION_TEXT}`,
       );
     }
+    // A refusal can point back to bytes the host still needs. A refusal
+    // that advances past this chunk's start contradicts its own offset.
+    // Neither finishing nor guessing which bytes to resend is safe.
+    if (reported !== undefined && reported > previous && chunkRefused(res)) {
+      throw localReelError(
+        'transfer',
+        'session',
+        'validation',
+        `The rupload host refused the chunk at ${String(previous)} but reported a later offset of ${String(reported)}. ${REEL_SESSION_TEXT}`,
+      );
+    }
     if (reported !== undefined) {
       lastServerOffset = reported;
       if (reported < previous) {
