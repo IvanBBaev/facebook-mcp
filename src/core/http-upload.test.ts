@@ -1929,6 +1929,39 @@ test('rupload: a 503 refusal cannot advance the prefix past the position a probe
   });
 });
 
+test('rupload: a probe can name a separate wait before the remaining bytes are resent', async () => {
+  for (const wait of [7, 120]) {
+    await withFetch(async (mock: FetchMock) => {
+      mock.enqueue({ status: 503, headers: { 'retry-after': '5' } });
+      mock.enqueue({ json: { offset: 4 }, headers: { 'retry-after': String(wait) } });
+      mock.enqueue({ json: { offset: 10 } });
+      const clock = createAutoClock();
+      const handler = createUploadHandler(makeDeps({ clock }));
+      const run = handler({ ...ruploadTo(RUPLOAD_PATH), acceptCompletedProbe: true });
+      if (wait === 120) {
+        await assert.rejects(run, (err: unknown) => {
+          assert.ok(err instanceof GraphApiError);
+          assert.equal(err.action?.retryAfterMs, 120_000);
+          assert.equal(err.action?.retryable, true);
+          return true;
+        });
+        assert.deepEqual(clock.sleeps, [5_000]);
+        assert.deepEqual(
+          mock.requests.map((req) => req.method),
+          ['POST', 'GET'],
+        );
+      } else {
+        assert.deepEqual((await run).data, { offset: 10 });
+        assert.deepEqual(clock.sleeps, [5_000, 7_000]);
+        const sent = mock.lastRequest();
+        assert.ok(sent?.body.kind === 'binary');
+        assert.equal(sent.headers['file_offset'], '4');
+        assert.deepEqual(sent.body.bytes, CHUNK.subarray(4));
+      }
+    });
+  }
+});
+
 test('rupload: a refusing probe cannot skip a prefix or the whole chunk', async () => {
   for (const response of [
     { json: false, headers: { file_offset: '3' } },

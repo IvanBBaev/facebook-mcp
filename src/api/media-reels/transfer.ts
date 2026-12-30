@@ -1,5 +1,6 @@
 // Phase 2 — transfer, resuming from the server offset (CC-MEDIA-2) (X10 split of `media-reels.ts`).
 
+import { parseRetryAfterMs } from '../../core/index.js';
 import type { FbResponse } from '../../core/index.js';
 import {
   REEL_CHUNK_BYTES,
@@ -12,6 +13,7 @@ import {
   REEL_SESSION_TEXT,
   classifyReelFailure,
   localReelError,
+  transferWaitError,
   wrapReelError,
 } from './errors.js';
 import { assertReelPayload, intOption } from './inputs.js';
@@ -287,10 +289,17 @@ export async function uploadReelBinary(
         `The rupload host stopped advancing: ${String(stalled)} consecutive chunk POSTs left the offset at ${String(offset)} of ${String(total)} without passing its furthest acknowledged offset ${String(highWater)}. ${REEL_SESSION_TEXT}`,
       );
     }
-    // A POST that did not move the offset forward is re-sent after a pause,
-    // not back-to-back: a host that is not taking bytes is not helped by more.
-    if (stalled > 0 && offset < total) {
-      await reelResumeBackoff(deps, backoffMs, stalled);
+    // A 2xx may still ask us to resend bytes, even after accepting part
+    // of the chunk. Honour the same minimum as a transient transport fault.
+    const wait =
+      offset < end
+        ? parseRetryAfterMs(res.headers['retry-after'], deps.clock.now())
+        : undefined;
+    if (wait !== undefined && wait > REEL_MAX_RESUME_WAIT_MS) {
+      throw transferWaitError(wait);
+    }
+    if ((stalled > 0 || (wait ?? 0) > 0) && offset < total) {
+      await reelResumeBackoff(deps, backoffMs, stalled, wait);
     }
   }
 

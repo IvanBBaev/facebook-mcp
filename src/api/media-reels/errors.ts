@@ -448,6 +448,26 @@ export function wrapReelError(
   });
 }
 
+/** The host asked us to wait longer than a transfer can hold this call open. */
+export function transferWaitError(retryAfterMs: number): ReelPublishError {
+  const operatorText = `The upload host did not accept the full chunk. Wait at least ${String(Math.ceil(retryAfterMs / 1000))} seconds before retrying the transfer.`;
+  const reel: ReelFailure = {
+    kind: 'transient',
+    phase: 'transfer',
+    category: 'transient',
+    retryable: true,
+    operatorText,
+    retryAfterMs,
+    verified: true,
+  };
+  return new ReelPublishError(operatorText, {
+    code: 0,
+    httpStatus: 0,
+    action: actionFor(reel),
+    reel,
+  });
+}
+
 /** Build a locally raised (no Graph round trip) Reels failure. */
 export function localReelError(
   phase: ReelPhase,

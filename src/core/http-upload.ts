@@ -863,10 +863,21 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
             };
           }
         }
-        return tailFrom(
-          offset,
-          parseRetryAfterMs(probeHeaders['retry-after'], clock.now()),
-        );
+        const wait = parseRetryAfterMs(probeHeaders['retry-after'], clock.now());
+        const tail = tailFrom(offset, wait);
+        // The probe can name a second wait starting at the GET response.
+        // Never send the remaining bytes during that new window.
+        if (wait !== undefined && wait > MAX_RESEND_WAIT_MS) {
+          throw transientUploadError(
+            0,
+            'offset probe requested a longer wait before resending bytes',
+            redactor,
+            undefined,
+            wait,
+          );
+        }
+        if (wait !== undefined && wait > 0) await clock.sleep(wait, req.signal);
+        return tail;
       } catch (err) {
         if (req.signal?.aborted === true) throw err;
         if (err instanceof GraphApiError) throw err;

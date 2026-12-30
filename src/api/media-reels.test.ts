@@ -1554,6 +1554,44 @@ test('uploadReelBinary waits out a server-named Retry-After before re-driving a 
   assert.equal(result.resumes, 1);
 });
 
+test('a refused or partially accepted 2xx chunk honours the wait before resending bytes', async () => {
+  for (const offset of [0, 2]) {
+    const { fb, clock, deps } = harness({ chunkBytes: 4, resumeBackoffMs: 100 });
+    const retry = offset === 0 ? '5' : new Date(NOW + 5_000).toUTCString();
+    fb.enqueue(fbOk({ success: offset > 0, offset }, { 'retry-after': retry }));
+    fb.enqueue(fbOk({ success: true }));
+    const run = uploadReelBinary(deps, { session: SESSION, data: bytes(4) });
+    await settle();
+    clock.advance(4_999);
+    await settle();
+    assert.equal(fb.calls.length, 1);
+    clock.advance(1);
+    assert.equal((await run).finalOffset, 4);
+    assert.deepEqual(
+      fb.calls.map((req) => ruploadOf(req).fileOffset),
+      [0, offset],
+    );
+    assert.deepEqual(ruploadOf(fb.calls[1]).chunk, bytes(4).subarray(offset));
+  }
+});
+
+test('a refused 2xx chunk with a long wait cannot finish or reserve a replacement', async () => {
+  const { fb, clock, deps } = harness({ chunkBytes: 4 });
+  fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+  fb.enqueue(fbOk(false, { 'retry-after': '120' }));
+  const err = await expectReelError(() =>
+    publishReel(deps, { pageId: PAGE_ID, data: bytes(4), videoState: 'DRAFT' }),
+  );
+  assert.equal(err.reel.kind, 'transient');
+  assert.equal(err.reel.phase, 'transfer');
+  assert.equal(err.reel.retryAfterMs, 120_000);
+  assert.equal(err.action?.retryAfterMs, 120_000);
+  assert.equal(clock.pendingSleeps(), 0);
+  assert.equal(fb.calls.filter(isStartCall).length, 1);
+  assert.equal(fb.calls.filter(isTransferCall).length, 1);
+  assert.equal(fb.calls.filter(isFinishCall).length, 0);
+});
+
 test('uploadReelBinary backs off between re-drives when the server names no wait', async () => {
   const { fb, clock, deps } = harness({ chunkBytes: 4, resumeBackoffMs: 100 });
   fb.enqueue(fbErr(transientError()));
