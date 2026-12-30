@@ -1848,6 +1848,125 @@ test('a caller abort during the finish POST is ambiguous, never a clean failure'
   assert.equal(err.cause, abort);
 });
 
+test('cancellation between Reel phases stops before the next write', async () => {
+  for (const [message, phase, calls] of [
+    ['reels: start phase', 'start', 0],
+    ['reels: uploaded 4/6 bytes', 'transfer', 2],
+    ['reels: finish phase', 'finish', 3],
+  ] as const) {
+    const { fb, deps } = harness({ chunkBytes: 4 });
+    programHappyPath(fb);
+    const cancel = new AbortController();
+    const session: ReelsDeps = {
+      ...deps,
+      signal: cancel.signal,
+      onProgress(update) {
+        if (update.message === message) cancel.abort();
+      },
+    };
+    const error = await expectReelError(() =>
+      publishReel(session, { pageId: PAGE_ID, data: bytes(6), videoState: 'PUBLISHED' }),
+    );
+    assert.equal(error.reel.phase, phase);
+    assert.equal(error.reel.kind, 'passthrough');
+    assert.equal(error.reel.retryable, false);
+    assert.match(error.reel.operatorText, /No finish request was sent/);
+    if (phase === 'finish') assert.equal(error.reel.videoId, VIDEO_ID);
+    assert.equal(fb.calls.length, calls);
+    assert.equal(fb.calls.filter(isFinishCall).length, 0);
+  }
+});
+
+test('cancellation stops a pending transfer retry but keeps a definite rejection', async () => {
+  for (const transient of [true, false]) {
+    const { fb, deps } = harness();
+    const cancel = new AbortController();
+    const cause = transient ? transientError() : graphError('transfer rejected');
+    fb.on(isStartCall, fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+    fb.on(isTransferCall, fbErr(cause));
+    const fbRequest: FbRequestFn = <T>(request: FbRequest) => {
+      const result = fb.fn<T>(request);
+      if (isTransferCall(request)) cancel.abort();
+      return result;
+    };
+    const error = await expectReelError(() =>
+      publishReel(
+        { ...deps, fbRequest, signal: cancel.signal },
+        { pageId: PAGE_ID, data: bytes(6), videoState: 'PUBLISHED' },
+      ),
+    );
+    assert.equal(error.reel.phase, 'transfer');
+    assert.equal(error.reel.retryable, false);
+    if (transient) assert.match(error.reel.operatorText, /No finish request was sent/);
+    else assert.equal(error.cause, cause);
+    assert.equal(fb.calls.filter(isTransferCall).length, 1);
+    assert.equal(fb.calls.filter(isFinishCall).length, 0);
+  }
+});
+
+test('a custom cancellation during finish never invites a second publish', async () => {
+  for (const state of ['PUBLISHED', 'DRAFT'] as const) {
+    for (const reason of [
+      new Error('client disconnected'),
+      'client disconnected',
+      graphError('client disconnected'),
+    ]) {
+      const { fb, deps } = harness();
+      const cancel = new AbortController();
+      let writes = 0;
+      const fbRequest: FbRequestFn = <T>(request: FbRequest) => {
+        assert.equal(isFinishCall(request), true);
+        writes += 1;
+        cancel.abort(reason);
+        cancel.signal.throwIfAborted();
+        return fb.fn<T>(request);
+      };
+      const error = await expectReelError(() =>
+        finishReelUpload(
+          { ...deps, fbRequest, signal: cancel.signal },
+          { pageId: PAGE_ID, videoId: VIDEO_ID, videoState: state },
+        ),
+      );
+      assert.equal(writes, 1);
+      assert.equal(error.reel.kind, 'ambiguous');
+      assert.equal(error.reel.retryable, false);
+      assert.equal(error.reel.videoId, VIDEO_ID);
+      assert.equal(error.cause, reason);
+      assert.doesNotMatch(error.message, /client disconnected/);
+      assert.equal(
+        error.reel.nextTool,
+        state === 'PUBLISHED' ? 'facebook_list_reels' : 'facebook_get_video_status',
+      );
+    }
+  }
+});
+
+test('a definite response still wins if the caller cancelled after delivery', async () => {
+  for (const accepted of [true, false]) {
+    const { fb, deps } = harness();
+    const cancel = new AbortController();
+    const cause = graphError('explicit rejection');
+    fb.on(isFinishCall, accepted ? fbOk({ success: true }) : fbErr(cause));
+    const fbRequest: FbRequestFn = <T>(request: FbRequest) => {
+      const answer = fb.fn<T>(request);
+      cancel.abort();
+      return answer;
+    };
+    const finish = () =>
+      finishReelUpload(
+        { ...deps, fbRequest, signal: cancel.signal },
+        { pageId: PAGE_ID, videoId: VIDEO_ID, videoState: 'PUBLISHED' },
+      );
+    if (accepted) assert.equal((await finish()).success, true);
+    else {
+      const error = await expectReelError(finish);
+      assert.equal(error.cause, cause);
+      assert.notEqual(error.reel.kind, 'ambiguous');
+    }
+    assert.equal(fb.calls.filter(isFinishCall).length, 1);
+  }
+});
+
 test('an ambiguous finish names the video_id the operator must verify', async () => {
   const { fb, deps } = harness();
   fb.on(

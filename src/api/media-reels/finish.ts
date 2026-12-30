@@ -6,10 +6,11 @@ import type { ReelVideoState } from './constants.js';
 import type { ReelsDeps } from './deps.js';
 import {
   REEL_AMBIGUOUS_BASE_TEXT,
+  finishRequestError,
   localReelError,
   reelVerifyToolFor,
+  requireActiveUpload,
   withReelVideoId,
-  wrapReelError,
 } from './errors.js';
 import { reelLifecycleNotes } from './lifecycle.js';
 import type { ReelLifecycleNote } from './lifecycle.js';
@@ -82,6 +83,7 @@ export async function finishReelUpload(
 
   let res: FbResponse<unknown>;
   try {
+    requireActiveUpload(deps.signal, 'finish');
     res = await deps.fbRequest<unknown>({
       protocol: 'json',
       method: 'POST',
@@ -104,7 +106,11 @@ export async function finishReelUpload(
       ...(deps.signal !== undefined ? { signal: deps.signal } : {}),
     });
   } catch (err) {
-    throw withReelVideoId(wrapReelError(err, 'finish'), input.videoId, verifyTool);
+    throw withReelVideoId(
+      finishRequestError(err, deps.signal),
+      input.videoId,
+      verifyTool,
+    );
   }
 
   const rec = asRecord(res.data);

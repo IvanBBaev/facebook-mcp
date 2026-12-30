@@ -237,6 +237,17 @@ export function reelVerifyToolFor(videoState: ReelVideoState): string {
   return videoState === 'PUBLISHED' ? 'facebook_list_reels' : 'facebook_get_video_status';
 }
 
+function abortedFinish(): ReelFailure {
+  return {
+    kind: 'ambiguous',
+    phase: 'finish',
+    category: 'ambiguous',
+    retryable: false,
+    operatorText: `${REEL_AMBIGUOUS_BASE_TEXT} (phase: finish; the finish request was aborted by the caller after it may have reached Graph)`,
+    verified: true,
+  };
+}
+
 /**
  * Map any thrown value to a Reels-level verdict. Pure and idempotent: passing a
  * {@link ReelPublishError} back in returns the verdict it already carries.
@@ -254,16 +265,7 @@ export function classifyReelFailure(err: unknown, phase: ReelPhase): ReelFailure
     // `passthrough` here would be journaled as a clean failure and invite a
     // re-run that publishes a second Reel. Start and transfer keep the
     // passthrough: nothing is published before finish.
-    if (phase === 'finish' && isAbortError(err)) {
-      return {
-        kind: 'ambiguous',
-        phase,
-        category: 'ambiguous',
-        retryable: false,
-        operatorText: `${REEL_AMBIGUOUS_BASE_TEXT} (phase: finish; the finish request was aborted by the caller after it may have reached Graph)`,
-        verified: true,
-      };
-    }
+    if (phase === 'finish' && isAbortError(err)) return abortedFinish();
     return {
       kind: 'passthrough',
       phase,
@@ -445,6 +447,47 @@ export function wrapReelError(
     action: actionFor(failure),
     cause: err,
     reel: failure,
+  });
+}
+
+/** Check after progress callbacks and before dispatch, while the outcome is known. */
+export function requireActiveUpload(
+  signal: AbortSignal | undefined,
+  phase: ReelPhase,
+): void {
+  if (signal?.aborted !== true) return;
+  throw localReelError(
+    phase,
+    'passthrough',
+    'unknown',
+    phase === 'transfer'
+      ? 'Upload cancelled during transfer. No finish request was sent.'
+      : `Upload cancelled before the ${phase} request. No finish request was sent.`,
+  );
+}
+
+/**
+ * The caller may cancel a request with an arbitrary reason. The transport
+ * rethrows it without guaranteeing an AbortError. Keep an actual Graph
+ * rejection, including a local pre-dispatch failure, when it has its own verdict.
+ */
+export function finishRequestError(
+  err: unknown,
+  signal: AbortSignal | undefined,
+): ReelPublishError {
+  if (
+    signal?.aborted !== true ||
+    (err instanceof GraphApiError && err !== signal.reason)
+  ) {
+    return wrapReelError(err, 'finish');
+  }
+  const reel = abortedFinish();
+  return new ReelPublishError('Reels finish request aborted before confirmation.', {
+    code: 0,
+    httpStatus: 0,
+    cause: err,
+    action: actionFor(reel),
+    reel,
   });
 }
 

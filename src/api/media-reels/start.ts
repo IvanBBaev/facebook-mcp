@@ -3,7 +3,7 @@
 import type { FbResponse } from '../../core/index.js';
 import { REEL_EDGE } from './constants.js';
 import type { ReelsDeps } from './deps.js';
-import { localReelError, wrapReelError } from './errors.js';
+import { localReelError, requireActiveUpload, wrapReelError } from './errors.js';
 import { ruploadPathForReel } from './inputs.js';
 import { asRecord, stringField } from './parse.js';
 import { reportReelProgress } from './progress.js';
@@ -45,6 +45,7 @@ export async function startReelUpload(
   input: StartReelInput,
 ): Promise<ReelUploadSession> {
   reportReelProgress(deps, { progress: 0, message: 'reels: start phase' });
+  requireActiveUpload(deps.signal, 'start');
 
   let res: FbResponse<unknown>;
   try {

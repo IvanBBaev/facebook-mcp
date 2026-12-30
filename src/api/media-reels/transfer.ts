@@ -13,6 +13,7 @@ import {
   REEL_SESSION_TEXT,
   classifyReelFailure,
   localReelError,
+  requireActiveUpload,
   transferWaitError,
   wrapReelError,
 } from './errors.js';
@@ -131,6 +132,7 @@ export async function uploadReelBinary(
   let lastServerOffset: number | undefined;
 
   while (offset < total) {
+    requireActiveUpload(deps.signal, 'transfer');
     const end = Math.min(offset + chunkBytes, total);
     submittedEnd = Math.max(submittedEnd, end);
     // `subarray` is a view — the source buffer is never copied per chunk.
@@ -169,6 +171,7 @@ export async function uploadReelBinary(
       if (failure.kind !== 'transient' || resumes >= maxResumes) {
         throw wrapReelError(err, 'transfer');
       }
+      requireActiveUpload(deps.signal, 'transfer');
       // A server-named wait longer than this call may hold the upload open is
       // surfaced with the wait attached, never re-driven into: the next chunk
       // would land inside the very window the server just announced.
@@ -271,6 +274,8 @@ export async function uploadReelBinary(
       total,
       message: `reels: uploaded ${String(Math.min(offset, total))}/${String(total)} bytes`,
     });
+
+    if (offset < total) requireActiveUpload(deps.signal, 'transfer');
 
     // Termination guard: a server offset that never advances would otherwise
     // hammer the edge forever. Bounded like the pagination loop guard — the loop
