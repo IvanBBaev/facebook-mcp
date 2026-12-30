@@ -198,6 +198,8 @@ export interface RuploadRequest extends FbRequestBase {
    * of the lost POST response. The probe must cover this exact chunk.
    */
   readonly acceptCompletedProbe?: boolean;
+  /** Check a video_id on a response or resume position against the reservation. */
+  readonly expectedVideoId?: string;
   /** Raw binary chunk body. */
   readonly chunk: Uint8Array;
   /** Extra rupload headers (e.g. `file_size`, `Content-Type`). */
@@ -227,6 +229,8 @@ export interface FbResponse<T = unknown> {
   readonly data: T;
   readonly headers: FbResponseHeaders;
   readonly status: number;
+  /** Actual start of a resumed rupload POST, set by the transport, never a response header. */
+  readonly ruploadOffset?: number;
 }
 
 /** The single HTTP entry point covering all three protocols (F07/F08 implement). */

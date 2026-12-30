@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { withFetch } from '../testing/index.js';
 import {
   breakNextBodyRead,
+  createRecordingClock,
   makeDeps as httpDeps,
   settle as settleRequest,
 } from '../testing/harness/http.js';
@@ -512,6 +513,72 @@ test('publishReel resumes a partial transfer in the same reservation and commits
   assert.equal(result.finish.postId, '111_222');
 });
 
+test('an acknowledgement for a different upload cannot advance or finish a Reel', async () => {
+  for (const receipt of [
+    { success: true, video_id: 'another-upload' },
+    { video_id: ROUNDED_WIRE_ID, offset: 2 },
+    { video_id: 'another-upload', offset: 4 },
+  ]) {
+    const { fb, deps } = harness({ chunkBytes: 4 });
+    fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+    fb.enqueue(fbOk(receipt));
+    const err = await expectReelError(() =>
+      publishReel(deps, { pageId: PAGE_ID, data: bytes(4), videoState: 'PUBLISHED' }),
+    );
+    assert.equal(err.reel.phase, 'transfer');
+    assert.equal(err.reel.kind, 'session');
+    assert.doesNotMatch(err.reel.operatorText, /another-upload/);
+    assert.equal(fb.calls.length, 2);
+    assert.equal(fb.calls.filter(isFinishCall).length, 0);
+  }
+});
+
+test('a refused in-call retry is relative to the actual tail POST', async () => {
+  for (const offset of [7, 5, undefined, 8]) {
+    await withFetch(async (mock) => {
+      const { fb, deps } = harness({ chunkBytes: 10 });
+      const { clock, sleeps } = createRecordingClock(NOW);
+      const upload = createUploadHandler(httpDeps({ clock }));
+      const fbRequest: FbRequestFn = <T>(request: FbRequest) =>
+        request.protocol === 'rupload' ? upload<T>(request) : fb.fn<T>(request);
+      fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+      fb.enqueue(fbOk({ success: true, post_id: '111_222' }));
+      mock.enqueue({ status: 503, headers: { file_offset: '7', 'retry-after': '5' } });
+      mock.enqueue({ headers: { 'retry-after': '3' }, json: { success: false, offset } });
+      mock.enqueue({ json: { success: true, offset: 10 } });
+      const data = bytes(10);
+      const run = () =>
+        settleRequest(
+          clock,
+          publishReel(
+            { ...deps, clock, fbRequest },
+            { pageId: PAGE_ID, data, videoState: 'PUBLISHED', token: TOKEN },
+          ),
+        );
+      if (offset === 8) {
+        const err = await expectReelError(run);
+        assert.match(err.reel.operatorText, /refused the chunk at 7/);
+        assert.equal(mock.requests.length, 2);
+        assert.equal(fb.calls.filter(isFinishCall).length, 0);
+      } else {
+        const result = await run();
+        const next = offset ?? 7;
+        assert.equal(result.transfer.finalOffset, data.length);
+        assert.deepEqual(sleeps, [5_000, 3_000]);
+        assert.deepEqual(
+          mock.requests.map((req) => req.headers['file_offset']),
+          ['0', '7', String(next)],
+        );
+        const last = mock.lastRequest();
+        assert.ok(last?.body.kind === 'binary');
+        assert.deepEqual(last.body.bytes, data.subarray(next));
+        assert.equal(fb.calls.filter(isFinishCall).length, 1);
+      }
+      assert.equal(fb.calls.filter(isStartCall).length, 1);
+    });
+  }
+});
+
 test('a completed probe after a lost response advances the same reservation exactly once', async () => {
   for (const mode of [
     'body',
@@ -519,6 +586,7 @@ test('a completed probe after a lost response advances the same reservation exac
     'refused',
     'partial-refusal',
     'mismatch',
+    'foreign',
   ] as const) {
     await withFetch(async (mock) => {
       const { fb, deps, clock } = harness({ chunkBytes: 4, maxResumeAttempts: 0 });
@@ -535,7 +603,8 @@ test('a completed probe after a lost response advances the same reservation exac
       mock.enqueue({
         ...(mode === 'mismatch' ? { headers: { file_offset: '2' } } : {}),
         json: {
-          offset: mode === 'partial-refusal' ? 2 : 4,
+          offset: mode === 'partial-refusal' || mode === 'foreign' ? 2 : 4,
+          video_id: mode === 'foreign' ? 'another-upload' : VIDEO_ID,
           ...(refused ? { success: false } : {}),
         },
       });
@@ -550,7 +619,7 @@ test('a completed probe after a lost response advances the same reservation exac
           ),
         );
 
-      if (refused || mode === 'mismatch') {
+      if (refused || mode === 'mismatch' || mode === 'foreign') {
         const err = await expectReelError(run);
         assert.equal(err.reel.kind, 'session');
         assert.equal(fb.calls.filter(isFinishCall).length, 0);

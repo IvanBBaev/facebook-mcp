@@ -223,6 +223,17 @@ export function conflictingFileOffsets(
   return values.size > 1;
 }
 
+/** Only a video_id identifies the upload. A separate post_id may legitimately differ. */
+export function matchesUploadVideo(data: unknown, expected: string | undefined): boolean {
+  const rec = asRecord(data);
+  return (
+    expected === undefined ||
+    rec === undefined ||
+    !('video_id' in rec) ||
+    rec['video_id'] === expected
+  );
+}
+
 /** A bare false or a present success flag other than true refuses the bytes. */
 export function uploadRefused(data: unknown): boolean {
   if (data === false) return true;
@@ -767,38 +778,17 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
       return headers;
     };
 
-    // Ask the server where it is (used when a failed response carries no offset).
-    //
-    // The probe is itself a network call and fails like one — a DNS blip, a
-    // timeout, a mid-flight reset. Unclassified, that rejection escapes the
-    // handler as a bare `TypeError`, and every layer above reads it as an
-    // unknown failure: no category, no retry verdict, no operator text. It is
-    // the same transport fault that sent us here, so it is classified the same
-    // way — an abort and an already-classified error still pass through.
-    //
-    // A probe that ANSWERS can still be a refusal, and its STATUS is the only
-    // thing that tells the two apart. A 401/403/400 body carries no
-    // `file_offset` for the same trivial reason an empty 200 carries none, so
-    // parsing one without reading the status collapses "your token was revoked
-    // mid-upload" onto `undefined` — which `tailFrom` then reports as the
-    // retryable `server offset unavailable to resume`. That launders a
-    // PERMANENT auth failure into a transient one: the caller re-drives a
-    // resume that cannot ever succeed, and the operator is told the server lost
-    // its place instead of that their credential is gone. Every non-2xx is
-    // therefore surfaced as the error it actually is — and so is a 2xx whose
-    // body is a strict Graph envelope (CC-NET-1) — through the same
-    // `graphErrorFromResponse` the terminal chunk failure uses — the F06 matrix
-    // decides auth/permission/validation (permanent) against throttle/5xx
-    // (retryable), and the redacted Graph message names the cause, since Graph
-    // quotes the credential back in its own error text (C3). A 3xx is the
-    // CC-NET-7 refusal the chunk POST gives it, never an offset source; its
-    // body is consumed so the socket is released rather than pinned.
-    //
-    // The surfaced Graph error names the cause but not the call it came from —
-    // the probe is invisible to every layer above — so the refusal is logged
-    // here with the status that produced it.
+    // After losing a POST, verify its position on the same session. A probe
+    // can confirm the whole chunk, indicate a tail or refuse the request.
+    // Treat transport faults like POST faults and preserve aborts and typed
+    // errors. Check status and Graph envelopes before reading offsets. An
+    // empty 401 must never become a retryable missing offset (CC-NET-1).
+    // The F06 classifier distinguishes auth, permission and validation errors
+    // from throttling or 5xx. Redact Graph messages (C3), drain redirects
+    // without following them (CC-NET-7), and log the probe status here
+    // because callers only know about the original POST.
     type ResumeStep = { offset: number; body: Uint8Array } | { confirmed: FbResponse<T> };
-    const resumeFromProbe = async (): Promise<ResumeStep> => {
+    const resumeFromProbe = async (requestOffset: number): Promise<ResumeStep> => {
       try {
         const probe = await doFetch(
           url,
@@ -857,12 +847,15 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
             redactor,
           );
         }
+        const data = parseBody(text);
+        if (!matchesUploadVideo(data, req.expectedVideoId)) {
+          throw restartUploadError('upload session probe named another video', redactor);
+        }
         const offset = parseFileOffset(probeHeaders, text);
         // Only a successful GET can close a lost POST for callers that
         // accept offset receipts. A 5xx header alone cannot do so.
         if (req.acceptCompletedProbe === true && offset !== undefined) {
           req.signal?.throwIfAborted();
-          const data = parseBody(text);
           if (conflictingFileOffsets(probeHeaders, data)) {
             throw restartUploadError(
               'upload session probe returned conflicting offsets',
@@ -871,33 +864,37 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           }
           // A partial receipt is consumed here, before the API can inspect
           // it. Never skip the prefix of a chunk the same probe refused.
-          if (offset > chunkStart && uploadRefused(data)) {
+          if (offset > requestOffset && uploadRefused(data)) {
             throw restartUploadError(
               `upload session refused bytes but reported a later offset of ${String(offset)}`,
               redactor,
             );
           }
-          if (offset === chunkEnd) {
-            return {
-              confirmed: { data: data as T, headers: probeHeaders, status: probe.status },
-            };
-          }
         }
         const wait = parseRetryAfterMs(probeHeaders['retry-after'], clock.now());
-        const tail = tailFrom(offset, wait);
+        const step: ResumeStep =
+          req.acceptCompletedProbe === true && offset === chunkEnd
+            ? {
+                confirmed: {
+                  data: data as T,
+                  headers: probeHeaders,
+                  status: probe.status,
+                },
+              }
+            : tailFrom(offset, wait);
         // The probe can name a second wait starting at the GET response.
-        // Never send the remaining bytes during that new window.
+        // Respect it even if the next operation is another chunk or finish.
         if (wait !== undefined && wait > MAX_RESEND_WAIT_MS) {
           throw transientUploadError(
             0,
-            'offset probe requested a longer wait before resending bytes',
+            'offset probe requested a longer wait before resending bytes or finishing',
             redactor,
             undefined,
             wait,
           );
         }
         if (wait !== undefined && wait > 0) await clock.sleep(wait, req.signal);
-        return tail;
+        return step;
       } catch (err) {
         if (req.signal?.aborted === true) throw err;
         if (err instanceof GraphApiError) throw err;
@@ -958,9 +955,13 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
     // burns the whole resume budget in milliseconds and never outlasts a blip.
     // A lost body can still leave us a Retry-After header. A connection
     // failure before the response headers can only use the normal backoff.
-    const pacedProbeResume = async (resume: number, waitMs = 0): Promise<ResumeStep> => {
+    const pacedProbeResume = async (
+      requestOffset: number,
+      resume: number,
+      waitMs = 0,
+    ): Promise<ResumeStep> => {
       await clock.sleep(Math.max(resendBackoffMs(resume), waitMs), req.signal);
-      return resumeFromProbe();
+      return resumeFromProbe(requestOffset);
     };
 
     logger.debug('fbRequest.rupload', {
@@ -1000,7 +1001,7 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
             );
           }
           resumes += 1;
-          const resumed = await pacedProbeResume(resumes);
+          const resumed = await pacedProbeResume(offset, resumes);
           if ('confirmed' in resumed) return resumed.confirmed;
           offset = resumed.offset;
           body = resumed.body;
@@ -1062,7 +1063,7 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
             );
           }
           resumes += 1;
-          const resumed = await pacedProbeResume(resumes, waitMs);
+          const resumed = await pacedProbeResume(offset, resumes, waitMs);
           if ('confirmed' in resumed) return resumed.confirmed;
           offset = resumed.offset;
           body = resumed.body;
@@ -1079,10 +1080,18 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
         // Same rule as multipart: an envelope inside a 2xx is a refused chunk,
         // not a landed one (CC-NET-1).
         if (response.ok && !bodyIsGraphErrorEnvelope(bodyText)) {
+          const data = parseBody(bodyText);
+          if (!matchesUploadVideo(data, req.expectedVideoId)) {
+            throw restartUploadError(
+              'upload session acknowledgement named another video',
+              redactor,
+            );
+          }
           return {
-            data: parseBody(bodyText) as T,
+            data: data as T,
             headers: responseHeaders,
             status: response.status,
+            ...(offset !== chunkStart ? { ruploadOffset: offset } : {}),
           };
         }
 
@@ -1118,13 +1127,14 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           // establish which bytes landed. Out-of-window offsets still fail fast.
           const receipt = parseBody(bodyText);
           const needsReceipt =
-            req.acceptCompletedProbe === true &&
             headerOffset !== undefined &&
             headerOffset >= chunkStart &&
             headerOffset <= chunkEnd &&
-            (headerOffset === chunkEnd ||
-              conflictingFileOffsets(responseHeaders, receipt) ||
-              (headerOffset > chunkStart && uploadRefused(receipt)));
+            (!matchesUploadVideo(receipt, req.expectedVideoId) ||
+              (req.acceptCompletedProbe === true &&
+                (headerOffset === chunkEnd ||
+                  conflictingFileOffsets(responseHeaders, receipt) ||
+                  (headerOffset > offset && uploadRefused(receipt)))));
           if (headerOffset !== undefined && !needsReceipt) {
             // A desynced offset fails fast — no point waiting to refuse.
             resumed = tailFrom(headerOffset, retryAfterMs);
@@ -1132,7 +1142,7 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           } else {
             // Probe AFTER the wait, so the offset read is the settled one.
             await clock.sleep(waitMs, req.signal);
-            resumed = await resumeFromProbe();
+            resumed = await resumeFromProbe(offset);
           }
           if ('confirmed' in resumed) return resumed.confirmed;
           offset = resumed.offset;

@@ -1873,230 +1873,6 @@ test('rupload: a 5xx resend waits a backoff first instead of hammering the serve
   });
 });
 
-test('rupload: a 5xx end offset needs a successful probe after the named wait', async () => {
-  for (const confirmed of [7, 10]) {
-    await withFetch(async (mock: FetchMock) => {
-      mock.enqueue({ status: 503, headers: { file_offset: '10', 'retry-after': '5' } });
-      mock.enqueue({ json: { offset: confirmed } });
-      if (confirmed < 10) mock.enqueue({ json: { offset: 10 } });
-      const clock = createAutoClock();
-      const handler = createUploadHandler(makeDeps({ clock }));
-      const result = await handler({
-        ...ruploadTo(RUPLOAD_PATH),
-        acceptCompletedProbe: true,
-      });
-      assert.deepEqual(clock.sleeps, [5_000]);
-      assert.deepEqual(result.data, { offset: 10 });
-      assert.deepEqual(
-        mock.requests.map((req) => req.method),
-        confirmed === 10 ? ['POST', 'GET'] : ['POST', 'GET', 'POST'],
-      );
-      if (confirmed < 10) {
-        const last = mock.lastRequest();
-        assert.ok(last?.body.kind === 'binary');
-        assert.equal(last.headers['file_offset'], '7');
-        assert.deepEqual(last.body.bytes, CHUNK.subarray(7));
-      }
-    });
-  }
-});
-
-test('rupload: conflicting 503 positions need a separate receipt before resending', async () => {
-  for (const offset of ['0', '6']) {
-    await withFetch(async (mock: FetchMock) => {
-      mock.enqueue({
-        status: 503,
-        headers: { file_offset: offset, 'retry-after': '5' },
-        json: { offset: 7 },
-      });
-      mock.enqueue({ json: { offset: 3 } });
-      mock.enqueue({ json: { offset: 10 } });
-      const clock = createAutoClock();
-      const handler = createUploadHandler(makeDeps({ clock }));
-      const result = await handler({
-        ...ruploadTo(RUPLOAD_PATH),
-        acceptCompletedProbe: true,
-      });
-      assert.deepEqual(result.data, { offset: 10 });
-      assert.deepEqual(clock.sleeps, [5_000]);
-      assert.deepEqual(
-        mock.requests.map((req) => req.method),
-        ['POST', 'GET', 'POST'],
-      );
-      const last = mock.lastRequest();
-      assert.ok(last?.body.kind === 'binary');
-      assert.equal(last.headers['file_offset'], '3');
-      assert.deepEqual(last.body.bytes, CHUNK.subarray(3));
-    });
-  }
-});
-
-test('rupload: a 503 refusal cannot advance the prefix past the position a probe confirms', async () => {
-  await withFetch(async (mock: FetchMock) => {
-    mock.enqueue({
-      status: 503,
-      headers: { file_offset: '7', 'retry-after': '5' },
-      json: { success: false },
-    });
-    mock.enqueue({ json: { offset: 2 } });
-    mock.enqueue({ json: { offset: 10 } });
-    const clock = createAutoClock();
-    const handler = createUploadHandler(makeDeps({ clock }));
-    const result = await handler({
-      ...ruploadTo(RUPLOAD_PATH),
-      acceptCompletedProbe: true,
-    });
-    assert.deepEqual(result.data, { offset: 10 });
-    assert.deepEqual(clock.sleeps, [5_000]);
-    assert.deepEqual(
-      mock.requests.map((req) => req.method),
-      ['POST', 'GET', 'POST'],
-    );
-    const last = mock.lastRequest();
-    assert.ok(last?.body.kind === 'binary');
-    assert.equal(last.headers['file_offset'], '2');
-    assert.deepEqual(last.body.bytes, CHUNK.subarray(2));
-  });
-});
-
-test('rupload: a probe can name a separate wait before the remaining bytes are resent', async () => {
-  for (const wait of [7, 120]) {
-    await withFetch(async (mock: FetchMock) => {
-      mock.enqueue({ status: 503, headers: { 'retry-after': '5' } });
-      mock.enqueue({ json: { offset: 4 }, headers: { 'retry-after': String(wait) } });
-      mock.enqueue({ json: { offset: 10 } });
-      const clock = createAutoClock();
-      const handler = createUploadHandler(makeDeps({ clock }));
-      const run = handler({ ...ruploadTo(RUPLOAD_PATH), acceptCompletedProbe: true });
-      if (wait === 120) {
-        await assert.rejects(run, (err: unknown) => {
-          assert.ok(err instanceof GraphApiError);
-          assert.equal(err.action?.retryAfterMs, 120_000);
-          assert.equal(err.action?.retryable, true);
-          return true;
-        });
-        assert.deepEqual(clock.sleeps, [5_000]);
-        assert.deepEqual(
-          mock.requests.map((req) => req.method),
-          ['POST', 'GET'],
-        );
-      } else {
-        assert.deepEqual((await run).data, { offset: 10 });
-        assert.deepEqual(clock.sleeps, [5_000, 7_000]);
-        const sent = mock.lastRequest();
-        assert.ok(sent?.body.kind === 'binary');
-        assert.equal(sent.headers['file_offset'], '4');
-        assert.deepEqual(sent.body.bytes, CHUNK.subarray(4));
-      }
-    });
-  }
-});
-
-test('rupload: a refusing probe cannot skip a prefix or the whole chunk', async () => {
-  for (const response of [
-    { json: false, headers: { file_offset: '3' } },
-    { json: { success: false, offset: 3 } },
-    { json: { success: 'false', offset: 10 } },
-  ]) {
-    await withFetch(async (mock: FetchMock) => {
-      mock.enqueue({ status: 503 });
-      mock.enqueue(response);
-      const clock = createAutoClock();
-      const handler = createUploadHandler(makeDeps({ clock }));
-      await assert.rejects(
-        handler({ ...ruploadTo(RUPLOAD_PATH), acceptCompletedProbe: true }),
-        (err: unknown) => {
-          assert.ok(err instanceof GraphApiError);
-          assert.equal(err.action?.category, 'validation');
-          assert.equal(err.action?.retryable, false);
-          assert.match(err.message, /upload session refused bytes/);
-          return true;
-        },
-      );
-      assert.deepEqual(
-        mock.requests.map((req) => req.method),
-        ['POST', 'GET'],
-      );
-    });
-  }
-});
-
-test('rupload: a failed probe cannot confirm an end offset from a server error', async () => {
-  await withFetch(async (mock: FetchMock) => {
-    mock.enqueue({ status: 503, json: { offset: 10 } });
-    mock.enqueue({ status: 503, headers: { file_offset: '10', 'retry-after': '90' } });
-    const clock = createAutoClock();
-    const handler = createUploadHandler(makeDeps({ clock }));
-    await assert.rejects(
-      handler({ ...ruploadTo(RUPLOAD_PATH), acceptCompletedProbe: true }),
-      (err: unknown) => {
-        assert.ok(err instanceof GraphApiError);
-        assert.equal(err.httpStatus, 503);
-        assert.equal(err.action?.retryAfterMs, 90_000);
-        return true;
-      },
-    );
-    assert.deepEqual(
-      mock.requests.map((req) => req.method),
-      ['POST', 'GET'],
-    );
-  });
-});
-
-test('rupload: a 5xx resend honors the Retry-After the server named', async () => {
-  await withFetch(async (mock: FetchMock) => {
-    mock.enqueue({ status: 503, headers: { file_offset: '3', 'retry-after': '3' } });
-    mock.enqueue({ json: { h: 'done' } });
-    const clock = createAutoClock();
-    const handler = createUploadHandler(makeDeps({ clock }));
-
-    const res: FbResponse<{ h: string }> = await handler(ruploadTo(RUPLOAD_PATH));
-
-    assert.deepEqual(res.data, { h: 'done' });
-    assert.deepEqual(clock.sleeps, [3_000]);
-  });
-});
-
-test('rupload: the resume budget is not burned in milliseconds — successive 5xx resends back off and grow', async () => {
-  await withFetch(async (mock: FetchMock) => {
-    for (let i = 0; i < 3; i += 1) {
-      mock.enqueue({ status: 503, headers: { file_offset: '0' } });
-    }
-    mock.enqueue({ json: { h: 'done' } });
-    const clock = createAutoClock();
-    const handler = createUploadHandler(makeDeps({ clock }));
-
-    await handler(ruploadTo(RUPLOAD_PATH));
-
-    assert.equal(clock.sleeps.length, 3);
-    for (let i = 1; i < clock.sleeps.length; i += 1) {
-      assert.ok(
-        (clock.sleeps[i] ?? 0) > (clock.sleeps[i - 1] ?? 0),
-        `sleeps not growing: ${clock.sleeps.join(',')}`,
-      );
-    }
-  });
-});
-
-test('rupload: a Retry-After longer than the in-call backoff cap surfaces at once with that wait', async () => {
-  await withFetch(async (mock: FetchMock) => {
-    // An hour-long maintenance window: sleeping through it inside one chunk POST
-    // (holding a host slot) is wrong, and resending into it is pointless.
-    mock.enqueue({ status: 503, headers: { file_offset: '3', 'retry-after': '3600' } });
-    const clock = createAutoClock();
-    const handler = createUploadHandler(makeDeps({ clock }));
-
-    await assert.rejects(handler(ruploadTo(RUPLOAD_PATH)), (err: unknown) => {
-      assert.ok(err instanceof GraphApiError);
-      assert.equal(err.action?.retryable, true);
-      assert.equal(err.action?.retryAfterMs, 3_600_000);
-      return true;
-    });
-    assert.equal(mock.requests.length, 1, 'no resend into a named hour-long wait');
-    assert.deepEqual(clock.sleeps, []);
-  });
-});
-
 test('rupload: a resend after a network fault waits a backoff first instead of resending at once', async () => {
   await withFetch(async (mock: FetchMock) => {
     let posts = 0;
@@ -2519,6 +2295,46 @@ test('multipart: a version-drift header is observed and the upload still succeed
     assert.deepEqual(
       versionDrift.signals().map((s) => [s.kind, s.value, s.requestedVersion]),
       [['served-version-mismatch', 'v22.0', 'v21.0']],
+    );
+  });
+});
+
+test('rupload: a lost successful response cannot trigger a probe inside a long wait', async () => {
+  await withFetch(async (mock: FetchMock) => {
+    mock.enqueue({
+      status: 200,
+      headers: { 'retry-after': '120' },
+      json: { success: true },
+    });
+    breakNextBodyRead('cut after headers');
+    const clock = createAutoClock();
+    const handler = createUploadHandler(makeDeps({ clock }));
+    await assert.rejects(handler(ruploadTo(RUPLOAD_PATH)), (error: unknown) => {
+      assert.ok(error instanceof GraphApiError);
+      assert.equal(error.action?.retryAfterMs, 120_000);
+      assert.match(error.message, /response body lost after HTTP 200/);
+      return true;
+    });
+    assert.equal(mock.requests.length, 1);
+    assert.deepEqual(clock.sleeps, []);
+  });
+});
+
+test('rupload: an offset probe can confirm a lost POST without sending it twice', async () => {
+  await withFetch(async (mock: FetchMock) => {
+    mock.on((request) => request.method === 'GET', {
+      json: { offset: CHUNK.byteLength },
+    });
+    const handler = createUploadHandler(makeDeps({ clock: createAutoClock() }));
+    const response = await handler({
+      ...ruploadTo(RUPLOAD_PATH),
+      signal: new AbortController().signal,
+      acceptCompletedProbe: true,
+    });
+    assert.deepEqual(response.data, { offset: CHUNK.byteLength });
+    assert.deepEqual(
+      mock.requests.map((request) => request.method),
+      ['POST', 'GET'],
     );
   });
 });

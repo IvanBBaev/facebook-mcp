@@ -1,5 +1,6 @@
 // Phase 3 — finish (X10 split of `media-reels.ts`).
 
+import { matchesUploadVideo } from '../../core/index.js';
 import type { FbResponse } from '../../core/index.js';
 import { REEL_EDGE, REEL_PROCESSING_NOTE, REEL_QUOTA_PER_24H } from './constants.js';
 import type { ReelVideoState } from './constants.js';
@@ -122,8 +123,7 @@ export async function finishReelUpload(
   const rawSuccess = rec?.['success'];
   // An optional post id can differ from the upload id. An explicit video_id
   // must identify the reserved upload, even beside an affirmative receipt.
-  const sameUpload =
-    rec === undefined || !('video_id' in rec) || rec['video_id'] === input.videoId;
+  const sameUpload = matchesUploadVideo(rec, input.videoId);
   const success =
     sameUpload && (rawSuccess === true || (rawSuccess === undefined && namesAnId(rec)));
   if (!success) {

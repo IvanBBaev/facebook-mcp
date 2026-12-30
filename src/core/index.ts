@@ -253,6 +253,7 @@ export type {
 export {
   conflictingFileOffsets,
   createUploadHandler,
+  matchesUploadVideo,
   parseFileOffset,
   planRuploadChunks,
   uploadRefused,

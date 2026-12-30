@@ -1,6 +1,6 @@
 // Phase 2 — transfer, resuming from the server offset (CC-MEDIA-2) (X10 split of `media-reels.ts`).
 
-import { parseRetryAfterMs } from '../../core/index.js';
+import { matchesUploadVideo, parseRetryAfterMs } from '../../core/index.js';
 import type { FbResponse } from '../../core/index.js';
 import {
   REEL_CHUNK_BYTES,
@@ -149,6 +149,7 @@ export async function uploadReelBinary(
         // A successful offset probe can confirm a lost POST. Its response
         // still goes through the same offset and refusal checks below.
         acceptCompletedProbe: true,
+        expectedVideoId: input.session.videoId,
         chunk,
         // `file_size` is stable for the whole transfer, so it is safe to pin per
         // chunk. We deliberately do NOT pass a duplicate `offset` header even
@@ -198,8 +199,25 @@ export async function uploadReelBinary(
       continue;
     }
 
+    if (!matchesUploadVideo(res.data, input.session.videoId)) {
+      throw localReelError(
+        'transfer',
+        'session',
+        'validation',
+        `The rupload acknowledgement did not identify this video. ${REEL_SESSION_TEXT}`,
+      );
+    }
     chunks += 1;
-    const previous = offset;
+    // The transport can retry just the tail. A refusal at its start
+    // acknowledges no new bytes but still preserves the earlier prefix.
+    const resumed = res.ruploadOffset;
+    const previous =
+      resumed !== undefined &&
+      Number.isSafeInteger(resumed) &&
+      resumed > offset &&
+      resumed < end
+        ? resumed
+        : offset;
     const reported = serverOffsetOf(res);
     // Offset-free success can acknowledge the whole chunk. An unreadable
     // acknowledgement gives us no safe byte from which to continue.
