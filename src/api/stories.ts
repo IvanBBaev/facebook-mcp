@@ -18,7 +18,7 @@
 
 import { extname } from 'node:path';
 
-import { GraphApiError } from '../core/index.js';
+import { GraphApiError, matchesUploadVideo } from '../core/index.js';
 import type { Cursor, FbRequestFn, PageRequest, ParamValue } from '../core/index.js';
 import {
   cleanupUnpublishedPhotos,
@@ -364,11 +364,14 @@ function messageOf(err: unknown): string {
 }
 
 /** The story post id of a confirming response; `null` when nothing confirms. */
-function confirmedStory(data: unknown): { readonly postId?: string } | null {
-  if (typeof data !== 'object' || data === null) return null;
-  const rec = data as Record<string, unknown>;
-  const postId = typeof rec['post_id'] === 'string' ? rec['post_id'] : undefined;
-  const success = rec['success'];
+function confirmedStory(
+  data: unknown,
+  videoId?: string,
+): { readonly postId?: string } | null {
+  if (!isRecord(data) || !matchesUploadVideo(data, videoId)) return null;
+  const rawId = data['post_id'];
+  const postId = typeof rawId === 'string' && rawId.trim().length > 0 ? rawId : undefined;
+  const success = data['success'];
   if (success === true || (success === undefined && postId !== undefined)) {
     return postId !== undefined ? { postId } : {};
   }
@@ -425,7 +428,10 @@ async function postStory(
       },
     );
   }
-  const confirmed = confirmedStory(data);
+  const confirmed = confirmedStory(
+    data,
+    input.mediaType === 'video' ? input.mediaId : undefined,
+  );
   if (confirmed === null) {
     throw new StoryPublishError(
       `Graph answered the ${what} request without confirming it, so it may or may not have been published.`,

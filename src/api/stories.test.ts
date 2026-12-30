@@ -278,7 +278,12 @@ test('a clean photo_stories refusal deletes the unpublished photo and reports fa
 });
 
 test('a 5xx or unconfirmed story step is attempted: no cleanup, no retry', async () => {
-  for (const outcome of [fbErr(graphRefusal(503)), fbOk({ success: false })]) {
+  for (const outcome of [
+    fbErr(graphRefusal(503)),
+    fbOk({ success: false }),
+    fbOk({ post_id: '' }),
+    fbOk({ post_id: '   ' }),
+  ]) {
     const fb = createFakeFbRequest();
     fb.on((req) => isJsonPost(req, `/${PAGE_ID}/photos`), fbOk({ id: PHOTO_ID }));
     fb.on((req) => isJsonPost(req, `/${PAGE_ID}/photo_stories`), outcome);
@@ -335,6 +340,40 @@ test('a new video story cannot finish with bytes that were never submitted', asy
     fb.calls.map((req) => req.protocol),
     ['json', 'rupload'],
   );
+});
+
+test('a story receipt for another video leaves the reserved video unconfirmed', async () => {
+  for (const receipt of [
+    { success: true, video_id: 'wrong-upload' },
+    { post_id: 'other-post', video_id: 'wrong-upload' },
+    { post_id: ' ' },
+  ]) {
+    const fb = createFakeFbRequest();
+    fb.enqueue(fbOk({ video_id: 'story-1' }));
+    fb.enqueue(fbOk({ success: true }));
+    fb.enqueue(fbOk(receipt));
+    await assert.rejects(
+      publishVideoStory(videoStoryDeps(fb), { pageId: PAGE_ID, data: new Uint8Array(8) }),
+      (err: unknown) =>
+        err instanceof StoryPublishError &&
+        err.outcome === 'attempted' &&
+        err.mediaId === 'story-1',
+    );
+    assert.equal(fb.calls.length, 3);
+    assert.equal(jsonAt(fb, 2).params?.['upload_phase'], 'finish');
+  }
+});
+
+test('explicit story success needs no post id and never returns a blank handle', async () => {
+  const fb = createFakeFbRequest();
+  fb.enqueue(fbOk({ video_id: 'story-1' }));
+  fb.enqueue(fbOk({ success: true }));
+  fb.enqueue(fbOk({ success: true, video_id: 'story-1', post_id: ' ' }));
+  const result = await publishVideoStory(videoStoryDeps(fb), {
+    pageId: PAGE_ID,
+    data: new Uint8Array(8),
+  });
+  assert.deepEqual(result, { mediaId: 'story-1', mediaType: 'video' });
 });
 
 test('publishVideoStory starts on video_stories, transfers, then finishes', async () => {
