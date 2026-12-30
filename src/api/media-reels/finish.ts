@@ -120,7 +120,12 @@ export async function finishReelUpload(
   // value) next to an id is Graph's verdict, and the id is a reference to
   // the video, not a contradiction of that verdict.
   const rawSuccess = rec?.['success'];
-  const success = rawSuccess === true || (rawSuccess === undefined && namesAnId(rec));
+  // An optional post id can differ from the upload id. An explicit video_id
+  // must identify the reserved upload, even beside an affirmative receipt.
+  const sameUpload =
+    rec === undefined || !('video_id' in rec) || rec['video_id'] === input.videoId;
+  const success =
+    sameUpload && (rawSuccess === true || (rawSuccess === undefined && namesAnId(rec)));
   if (!success) {
     // A 2xx whose payload confirms nothing (`{"success": false}`, or a shape we
     // do not recognise). Returning this as a result with `success: false` is how

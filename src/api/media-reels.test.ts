@@ -1847,6 +1847,45 @@ test('a malformed id cannot confirm an otherwise ambiguous Reel after a resumed 
   }
 });
 
+test('a finish naming another upload cannot confirm the original Reel after a retry', async () => {
+  for (const videoId of ['other-reel', '', null, {}, ROUNDED_WIRE_ID]) {
+    const { fb, deps } = harness({ chunkBytes: 4, maxResumeAttempts: 1 });
+    fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+    fb.enqueue(fbOk({}, { file_offset: '4' }));
+    fb.enqueue(fbErr(transientError()));
+    fb.enqueue(fbOk({}, { file_offset: '6' }));
+    fb.enqueue(fbOk({ success: true, video_id: videoId, post_id: 'other-post' }));
+
+    const err = await expectReelError(() =>
+      publishReel(deps, { pageId: PAGE_ID, data: bytes(6), videoState: 'PUBLISHED' }),
+    );
+    assert.equal(err.reel.kind, 'ambiguous');
+    assert.equal(err.reel.phase, 'finish');
+    assert.equal(err.reel.retryable, false);
+    assert.equal(err.reel.videoId, VIDEO_ID);
+    assert.ok(err.reel.operatorText.includes(`GET /${VIDEO_ID}?fields=status`));
+    assert.doesNotMatch(err.reel.operatorText, /other-reel|other-post/);
+    assert.equal(fb.calls.filter(isStartCall).length, 1);
+    assert.equal(fb.calls.filter(isFinishCall).length, 1);
+  }
+});
+
+test('a matching video_id allows a distinct post_id but cannot acknowledge finish alone', async () => {
+  const request = { pageId: PAGE_ID, videoId: VIDEO_ID, videoState: 'DRAFT' } as const;
+  const accepted = harness();
+  accepted.fb.on(isFinishCall, fbOk({ video_id: VIDEO_ID, post_id: '111_222' }));
+  const result = await finishReelUpload(accepted.deps, request);
+  assert.equal(result.videoId, VIDEO_ID);
+  assert.equal(result.postId, '111_222');
+
+  const uncertain = harness();
+  uncertain.fb.on(isFinishCall, fbOk({ video_id: VIDEO_ID }));
+  const err = await expectReelError(() => finishReelUpload(uncertain.deps, request));
+  assert.equal(err.reel.kind, 'ambiguous');
+  assert.equal(err.reel.videoId, VIDEO_ID);
+  assert.match(err.reel.operatorText, /facebook_get_video_status/);
+});
+
 test('a blank post_id does not hide a valid fallback Reel id', async () => {
   const { fb, deps } = harness();
   fb.on(isFinishCall, fbOk({ post_id: ' ', id: '111_222' }));
