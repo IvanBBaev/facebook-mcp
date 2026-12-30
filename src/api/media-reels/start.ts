@@ -63,13 +63,24 @@ export async function startReelUpload(
   }
 
   const rec = asRecord(res.data);
+  // A reserved id by itself is sufficient, but it does not override an
+  // explicit refusal. Do not send bytes or start a replacement session.
+  const label = input.label ?? 'Reels';
+  if (rec !== undefined && Object.hasOwn(rec, 'success') && rec['success'] !== true) {
+    throw localReelError(
+      'start',
+      'passthrough',
+      'unknown',
+      `The ${label} start phase did not confirm the upload session. No bytes were sent and nothing was published.`,
+    );
+  }
   const videoId = stringField(rec, 'video_id');
   if (videoId === undefined) {
     throw localReelError(
       'start',
       'passthrough',
       'unknown',
-      'The Reels start phase returned no video_id, so there is no session to upload into. Nothing was created; re-run the start phase.',
+      `The ${label} start phase returned no video_id, so there is no session to upload into. No bytes were sent and nothing was published.`,
     );
   }
 

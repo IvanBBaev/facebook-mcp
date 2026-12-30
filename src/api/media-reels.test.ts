@@ -315,6 +315,34 @@ test('startReelUpload keeps the documented rupload layout when upload_url is abs
   assert.equal(session.uploadPath, UPLOAD_PATH);
 });
 
+test('a refused reservation stops the Reel before any bytes or replacement starts', async () => {
+  for (const success of [false, null, 'false', 'true', 1, [], {}]) {
+    const { fb, deps } = harness();
+    fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL, success }));
+    const err = await expectReelError(() =>
+      publishReel(deps, { pageId: PAGE_ID, data: bytes(6), videoState: 'PUBLISHED' }),
+    );
+    assert.equal(err.reel.phase, 'start');
+    assert.equal(err.reel.retryable, false);
+    assert.match(err.reel.operatorText, /No bytes were sent/);
+    assert.equal(fb.calls.filter(isStartCall).length, 1);
+    assert.equal(fb.calls.length, 1);
+  }
+});
+
+test('the shared start phase accepts true and labels video story refusals', async () => {
+  const { fb, deps } = harness();
+  fb.enqueue(fbOk({ video_id: VIDEO_ID, success: true }));
+  fb.enqueue(fbOk({ video_id: VIDEO_ID, success: false }));
+  const input = { pageId: PAGE_ID, edge: 'video_stories', label: 'Video story' };
+  const accepted = await startReelUpload(deps, input);
+  assert.equal(accepted.videoId, VIDEO_ID);
+  assert.equal(accepted.uploadPath, UPLOAD_PATH);
+  const rejected = await expectReelError(() => startReelUpload(deps, input));
+  assert.match(rejected.reel.operatorText, /Video story start phase/);
+  assert.equal(fb.calls.length, 2);
+});
+
 test('startReelUpload refuses a numeric video_id instead of reserving a rounded one', async () => {
   const { fb, deps } = harness();
   // `fbRequest` CASTS the body (CC-NET-2), so a numeric id is a fact about the
