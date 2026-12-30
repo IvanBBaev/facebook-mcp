@@ -636,6 +636,56 @@ test('buildPageReport: the published_posts walk stops at since, not at the page 
   assert.ok(!report.notes.includes(SCAN_TRUNCATED_NOTE));
 });
 
+test('buildPageReport: invalid dates cannot outrank a valid post or claim its ID', async () => {
+  const fb = createFakeFbRequest();
+  const good = { ...inWindow(1), created_time: '2026-10-24T00:30:00+02:00' };
+  const posts = [
+    { ...good, reactions: 99, created_time: '2026-09-31T12:00:00+0000' },
+    { ...inWindow(3), created_time: '2026-10-15T24:00:00Z' },
+    { ...inWindow(2), created_time: '2026-10-12T12:00:00' },
+    { ...inWindow(5), created_time: '2026-10-18T12:00:00+2560' },
+    { ...inWindow(4), id: '' },
+    good,
+  ];
+  fb.on(isPosts, fbOk(postsPage(posts)));
+  fb.on(isPageInsights, fbOk(insightsBody()));
+  fb.on(isPostInsights(good.id), fbOk(postInsightsBody(good.id)));
+
+  const report = await buildPageReport(fb.fn, options({ compare: false }));
+  const top = report.topPosts;
+  assert.ok(top !== undefined && 'items' in top);
+  assert.equal(top.scanned, 6);
+  assert.deepEqual(
+    top.items.map((post) => [post.postId, post.createdTime, post.reactions]),
+    [[good.id, good.created_time, 1]],
+  );
+  assert.match(report.notes.join(' '), /published_posts page 1 — 5 posts were skipped/);
+  assert.equal(fb.calls.filter(isPostInsights(inWindow(3).id)).length, 0);
+  assert.equal(fb.calls.filter(isPostInsights(good.id)).length, 1);
+});
+
+test('buildPageReport: a numeric timestamp cannot end the scan before the next page', async () => {
+  const fb = createFakeFbRequest();
+  const invalid = { ...inWindow(9), created_time: '12' };
+  const good = { ...inWindow(1), created_time: '2026-09-26T07:00:00.000Z' };
+  fb.on(postsAfter(undefined), fbOk(postsPage([invalid], 'P2')));
+  fb.on(postsAfter('P2'), fbOk(postsPage([good, POSTS[2] as RawPost], 'P3')));
+  fb.on(isPageInsights, fbOk(insightsBody()));
+  fb.on(isPostInsights(good.id), fbOk(postInsightsBody(good.id)));
+
+  const report = await buildPageReport(fb.fn, options({ compare: false }));
+  const top = report.topPosts;
+  assert.ok(top !== undefined && 'items' in top);
+  assert.equal(fb.calls.filter(isPosts).length, 2);
+  assert.equal(top.scanned, 3);
+  assert.equal(top.scanTruncated, false);
+  assert.deepEqual(
+    top.items.map((post) => post.postId),
+    [good.id],
+  );
+  assert.match(report.notes.join(' '), /published_posts page 1 — 1 post was skipped/);
+});
+
 test('buildPageReport: overlapping pages rank and enrich a post only once', async () => {
   const fb = createFakeFbRequest();
   const first = inWindow(3);

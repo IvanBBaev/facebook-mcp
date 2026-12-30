@@ -20,6 +20,7 @@
 
 import { GraphApiError } from '../core/index.js';
 import type { FbRequestFn } from '../core/index.js';
+import { parseGraphTime } from './graph-time.js';
 import {
   INSIGHTS_MAX_WINDOW_DAYS,
   InsightsArgumentError,
@@ -331,8 +332,13 @@ function toTopPost(node: GraphRecord): TopPost | undefined {
 
 /** The Pacific-Time calendar date a Graph timestamp falls on. */
 function pacificDateOf(time: string): string | undefined {
-  const ms = Date.parse(time);
-  return Number.isNaN(ms) ? undefined : insightsDate(ms);
+  const ms = parseGraphTime(time);
+  if (ms === undefined || time.slice(11, 13) === '24') return undefined;
+  // Date.parse rolls September 31 into October. Check the written day before
+  // the offset or Pacific conversion can legitimately move it across midnight.
+  const day = time.slice(0, 10);
+  if (new Date(day).toISOString().slice(0, 10) !== day) return undefined;
+  return insightsDate(ms);
 }
 
 // ---------------------------------------------------------------------------
@@ -447,12 +453,15 @@ async function scanPosts(
       { limit: POSTS_PAGE_LIMIT, ...(after !== undefined ? { after } : {}) },
     );
     let reachedStart = false;
+    let skipped = 0;
     for (const raw of page.data) {
       scanned += 1;
       const post = toTopPost(normalizeNode(raw));
-      if (post === undefined) continue;
-      const date = pacificDateOf(post.createdTime);
-      if (date === undefined) continue;
+      const date = post === undefined ? undefined : pacificDateOf(post.createdTime);
+      if (post === undefined || date === undefined) {
+        skipped += 1;
+        continue;
+      }
       if (date < since) {
         reachedStart = true;
         continue;
@@ -463,6 +472,12 @@ async function scanPosts(
         seen.add(post.postId);
         candidates.push(post);
       }
+    }
+    if (skipped > 0) {
+      const rows = skipped === 1 ? 'post was' : 'posts were';
+      notes.push(
+        `published_posts page ${String(pageNo + 1)} — ${String(skipped)} ${rows} skipped because the ID or creation time was missing or invalid. The ranking may be incomplete.`,
+      );
     }
     for (const note of pageNotes(page)) {
       // Once the window is covered, no next cursor is needed. Dropped
