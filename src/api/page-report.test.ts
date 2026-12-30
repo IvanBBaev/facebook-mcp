@@ -613,6 +613,33 @@ test('buildPageReport: the published_posts walk stops at since, not at the page 
   assert.ok(!report.notes.includes(SCAN_TRUNCATED_NOTE));
 });
 
+test('buildPageReport: overlapping pages rank and enrich a post only once', async () => {
+  const fb = createFakeFbRequest();
+  const first = inWindow(3);
+  const second = inWindow(2);
+  const repeat = { ...first, reactions: 4 };
+  fb.on(postsAfter(undefined), fbOk(postsPage([first, inWindow(1)], 'P2')));
+  fb.on(postsAfter('P2'), fbOk(postsPage([repeat, second])));
+  fb.on(isPageInsights, fbOk(insightsBody()));
+  fb.on(isPostInsights(first.id), fbOk(postInsightsBody(first.id)));
+  fb.on(isPostInsights(second.id), fbOk(postInsightsBody(second.id)));
+
+  const report = await buildPageReport(fb.fn, options({ compare: false, topPosts: 2 }));
+  const top = report.topPosts;
+  assert.ok(top !== undefined && 'items' in top);
+  assert.equal(top.scanned, 4);
+  assert.equal(top.scanTruncated, false);
+  assert.deepEqual(
+    top.items.map((post) => [post.postId, post.reactions]),
+    [
+      [first.id, 3],
+      [second.id, 2],
+    ],
+  );
+  assert.equal(fb.calls.filter(isPostInsights(first.id)).length, 1);
+  assert.equal(fb.calls.filter(isPostInsights(second.id)).length, 1);
+});
+
 test('buildPageReport: a scan that never reaches since is flagged truncated', async () => {
   const fb = createFakeFbRequest();
   const cursors = [undefined, 'C1', 'C2', 'C3'];

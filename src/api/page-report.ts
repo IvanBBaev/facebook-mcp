@@ -425,6 +425,7 @@ async function scanPosts(
   until: string,
 ): Promise<PostScan> {
   const candidates: TopPost[] = [];
+  const seen = new Set<string>();
   let scanned = 0;
   let after: string | undefined;
   for (let pageNo = 0; pageNo < POSTS_MAX_PAGES; pageNo += 1) {
@@ -451,7 +452,12 @@ async function scanPosts(
         reachedStart = true;
         continue;
       }
-      if (date < until) candidates.push(post);
+      // Cursor pages can overlap. Count each scanned row, but rank and enrich
+      // only the first in-window observation of each post.
+      if (date < until && !seen.has(post.postId)) {
+        seen.add(post.postId);
+        candidates.push(post);
+      }
     }
     if (reachedStart) return { candidates, scanned, truncated: false };
     if (page.nextCursor === undefined) {
