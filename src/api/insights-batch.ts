@@ -313,7 +313,8 @@ export async function fetchPostsInsights(
     throw first instanceof Error ? first : new Error(String(first));
   }
 
-  // A later post can still see a positional rejection of its own.
+  // Only the vetting post removes columns. Later rejections affect individual rows.
+  const omitted = [...rejected.keys()];
   for (const result of results) {
     for (const r of result?.rejectedMetrics ?? []) {
       if (!rejected.has(r.metric)) rejected.set(r.metric, r);
@@ -335,9 +336,15 @@ export async function fetchPostsInsights(
       `${vetting.deprecatedMetrics.map((v) => `"${v.metric}"`).join(', ')} ${vetting.deprecatedMetrics.length === 1 ? 'is' : 'are'} no longer served and ${vetting.deprecatedMetrics.length === 1 ? 'was' : 'were'} not requested; see deprecatedMetrics for replacements.`,
     );
   }
-  if (rejected.size > 0) {
+  if (omitted.length > 0) {
     notes.push(
-      `Graph rejected ${[...rejected.keys()].map((m) => `"${m}"`).join(', ')}, so ${rejected.size === 1 ? 'that name was' : 'those names were'} left out of the columns; see rejectedMetrics.`,
+      `Graph rejected ${omitted.map((m) => `"${m}"`).join(', ')}, so ${omitted.length === 1 ? 'that name was' : 'those names were'} left out of the columns; see rejectedMetrics.`,
+    );
+  }
+  const partial = columns.filter((name) => rejected.has(name));
+  if (partial.length > 0) {
+    notes.push(
+      `Graph rejected ${partial.map((m) => `"${m}"`).join(', ')} for some posts. The table keeps these columns and any values returned by other posts. See rejectedMetrics.`,
     );
   }
   if (columns.length === 0) {

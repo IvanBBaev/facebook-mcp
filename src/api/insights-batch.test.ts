@@ -170,6 +170,52 @@ test('fetchPostsInsights: a positional rejection on the vetting post shrinks lat
   assert.ok(table.notes.some((n) => n.includes('Graph rejected "post_bogus_metric"')));
 });
 
+test('fetchPostsInsights: later rejections leave vetted columns available on other rows', async () => {
+  const fb = createFakeFbRequest();
+  for (const [id, metric] of [
+    [P1, 'post_bogus_metric'],
+    [P2, 'post_clicks'],
+  ] as const) {
+    fb.on(
+      (req) => isPostInsights(id)(req) && metricParam(req).includes(metric),
+      fbErr(graphError(100, '(#100) metric[1] must be one of the following values')),
+    );
+  }
+  fb.on(isPostInsights(P1), fbOk(body(P1, 1000)));
+  fb.on(
+    isPostInsights(P2),
+    fbOk({
+      data: [
+        {
+          name: 'post_media_view',
+          period: 'lifetime',
+          values: [{ value: 2000 }],
+          id: P2,
+        },
+      ],
+    }),
+  );
+  fb.on(isPostInsights(P3), fbOk(body(P3, 3000)));
+
+  const table = await fetchPostsInsights(
+    fb.fn,
+    options({ metrics: ['post_media_view', 'post_bogus_metric', 'post_clicks'] }),
+  );
+
+  assert.equal(fb.calls.length, 5);
+  assert.deepEqual(table.columns, ['post_media_view', 'post_clicks']);
+  assert.deepEqual(
+    table.rejectedMetrics.map((r) => r.metric),
+    ['post_bogus_metric', 'post_clicks'],
+  );
+  assert.deepEqual(table.posts[1]?.values, { post_media_view: 2000 });
+  assert.equal(table.posts[2]?.values?.['post_clicks'], 300);
+  const omitted = table.notes.find((n) => n.includes('left out'));
+  assert.match(omitted ?? '', /"post_bogus_metric"/);
+  assert.doesNotMatch(omitted ?? '', /"post_clicks"/);
+  assert.ok(table.notes.some((n) => n.includes('"post_clicks" for some posts')));
+});
+
 test('fetchPostsInsights: one failing post becomes a row error, the rest answer', async () => {
   const fb = createFakeFbRequest();
   fb.on(isPostInsights(P1), fbOk(body(P1, 1000)));
