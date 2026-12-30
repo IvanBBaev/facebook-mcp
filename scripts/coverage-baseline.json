@@ -79,7 +79,7 @@
     "src/api/posts-read.ts": [0, 1, 0],
     "src/api/posts-write.ts": [15, 21, 0],
     "src/api/shared.ts": [2, 1, 0],
-    "src/api/stories.ts": [2, 16, 0],
+    "src/api/stories.ts": [2, 10, 0],
     "src/api/thread-owner.ts": [0, 0, 0],
     "src/api/upload-session.ts": [0, 0, 0],
     "src/cli/confirm/index.ts": [0, 2, 0],

@@ -318,7 +318,7 @@ export interface StoryPublishResult {
 /**
  * The story step failed after the media was uploaded.
  *
- *   * `failed`    — Graph refused the story cleanly; nothing was published.
+ *   * `failed`    — Graph refused the story or the finish was never sent.
  *   * `attempted` — the story may have landed (timeout, 5xx, a lost or
  *                   unconfirming response). Never retried automatically:
  *                   verify with {@link STORY_VERIFY_TOOL} first.
@@ -521,6 +521,15 @@ export async function publishVideoStory(
     ...(input.contentType !== undefined ? { contentType: input.contentType } : {}),
     ...token,
   });
+  // The final progress notification may have cancelled this upload.
+  // After dispatch a cancellation would have an uncertain outcome.
+  if (deps.signal?.aborted === true) {
+    throw new StoryPublishError('Video story cancelled before publication.', {
+      mediaType: 'video',
+      mediaId: session.videoId,
+      outcome: 'failed',
+    });
+  }
   return postStory(
     deps.fbRequest,
     {

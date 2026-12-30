@@ -351,6 +351,31 @@ test('a new video story cannot finish with bytes that were never submitted', asy
   );
 });
 
+test('cancelling on the last video story chunk prevents the finish request', async () => {
+  const fb = createFakeFbRequest();
+  fb.enqueue(fbOk({ video_id: 'story-1' }));
+  fb.enqueue(fbOk({ success: true }));
+  fb.enqueue(fbOk({ success: true }));
+  const cancel = new AbortController();
+  const deps: ReelsDeps = {
+    ...videoStoryDeps(fb),
+    signal: cancel.signal,
+    onProgress({ progress, total }) {
+      if (progress === total) cancel.abort('custom reason');
+    },
+  };
+  await assert.rejects(
+    publishVideoStory(deps, { pageId: PAGE_ID, data: new Uint8Array(8) }),
+    (err: unknown) =>
+      err instanceof StoryPublishError &&
+      err.outcome === 'failed' &&
+      err.mediaId === 'story-1' &&
+      !err.message.includes('custom reason'),
+  );
+  assert.equal(fb.calls.length, 2);
+  assert.equal(fb.lastRequest()?.protocol, 'rupload');
+});
+
 test('a story receipt for another video leaves the reserved video unconfirmed', async () => {
   for (const receipt of [
     { success: true, video_id: 'wrong-upload' },
