@@ -1170,6 +1170,49 @@ test('uploadReelBinary rewinds only to the last ACKNOWLEDGED offset, not to a st
   assert.equal(resumeLog?.fields?.['resumeFrom'], 8);
 });
 
+test('publishReel does not skip unsent bytes in a fresh reservation', async () => {
+  for (const ack of [fbOk({}, { file_offset: '5' }), fbOk({ start_offset: 10 })]) {
+    const { fb, deps } = harness({ chunkBytes: 4 });
+    fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+    fb.enqueue(ack);
+    fb.enqueue(fbOk({ success: true }));
+
+    const err = await expectReelError(() =>
+      publishReel(deps, { pageId: PAGE_ID, data: bytes(10), videoState: 'PUBLISHED' }),
+    );
+
+    assert.equal(err.reel.kind, 'session');
+    assert.equal(err.reel.phase, 'transfer');
+    assert.match(err.message, /only 4 bytes/);
+    assert.equal(fb.calls.filter(isStartCall).length, 1);
+    assert.equal(fb.calls.filter(isTransferCall).length, 1);
+    assert.equal(fb.calls.filter(isFinishCall).length, 0);
+  }
+});
+
+test('publishReel can recover bytes already submitted before a rewind', async () => {
+  const { fb, deps } = harness({ chunkBytes: 4, maxResumeAttempts: 1 });
+  fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+  // The host rewinds from 4 to 2, then confirms all eight bytes sent so far.
+  for (const offset of ['4', '2', '8', '10']) {
+    fb.enqueue(fbOk({}, { file_offset: offset }));
+  }
+  fb.enqueue(fbOk({ success: true }));
+
+  const result = await publishReel(deps, {
+    pageId: PAGE_ID,
+    data: bytes(10),
+    videoState: 'PUBLISHED',
+  });
+
+  assert.deepEqual(
+    fb.calls.filter(isTransferCall).map((req) => ruploadOf(req).fileOffset),
+    [0, 4, 2, 8],
+  );
+  assert.equal(result.transfer.finalOffset, 10);
+  assert.equal(fb.calls.filter(isFinishCall).length, 1);
+});
+
 test('uploadReelBinary refuses a server offset past the end of the file', async () => {
   const { fb, deps } = harness({ chunkBytes: 4 });
   fb.on(isTransferCall, fbOk({}, { file_offset: '99' }));

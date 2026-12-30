@@ -25,6 +25,8 @@ import type { ReelUploadSession } from './start.js';
 
 export interface UploadReelBinaryInput {
   readonly session: ReelUploadSession;
+  /** A reservation just opened for this transfer cannot contain bytes from an earlier run. */
+  readonly freshSession?: boolean;
   readonly data: Uint8Array;
   readonly token?: string;
   readonly pageId?: string;
@@ -119,12 +121,16 @@ export async function uploadReelBinary(
    * and would otherwise reset the guard forever.
    */
   let highWater = 0;
+  // A rewind can leave the host holding more bytes than the current chunk
+  // covers. Keep the highest end submitted separate from the highest ACK.
+  let submittedEnd = 0;
   /** Offset left by the last successful chunk POST — the rewind point. */
   let acknowledged = 0;
   let lastServerOffset: number | undefined;
 
   while (offset < total) {
     const end = Math.min(offset + chunkBytes, total);
+    submittedEnd = Math.max(submittedEnd, end);
     // `subarray` is a view — the source buffer is never copied per chunk.
     const chunk = input.data.subarray(offset, end);
 
@@ -196,6 +202,18 @@ export async function uploadReelBinary(
         'session',
         'validation',
         `The rupload host reported offset ${String(reported)} for a ${String(total)}-byte Reel, which is past the end of the file. ${REEL_SESSION_TEXT}`,
+      );
+    }
+    if (
+      input.freshSession === true &&
+      reported !== undefined &&
+      reported > submittedEnd
+    ) {
+      throw localReelError(
+        'transfer',
+        'session',
+        'validation',
+        `The rupload host reported offset ${String(reported)} after only ${String(submittedEnd)} bytes of this new Reel were submitted. ${REEL_SESSION_TEXT}`,
       );
     }
     if (reported !== undefined) {

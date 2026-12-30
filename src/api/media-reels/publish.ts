@@ -91,6 +91,7 @@ export async function publishReel(
 
   const transfer = await uploadReelBinary(deps, {
     session,
+    freshSession: true,
     data: input.data,
     pageId: input.pageId,
     ...(input.token !== undefined ? { token: input.token } : {}),

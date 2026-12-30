@@ -301,6 +301,42 @@ test('a 5xx or unconfirmed story step is attempted: no cleanup, no retry', async
   }
 });
 
+function videoStoryDeps(fb: FakeFbRequest): ReelsDeps {
+  return {
+    fbRequest: fb.fn,
+    logger: SILENT,
+    clock: createFakeClock(Date.UTC(2026, 9, 24)),
+    settings: {
+      apiVersion: 'v25.0',
+      hosts: {
+        graph: 'graph.facebook.com',
+        graphVideo: 'graph-video.facebook.com',
+        rupload: 'rupload.facebook.com',
+      },
+    },
+    resumeBackoffMs: 0,
+  };
+}
+
+test('a new video story cannot finish with bytes that were never submitted', async () => {
+  const fb = createFakeFbRequest();
+  fb.enqueue(fbOk({ video_id: 'story-1' }));
+  fb.enqueue(fbOk({ file_offset: 8 }));
+  fb.enqueue(fbOk({ success: true }));
+
+  await assert.rejects(
+    publishVideoStory(
+      { ...videoStoryDeps(fb), chunkBytes: 4 },
+      { pageId: PAGE_ID, data: new Uint8Array(8) },
+    ),
+    /only 4 bytes/,
+  );
+  assert.deepEqual(
+    fb.calls.map((req) => req.protocol),
+    ['json', 'rupload'],
+  );
+});
+
 test('publishVideoStory starts on video_stories, transfers, then finishes', async () => {
   const fb = createFakeFbRequest();
   const start = await loadFixture<Record<string, unknown>>(
@@ -317,21 +353,7 @@ test('publishVideoStory starts on video_stories, transfers, then finishes', asyn
     fbOk({ success: true, post_id: `${PAGE_ID}_9` }),
   );
 
-  const deps: ReelsDeps = {
-    fbRequest: fb.fn,
-    logger: SILENT,
-    clock: createFakeClock(Date.UTC(2026, 9, 24)),
-    settings: {
-      apiVersion: 'v25.0',
-      hosts: {
-        graph: 'graph.facebook.com',
-        graphVideo: 'graph-video.facebook.com',
-        rupload: 'rupload.facebook.com',
-      },
-    },
-    resumeBackoffMs: 0,
-  };
-  const result = await publishVideoStory(deps, {
+  const result = await publishVideoStory(videoStoryDeps(fb), {
     pageId: PAGE_ID,
     data: new Uint8Array(64),
     contentType: 'video/mp4',

@@ -506,6 +506,7 @@ export async function publishVideoStory(
   });
   await uploadReelBinary(deps, {
     session,
+    freshSession: true,
     data: input.data,
     pageId: input.pageId,
     ...(input.contentType !== undefined ? { contentType: input.contentType } : {}),
