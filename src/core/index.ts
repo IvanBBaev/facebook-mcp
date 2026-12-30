@@ -254,6 +254,7 @@ export {
   createUploadHandler,
   parseFileOffset,
   planRuploadChunks,
+  uploadRefused,
 } from './http-upload.js';
 export type { RuploadChunkPlan, UploadHandlerDeps } from './http-upload.js';
 

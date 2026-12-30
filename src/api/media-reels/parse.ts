@@ -1,6 +1,6 @@
 // Defensive response parsing (X10 split of `media-reels.ts`).
 
-import { parseFileOffset } from '../../core/index.js';
+import { parseFileOffset, uploadRefused } from '../../core/index.js';
 import type { FbResponse } from '../../core/index.js';
 
 // ---------------------------------------------------------------------------
@@ -100,10 +100,6 @@ export function hasOffsetField(res: FbResponse<unknown>): boolean {
   );
 }
 
-/** A bare false or a present success flag other than true refuses the bytes. */
 export function chunkRefused(res: FbResponse<unknown>): boolean {
-  if (res.data === false) return true;
-  const rec = asRecord(res.data);
-  if (rec === undefined || !('success' in rec)) return false;
-  return rec['success'] !== true;
+  return uploadRefused(res.data);
 }

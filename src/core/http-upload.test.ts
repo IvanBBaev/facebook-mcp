@@ -1901,6 +1901,63 @@ test('rupload: a 5xx end offset needs a successful probe after the named wait', 
   }
 });
 
+test('rupload: a 503 refusal cannot advance the prefix past the position a probe confirms', async () => {
+  await withFetch(async (mock: FetchMock) => {
+    mock.enqueue({
+      status: 503,
+      headers: { file_offset: '7', 'retry-after': '5' },
+      json: { success: false },
+    });
+    mock.enqueue({ json: { offset: 2 } });
+    mock.enqueue({ json: { offset: 10 } });
+    const clock = createAutoClock();
+    const handler = createUploadHandler(makeDeps({ clock }));
+    const result = await handler({
+      ...ruploadTo(RUPLOAD_PATH),
+      acceptCompletedProbe: true,
+    });
+    assert.deepEqual(result.data, { offset: 10 });
+    assert.deepEqual(clock.sleeps, [5_000]);
+    assert.deepEqual(
+      mock.requests.map((req) => req.method),
+      ['POST', 'GET', 'POST'],
+    );
+    const last = mock.lastRequest();
+    assert.ok(last?.body.kind === 'binary');
+    assert.equal(last.headers['file_offset'], '2');
+    assert.deepEqual(last.body.bytes, CHUNK.subarray(2));
+  });
+});
+
+test('rupload: a refusing probe cannot skip a prefix or the whole chunk', async () => {
+  for (const response of [
+    { json: false, headers: { file_offset: '3' } },
+    { json: { success: false, offset: 3 } },
+    { json: { success: 'false', offset: 10 } },
+  ]) {
+    await withFetch(async (mock: FetchMock) => {
+      mock.enqueue({ status: 503 });
+      mock.enqueue(response);
+      const clock = createAutoClock();
+      const handler = createUploadHandler(makeDeps({ clock }));
+      await assert.rejects(
+        handler({ ...ruploadTo(RUPLOAD_PATH), acceptCompletedProbe: true }),
+        (err: unknown) => {
+          assert.ok(err instanceof GraphApiError);
+          assert.equal(err.action?.category, 'validation');
+          assert.equal(err.action?.retryable, false);
+          assert.match(err.message, /upload session refused bytes/);
+          return true;
+        },
+      );
+      assert.deepEqual(
+        mock.requests.map((req) => req.method),
+        ['POST', 'GET'],
+      );
+    });
+  }
+});
+
 test('rupload: a failed probe cannot confirm an end offset from a server error', async () => {
   await withFetch(async (mock: FetchMock) => {
     mock.enqueue({ status: 503, json: { offset: 10 } });

@@ -205,6 +205,13 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+/** A bare false or a present success flag other than true refuses the bytes. */
+export function uploadRefused(data: unknown): boolean {
+  if (data === false) return true;
+  const rec = asRecord(data);
+  return rec !== undefined && 'success' in rec && rec['success'] !== true;
+}
+
 function safeJsonParse(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
@@ -835,15 +842,26 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
         const offset = parseFileOffset(probeHeaders, text);
         // Only a successful GET can close a lost POST for callers that
         // accept offset receipts. A 5xx header alone cannot do so.
-        if (req.acceptCompletedProbe === true && offset === chunkEnd) {
+        if (
+          req.acceptCompletedProbe === true &&
+          offset !== undefined &&
+          offset > chunkStart
+        ) {
           req.signal?.throwIfAborted();
-          return {
-            confirmed: {
-              data: parseBody(text) as T,
-              headers: probeHeaders,
-              status: probe.status,
-            },
-          };
+          const data = parseBody(text);
+          // A partial receipt is consumed here, before the API can inspect
+          // it. Never skip the prefix of a chunk the same probe refused.
+          if (uploadRefused(data)) {
+            throw restartUploadError(
+              `upload session refused bytes but reported a later offset of ${String(offset)}`,
+              redactor,
+            );
+          }
+          if (offset === chunkEnd) {
+            return {
+              confirmed: { data: data as T, headers: probeHeaders, status: probe.status },
+            };
+          }
         }
         return tailFrom(
           offset,
@@ -1064,11 +1082,15 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           const waitMs = Math.max(retryAfterMs ?? 0, resendBackoffMs(resumes));
           const headerOffset = parseFileOffset(responseHeaders, bodyText);
           let resumed: ResumeStep;
-          // A failure carrying the end offset is not a receipt. A caller
-          // accepting receipts can verify the position on the same session
-          // after Retry-After, without re-driving an already completed POST.
+          // Verify a complete offset or contradictory progress on the same
+          // session after Retry-After. A refusal with a partial offset cannot
+          // establish which bytes landed. Out-of-window offsets still fail fast.
           const needsReceipt =
-            req.acceptCompletedProbe === true && headerOffset === chunkEnd;
+            req.acceptCompletedProbe === true &&
+            headerOffset !== undefined &&
+            headerOffset > chunkStart &&
+            headerOffset <= chunkEnd &&
+            (headerOffset === chunkEnd || uploadRefused(parseBody(bodyText)));
           if (headerOffset !== undefined && !needsReceipt) {
             // A desynced offset fails fast — no point waiting to refuse.
             resumed = tailFrom(headerOffset, retryAfterMs);

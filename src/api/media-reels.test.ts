@@ -513,7 +513,7 @@ test('publishReel resumes a partial transfer in the same reservation and commits
 });
 
 test('a completed probe after a lost response advances the same reservation exactly once', async () => {
-  for (const mode of ['body', 'http', 'refused'] as const) {
+  for (const mode of ['body', 'http', 'refused', 'partial-refusal'] as const) {
     await withFetch(async (mock) => {
       const { fb, deps, clock } = harness({ chunkBytes: 4, maxResumeAttempts: 0 });
       const upload = createUploadHandler(httpDeps({ clock }));
@@ -522,11 +522,15 @@ test('a completed probe after a lost response advances the same reservation exac
       fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
       fb.enqueue(fbOk({ success: true, post_id: '111_222' }));
 
-      // The first four bytes landed. Only the GET confirms their position.
+      // Only a consistent GET can confirm the position of the first four bytes.
       mock.enqueue({ status: mode === 'http' ? 503 : 200, json: {} });
       if (mode !== 'http') breakNextBodyRead('reply lost');
+      const refused = mode === 'refused' || mode === 'partial-refusal';
       mock.enqueue({
-        json: mode === 'refused' ? { success: false, offset: 4 } : { offset: 4 },
+        json: {
+          offset: mode === 'partial-refusal' ? 2 : 4,
+          ...(refused ? { success: false } : {}),
+        },
       });
       mock.enqueue({ headers: { file_offset: '6' } });
       const data = bytes(6);
@@ -539,7 +543,7 @@ test('a completed probe after a lost response advances the same reservation exac
           ),
         );
 
-      if (mode === 'refused') {
+      if (refused) {
         const err = await expectReelError(run);
         assert.equal(err.reel.kind, 'session');
         assert.equal(fb.calls.filter(isFinishCall).length, 0);
