@@ -193,6 +193,11 @@ export interface RuploadRequest extends FbRequestBase {
   readonly path: string;
   /** `file_offset` header value — byte offset this chunk begins at. */
   readonly fileOffset: number;
+  /**
+   * Opt in only when the caller can verify a successful offset probe in place
+   * of the lost POST response. The probe must cover this exact chunk.
+   */
+  readonly acceptCompletedProbe?: boolean;
   /** Raw binary chunk body. */
   readonly chunk: Uint8Array;
   /** Extra rupload headers (e.g. `file_size`, `Content-Type`). */

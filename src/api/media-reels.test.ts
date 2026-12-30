@@ -8,6 +8,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { withFetch } from '../testing/index.js';
+import {
+  breakNextBodyRead,
+  makeDeps as httpDeps,
+  settle as settleRequest,
+} from '../testing/harness/http.js';
+
 import {
   createFakeClock,
   createFakeFbRequest,
@@ -18,6 +25,7 @@ import type { FakeClock, FakeFbRequest } from '../core/fakes/index.js';
 import {
   DEFAULT_THROTTLE_RETRY_AFTER_MS,
   GraphApiError,
+  createUploadHandler,
   toGraphApiError,
 } from '../core/index.js';
 import type {
@@ -502,6 +510,66 @@ test('publishReel resumes a partial transfer in the same reservation and commits
   assert.equal(result.transfer.resumes, 1);
   assert.equal(result.transfer.finalOffset, data.length);
   assert.equal(result.finish.postId, '111_222');
+});
+
+test('a completed probe after a lost response advances the same reservation exactly once', async () => {
+  for (const mode of ['body', 'http', 'refused'] as const) {
+    await withFetch(async (mock) => {
+      const { fb, deps, clock } = harness({ chunkBytes: 4, maxResumeAttempts: 0 });
+      const upload = createUploadHandler(httpDeps({ clock }));
+      const fbRequest: FbRequestFn = <T>(request: FbRequest) =>
+        request.protocol === 'rupload' ? upload<T>(request) : fb.fn<T>(request);
+      fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+      fb.enqueue(fbOk({ success: true, post_id: '111_222' }));
+
+      // The first four bytes landed. Only the GET confirms their position.
+      mock.enqueue({ status: mode === 'http' ? 503 : 200, json: {} });
+      if (mode !== 'http') breakNextBodyRead('reply lost');
+      mock.enqueue({
+        json: mode === 'refused' ? { success: false, offset: 4 } : { offset: 4 },
+      });
+      mock.enqueue({ headers: { file_offset: '6' } });
+      const data = bytes(6);
+      const run = () =>
+        settleRequest(
+          clock,
+          publishReel(
+            { ...deps, fbRequest },
+            { pageId: PAGE_ID, data, videoState: 'PUBLISHED', token: TOKEN },
+          ),
+        );
+
+      if (mode === 'refused') {
+        const err = await expectReelError(run);
+        assert.equal(err.reel.kind, 'session');
+        assert.equal(fb.calls.filter(isFinishCall).length, 0);
+        assert.deepEqual(
+          mock.requests.map((req) => req.method),
+          ['POST', 'GET'],
+        );
+      } else {
+        const result = await run();
+        assert.equal(result.transfer.resumes, 0);
+        assert.equal(result.transfer.finalOffset, data.length);
+        assert.equal(result.transfer.serverReportedOffset, true);
+        assert.equal(result.finish.postId, '111_222');
+        assert.equal(fb.calls.filter(isFinishCall).length, 1);
+        assert.deepEqual(
+          mock.requests.map((req) => [req.method, req.headers['file_offset']]),
+          [
+            ['POST', '0'],
+            ['GET', undefined],
+            ['POST', '4'],
+          ],
+        );
+        const last = mock.lastRequest();
+        assert.ok(last && last.body.kind === 'binary');
+        assert.deepEqual(last.body.bytes, data.subarray(4));
+      }
+      assert.equal(fb.calls.filter(isStartCall).length, 1);
+      assert.ok(mock.requests.every((req) => req.url === UPLOAD_URL));
+    });
+  }
 });
 
 test('publishReel never restarts or finishes after spending its transfer retry budget', async () => {

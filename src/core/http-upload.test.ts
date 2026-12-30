@@ -1873,6 +1873,56 @@ test('rupload: a 5xx resend waits a backoff first instead of hammering the serve
   });
 });
 
+test('rupload: a 5xx end offset needs a successful probe after the named wait', async () => {
+  for (const confirmed of [7, 10]) {
+    await withFetch(async (mock: FetchMock) => {
+      mock.enqueue({ status: 503, headers: { file_offset: '10', 'retry-after': '5' } });
+      mock.enqueue({ json: { offset: confirmed } });
+      if (confirmed < 10) mock.enqueue({ json: { offset: 10 } });
+      const clock = createAutoClock();
+      const handler = createUploadHandler(makeDeps({ clock }));
+      const result = await handler({
+        ...ruploadTo(RUPLOAD_PATH),
+        acceptCompletedProbe: true,
+      });
+      assert.deepEqual(clock.sleeps, [5_000]);
+      assert.deepEqual(result.data, { offset: 10 });
+      assert.deepEqual(
+        mock.requests.map((req) => req.method),
+        confirmed === 10 ? ['POST', 'GET'] : ['POST', 'GET', 'POST'],
+      );
+      if (confirmed < 10) {
+        const last = mock.lastRequest();
+        assert.ok(last?.body.kind === 'binary');
+        assert.equal(last.headers['file_offset'], '7');
+        assert.deepEqual(last.body.bytes, CHUNK.subarray(7));
+      }
+    });
+  }
+});
+
+test('rupload: a failed probe cannot confirm an end offset from a server error', async () => {
+  await withFetch(async (mock: FetchMock) => {
+    mock.enqueue({ status: 503, json: { offset: 10 } });
+    mock.enqueue({ status: 503, headers: { file_offset: '10', 'retry-after': '90' } });
+    const clock = createAutoClock();
+    const handler = createUploadHandler(makeDeps({ clock }));
+    await assert.rejects(
+      handler({ ...ruploadTo(RUPLOAD_PATH), acceptCompletedProbe: true }),
+      (err: unknown) => {
+        assert.ok(err instanceof GraphApiError);
+        assert.equal(err.httpStatus, 503);
+        assert.equal(err.action?.retryAfterMs, 90_000);
+        return true;
+      },
+    );
+    assert.deepEqual(
+      mock.requests.map((req) => req.method),
+      ['POST', 'GET'],
+    );
+  });
+});
+
 test('rupload: a 5xx resend honors the Retry-After the server named', async () => {
   await withFetch(async (mock: FetchMock) => {
     mock.enqueue({ status: 503, headers: { file_offset: '3', 'retry-after': '3' } });

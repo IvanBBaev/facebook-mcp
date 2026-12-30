@@ -531,7 +531,7 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
       // The sink is ADVISORY — it exists so a caller can back off proactively.
       // A sink that throws must never fail an upload whose bytes are already on
       // Meta's side, and must never be reported as the transport fault it is
-      // not: inside `probeServerOffset` this call sits within the try that
+      // not: inside `resumeFromProbe` this call sits within the try that
       // classifies network faults, so an unguarded throw here would surface as
       // a transient "offset probe failed" for a probe that in fact succeeded.
       logger.warn('usage sink threw — the response is unaffected', {
@@ -770,7 +770,8 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
     // The surfaced Graph error names the cause but not the call it came from —
     // the probe is invisible to every layer above — so the refusal is logged
     // here with the status that produced it.
-    const probeServerOffset = async (): Promise<number | undefined> => {
+    type ResumeStep = { offset: number; body: Uint8Array } | { confirmed: FbResponse<T> };
+    const resumeFromProbe = async (): Promise<ResumeStep> => {
       try {
         const probe = await doFetch(
           url,
@@ -807,7 +808,20 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
             redactor,
           );
         }
-        return parseFileOffset(probeHeaders, text);
+        const offset = parseFileOffset(probeHeaders, text);
+        // Only a successful GET can close a lost POST for callers that
+        // accept offset receipts. A 5xx header alone cannot do so.
+        if (req.acceptCompletedProbe === true && offset === chunkEnd) {
+          req.signal?.throwIfAborted();
+          return {
+            confirmed: {
+              data: parseBody(text) as T,
+              headers: probeHeaders,
+              status: probe.status,
+            },
+          };
+        }
+        return tailFrom(offset);
       } catch (err) {
         if (req.signal?.aborted === true) throw err;
         if (err instanceof GraphApiError) throw err;
@@ -859,11 +873,9 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
     // burns the whole resume budget in milliseconds and never outlasts a blip.
     // No `Retry-After` exists here — there was no response to name one. An
     // abort during the wait rejects with the signal's AbortError, unwrapped.
-    const pacedProbeResume = async (
-      resume: number,
-    ): Promise<{ offset: number; body: Uint8Array }> => {
+    const pacedProbeResume = async (resume: number): Promise<ResumeStep> => {
       await clock.sleep(resendBackoffMs(resume), req.signal);
-      return tailFrom(await probeServerOffset());
+      return resumeFromProbe();
     };
 
     logger.debug('fbRequest.rupload', {
@@ -904,6 +916,7 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           }
           resumes += 1;
           const resumed = await pacedProbeResume(resumes);
+          if ('confirmed' in resumed) return resumed.confirmed;
           offset = resumed.offset;
           body = resumed.body;
           logger.warn('fbRequest.rupload.resume', {
@@ -933,9 +946,8 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
         // this is the same resumable transport fault as a mid-flight reset and
         // it takes the same route — ask the server where it actually is, then
         // resend only the unacknowledged tail (CC-MEDIA-2). When the server
-        // reports the whole chunk (the likely answer after a 200), `tailFrom`
-        // says so as a classified transient and the caller moves to the next
-        // window instead of restarting.
+        // reports the whole chunk, callers that accept the probe can use it
+        // directly. Other callers keep their classified transient failure.
         let bodyText: string;
         try {
           bodyText = await response.text();
@@ -951,6 +963,7 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           }
           resumes += 1;
           const resumed = await pacedProbeResume(resumes);
+          if ('confirmed' in resumed) return resumed.confirmed;
           offset = resumed.offset;
           body = resumed.body;
           logger.warn('fbRequest.rupload.resume', {
@@ -999,16 +1012,22 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           resumes += 1;
           const waitMs = Math.max(retryAfterMs ?? 0, resendBackoffMs(resumes));
           const headerOffset = parseFileOffset(responseHeaders, bodyText);
-          let resumed: { offset: number; body: Uint8Array };
-          if (headerOffset !== undefined) {
+          let resumed: ResumeStep;
+          // A failure carrying the end offset is not a receipt. A caller
+          // accepting receipts can verify the position on the same session
+          // after Retry-After, without re-driving an already completed POST.
+          const needsReceipt =
+            req.acceptCompletedProbe === true && headerOffset === chunkEnd;
+          if (headerOffset !== undefined && !needsReceipt) {
             // A desynced offset fails fast — no point waiting to refuse.
             resumed = tailFrom(headerOffset);
             await clock.sleep(waitMs, req.signal);
           } else {
             // Probe AFTER the wait, so the offset read is the settled one.
             await clock.sleep(waitMs, req.signal);
-            resumed = tailFrom(await probeServerOffset());
+            resumed = await resumeFromProbe();
           }
+          if ('confirmed' in resumed) return resumed.confirmed;
           offset = resumed.offset;
           body = resumed.body;
           logger.warn('fbRequest.rupload.resume', {

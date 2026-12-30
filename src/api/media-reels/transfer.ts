@@ -142,6 +142,9 @@ export async function uploadReelBinary(
         host: 'rupload',
         path: input.session.uploadPath,
         fileOffset: offset,
+        // A successful offset probe can confirm a lost POST. Its response
+        // still goes through the same offset and refusal checks below.
+        acceptCompletedProbe: true,
         chunk,
         // `file_size` is stable for the whole transfer, so it is safe to pin per
         // chunk. We deliberately do NOT pass a duplicate `offset` header even
