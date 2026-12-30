@@ -75,6 +75,20 @@ export function ruploadPathForReel(
   apiVersion: string,
   ruploadHost: string,
 ): string {
+  // A fallback target can contain only one literal id segment.
+  if (
+    videoId.length === 0 ||
+    videoId === '.' ||
+    videoId === '..' ||
+    /[\s/?#%\\]/u.test(videoId)
+  ) {
+    throw localReelError(
+      'start',
+      'constraint',
+      'validation',
+      'The reserved video id cannot identify a single upload target. No bytes were sent and nothing was published.',
+    );
+  }
   const fallback = `/${REEL_UPLOAD_PATH_PREFIX}/${apiVersion}/${videoId}`;
   if (uploadUrl === undefined || uploadUrl.length === 0) return fallback;
 
@@ -92,5 +106,31 @@ export function ruploadPathForReel(
       `The Reels start phase returned an upload target on host "${parsed.hostname}" (${parsed.protocol}), which is not the allowlisted rupload host "${ruploadHost}". Refusing to upload off the allowlist.`,
     );
   }
-  return parsed.pathname.length > 1 ? parsed.pathname : fallback;
+  // Match only the documented path family. Other layouts are opaque.
+  // Never substitute a different target when Graph explicitly named one.
+  const path = parsed.pathname;
+  if (path.startsWith(`/${REEL_UPLOAD_PATH_PREFIX}/`)) {
+    const [, , version, target, ...rest] = path.split('/');
+    let matches = false;
+    if (
+      version &&
+      target &&
+      (rest.length === 0 || (rest.length === 1 && rest[0] === ''))
+    ) {
+      try {
+        matches = decodeURIComponent(target) === videoId;
+      } catch {
+        // A malformed encoded segment cannot confirm the reservation.
+      }
+    }
+    if (!matches) {
+      throw localReelError(
+        'start',
+        'constraint',
+        'validation',
+        'The upload target does not match the reserved video. No bytes were sent and nothing was published.',
+      );
+    }
+  }
+  return path.length > 1 ? path : fallback;
 }

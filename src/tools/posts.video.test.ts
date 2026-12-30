@@ -470,11 +470,16 @@ test('create_reel journals an ambiguous start as failed and an ambiguous finish 
 
 test('create_reel spends a plan once even when the final response is uncertain', async (t) => {
   const media = await mediaFixture(t, 'reel.mp4', 512);
-  for (const confirmed of [false, true]) {
+  for (const [confirmed, receipt] of [
+    [false, { post_id: false }],
+    [false, { success: true, video_id: 'other-reel', post_id: 'other-post' }],
+    [true, { success: true }],
+    [true, { success: true, video_id: 'reel-1', post_id: '111_222' }],
+  ] as const) {
     const { fb, ctx, journal } = makeCtx({
       settings: makeSettings({ mediaDir: media.dir }),
     });
-    stubReelPhases(fb, confirmed ? { success: true } : { post_id: false });
+    stubReelPhases(fb, receipt);
     const create = tool('facebook_create_reel');
     const input = { video: media.name, video_state: 'PUBLISHED' };
     const plan = body(await create.handler(input, ctx));
