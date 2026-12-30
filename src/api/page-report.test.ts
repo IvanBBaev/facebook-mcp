@@ -593,6 +593,28 @@ function inWindow(n: number): RawPost {
 const postsAfter = (after: string | undefined) => (req: FbRequest) =>
   isPosts(req) && param(req, 'after') === after;
 
+test('buildPageReport: top post excerpts keep whole graphemes', async () => {
+  const fb = createFakeFbRequest();
+  const prefix = 'x'.repeat(118);
+  const joined = 'x'.repeat(116);
+  const fits = 'x'.repeat(117) + '🌍';
+  const posts = [
+    { ...inWindow(5), message: prefix + '🌍 more' },
+    { ...inWindow(4), message: prefix + 'e\u0301 more' },
+    { ...inWindow(3), message: joined + '👩‍💻 more' },
+    { ...inWindow(2), message: prefix + '🌍' },
+    { ...inWindow(1), message: fits + ' more' },
+  ];
+  fb.on(isPosts, fbOk(postsPage(posts)));
+  fb.on(isPageInsights, fbOk(insightsBody()));
+  fb.on(() => true, fbOk(postInsightsBody('x')));
+  const report = await buildPageReport(fb.fn, options({ compare: false }));
+  assert.deepEqual(
+    items(report).map((post) => post.excerpt),
+    [prefix + '…', prefix + '…', joined + '…', prefix + '🌍', fits + '…'],
+  );
+});
+
 test('buildPageReport: the published_posts walk stops at since, not at the page budget', async () => {
   const fb = createFakeFbRequest();
   // Pages 1 and 2 lie entirely in the window; page 3 crosses since.

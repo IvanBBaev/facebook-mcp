@@ -108,6 +108,7 @@ const POSTS_PAGE_LIMIT = 50;
 const POSTS_MAX_PAGES = 4;
 const POST_INSIGHTS_CONCURRENCY = 3;
 const EXCERPT_CHARS = 120;
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export const TOP_POSTS_NOTE =
@@ -295,9 +296,11 @@ export function rankPosts(posts: readonly TopPost[], by: TopPostRanking): TopPos
 
 function excerptOf(message: unknown): string | undefined {
   if (typeof message !== 'string' || message.length === 0) return undefined;
-  return message.length <= EXCERPT_CHARS
-    ? message
-    : `${message.slice(0, EXCERPT_CHARS - 1)}…`;
+  // The ellipsis replaces the last allowed unit. If that unit lies inside
+  // an emoji or accented letter, cut before its entire grapheme.
+  const cut = graphemes.segment(message).containing(EXCERPT_CHARS - 1);
+  if (cut === undefined || message.length === EXCERPT_CHARS) return message;
+  return `${message.slice(0, cut.index)}…`;
 }
 
 function count(value: unknown): number {
