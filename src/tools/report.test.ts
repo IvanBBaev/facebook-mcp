@@ -364,6 +364,40 @@ test('get_posts_insights: latest reads published_posts first', async () => {
   assert.ok(!text.includes(PAGE_TOKEN));
 });
 
+test('get_posts_insights: latest reads each post once in first-seen order', async () => {
+  const { fb, ctx } = makeCtx();
+  const spec = postsTool();
+  const first = `${PAGE_ID}_3`;
+  const second = `${PAGE_ID}_2`;
+  const created = '2026-10-22T09:00:00+0000';
+  fb.on(
+    (req) => req.path === `/${PAGE_ID}/published_posts`,
+    fbOk({
+      data: [
+        { id: first, created_time: created },
+        { id: second },
+        { id: first, created_time: '2026-10-21T09:00:00+0000' },
+      ],
+    }),
+  );
+  servePostInsights(fb, first, 33);
+  servePostInsights(fb, second, 22);
+
+  const parsed = body(await spec.handler(spec.inputSchema.parse({ latest: 3 }), ctx));
+  const posts = parsed.posts as { postId: string; createdTime?: string }[];
+  assert.deepEqual(
+    posts.map((post) => [post.postId, post.createdTime]),
+    [
+      [first, created],
+      [second, undefined],
+    ],
+  );
+  assert.deepEqual(
+    fb.calls.map((req) => req.path),
+    [`/${PAGE_ID}/published_posts`, `/${first}/insights`, `/${second}/insights`],
+  );
+});
+
 test('get_posts_insights: a Page with no posts is an empty table, not an error', async () => {
   const { fb, ctx } = makeCtx();
   const spec = postsTool();

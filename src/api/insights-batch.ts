@@ -145,9 +145,13 @@ export async function latestPostTargets(
     },
     { limit: opts.limit },
   );
+  // Match explicit post_ids: one read per post, in first-seen order.
+  const seen = new Set<string>();
   return page.data.slice(0, opts.limit).flatMap((raw) => {
     const node = raw as { id?: unknown; created_time?: unknown } | null;
     if (typeof node?.id !== 'string' || node.id.length === 0) return [];
+    if (seen.has(node.id)) return [];
+    seen.add(node.id);
     return [
       {
         postId: node.id,
