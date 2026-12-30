@@ -1,6 +1,10 @@
 // Defensive response parsing (X10 split of `media-reels.ts`).
 
-import { parseFileOffset, uploadRefused } from '../../core/index.js';
+import {
+  conflictingFileOffsets,
+  parseFileOffset,
+  uploadRefused,
+} from '../../core/index.js';
 import type { FbResponse } from '../../core/index.js';
 
 // ---------------------------------------------------------------------------
@@ -76,6 +80,7 @@ export function isAbortError(err: unknown): err is Error {
  * second hand-rolled reader here is how the two layers would drift apart.
  */
 export function serverOffsetOf(res: FbResponse<unknown>): number | undefined {
+  if (conflictingFileOffsets(res.headers, res.data)) return undefined;
   const fromHeaders = parseFileOffset(res.headers);
   if (fromHeaders !== undefined) return fromHeaders;
   const rec = asRecord(res.data);

@@ -513,7 +513,13 @@ test('publishReel resumes a partial transfer in the same reservation and commits
 });
 
 test('a completed probe after a lost response advances the same reservation exactly once', async () => {
-  for (const mode of ['body', 'http', 'refused', 'partial-refusal'] as const) {
+  for (const mode of [
+    'body',
+    'http',
+    'refused',
+    'partial-refusal',
+    'mismatch',
+  ] as const) {
     await withFetch(async (mock) => {
       const { fb, deps, clock } = harness({ chunkBytes: 4, maxResumeAttempts: 0 });
       const upload = createUploadHandler(httpDeps({ clock }));
@@ -527,6 +533,7 @@ test('a completed probe after a lost response advances the same reservation exac
       if (mode !== 'http') breakNextBodyRead('reply lost');
       const refused = mode === 'refused' || mode === 'partial-refusal';
       mock.enqueue({
+        ...(mode === 'mismatch' ? { headers: { file_offset: '2' } } : {}),
         json: {
           offset: mode === 'partial-refusal' ? 2 : 4,
           ...(refused ? { success: false } : {}),
@@ -543,7 +550,7 @@ test('a completed probe after a lost response advances the same reservation exac
           ),
         );
 
-      if (refused) {
+      if (refused || mode === 'mismatch') {
         const err = await expectReelError(run);
         assert.equal(err.reel.kind, 'session');
         assert.equal(fb.calls.filter(isFinishCall).length, 0);
@@ -1124,6 +1131,30 @@ test('an unreadable transfer offset never becomes implicit acceptance of the las
     assert.equal(fb.calls.filter(isTransferCall).length, 2);
     assert.equal(fb.calls.filter(isFinishCall).length, 0);
   }
+});
+
+test('conflicting chunk offsets cannot complete a Reel or skip bytes', async () => {
+  for (const response of [
+    fbOk({ start_offset: 2 }, { file_offset: '4' }),
+    fbOk({ success: true }, { file_offset: '4', 'upload-offset': '0' }),
+    fbOk({ file_offset: 4, offset: '3' }),
+  ]) {
+    const { fb, deps } = harness({ chunkBytes: 4 });
+    fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+    fb.enqueue(response);
+    fb.on(isFinishCall, fbOk({ success: true }));
+    const err = await expectReelError(() =>
+      publishReel(deps, { pageId: PAGE_ID, data: bytes(4), videoState: 'DRAFT' }),
+    );
+    assert.equal(err.reel.kind, 'session');
+    assert.equal(fb.calls.filter(isTransferCall).length, 1);
+    assert.equal(fb.calls.filter(isFinishCall).length, 0);
+  }
+  const { fb, deps } = harness({ chunkBytes: 4 });
+  fb.enqueue(fbOk({ offset: 4, start_offset: '004' }, { file_offset: '4' }));
+  const result = await uploadReelBinary(deps, { session: SESSION, data: bytes(4) });
+  assert.equal(result.finalOffset, 4);
+  assert.equal(result.serverReportedOffset, true);
 });
 
 test('a valid body offset still recovers from an unreadable header', async () => {

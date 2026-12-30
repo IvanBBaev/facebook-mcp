@@ -251,6 +251,7 @@ export type {
 
 // F08 — fbRequest upload protocols (multipart FormData + rupload offset-resume).
 export {
+  conflictingFileOffsets,
   createUploadHandler,
   parseFileOffset,
   planRuploadChunks,

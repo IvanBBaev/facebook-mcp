@@ -205,6 +205,24 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+/** Two different usable positions cannot both acknowledge the same Reel chunk. */
+export function conflictingFileOffsets(
+  headers: FbResponseHeaders,
+  data: unknown,
+): boolean {
+  const values = new Set<number>();
+  const record = asRecord(data);
+  for (const key of OFFSET_HEADER_KEYS) {
+    const offset = toOffset(headers[key]);
+    if (offset !== undefined) values.add(offset);
+  }
+  for (const key of OFFSET_BODY_KEYS) {
+    const offset = toOffset(record?.[key]);
+    if (offset !== undefined) values.add(offset);
+  }
+  return values.size > 1;
+}
+
 /** A bare false or a present success flag other than true refuses the bytes. */
 export function uploadRefused(data: unknown): boolean {
   if (data === false) return true;
@@ -842,16 +860,18 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
         const offset = parseFileOffset(probeHeaders, text);
         // Only a successful GET can close a lost POST for callers that
         // accept offset receipts. A 5xx header alone cannot do so.
-        if (
-          req.acceptCompletedProbe === true &&
-          offset !== undefined &&
-          offset > chunkStart
-        ) {
+        if (req.acceptCompletedProbe === true && offset !== undefined) {
           req.signal?.throwIfAborted();
           const data = parseBody(text);
+          if (conflictingFileOffsets(probeHeaders, data)) {
+            throw restartUploadError(
+              'upload session probe returned conflicting offsets',
+              redactor,
+            );
+          }
           // A partial receipt is consumed here, before the API can inspect
           // it. Never skip the prefix of a chunk the same probe refused.
-          if (uploadRefused(data)) {
+          if (offset > chunkStart && uploadRefused(data)) {
             throw restartUploadError(
               `upload session refused bytes but reported a later offset of ${String(offset)}`,
               redactor,
@@ -1096,12 +1116,15 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           // Verify a complete offset or contradictory progress on the same
           // session after Retry-After. A refusal with a partial offset cannot
           // establish which bytes landed. Out-of-window offsets still fail fast.
+          const receipt = parseBody(bodyText);
           const needsReceipt =
             req.acceptCompletedProbe === true &&
             headerOffset !== undefined &&
-            headerOffset > chunkStart &&
+            headerOffset >= chunkStart &&
             headerOffset <= chunkEnd &&
-            (headerOffset === chunkEnd || uploadRefused(parseBody(bodyText)));
+            (headerOffset === chunkEnd ||
+              conflictingFileOffsets(responseHeaders, receipt) ||
+              (headerOffset > chunkStart && uploadRefused(receipt)));
           if (headerOffset !== undefined && !needsReceipt) {
             // A desynced offset fails fast — no point waiting to refuse.
             resumed = tailFrom(headerOffset, retryAfterMs);

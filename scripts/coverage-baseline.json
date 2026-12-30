@@ -52,7 +52,7 @@
     "src/api/media-reels/index.ts": [0, 0, 0],
     "src/api/media-reels/inputs.ts": [0, 0, 0],
     "src/api/media-reels/lifecycle.ts": [0, 0, 0],
-    "src/api/media-reels/parse.ts": [5, 4, 0],
+    "src/api/media-reels/parse.ts": [5, 2, 0],
     "src/api/media-reels/plan.ts": [0, 0, 0],
     "src/api/media-reels/progress.ts": [0, 0, 0],
     "src/api/media-reels/publish.ts": [0, 0, 0],

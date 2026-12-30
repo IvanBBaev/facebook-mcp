@@ -1901,6 +1901,36 @@ test('rupload: a 5xx end offset needs a successful probe after the named wait', 
   }
 });
 
+test('rupload: conflicting 503 positions need a separate receipt before resending', async () => {
+  for (const offset of ['0', '6']) {
+    await withFetch(async (mock: FetchMock) => {
+      mock.enqueue({
+        status: 503,
+        headers: { file_offset: offset, 'retry-after': '5' },
+        json: { offset: 7 },
+      });
+      mock.enqueue({ json: { offset: 3 } });
+      mock.enqueue({ json: { offset: 10 } });
+      const clock = createAutoClock();
+      const handler = createUploadHandler(makeDeps({ clock }));
+      const result = await handler({
+        ...ruploadTo(RUPLOAD_PATH),
+        acceptCompletedProbe: true,
+      });
+      assert.deepEqual(result.data, { offset: 10 });
+      assert.deepEqual(clock.sleeps, [5_000]);
+      assert.deepEqual(
+        mock.requests.map((req) => req.method),
+        ['POST', 'GET', 'POST'],
+      );
+      const last = mock.lastRequest();
+      assert.ok(last?.body.kind === 'binary');
+      assert.equal(last.headers['file_offset'], '3');
+      assert.deepEqual(last.body.bytes, CHUNK.subarray(3));
+    });
+  }
+});
+
 test('rupload: a 503 refusal cannot advance the prefix past the position a probe confirms', async () => {
   await withFetch(async (mock: FetchMock) => {
     mock.enqueue({
