@@ -27,6 +27,7 @@ import {
   PAGE_ELIGIBILITY_NOTE,
   checkWindow,
   fetchInsights,
+  flowSum,
   insightsDate,
   previousWindow,
   rowErrorOf,
@@ -360,7 +361,7 @@ function summaryOf(result: InsightsResult, metric: string): MetricSummary | unde
 
 function sumOf(result: InsightsResult | undefined, metric: string): number | undefined {
   const summary = result !== undefined ? summaryOf(result, metric) : undefined;
-  return summary?.aggregation === 'sum' ? summary.value : undefined;
+  return flowSum(summary, result?.window?.days);
 }
 
 /** The one rolling-window observation a reach read returns. */

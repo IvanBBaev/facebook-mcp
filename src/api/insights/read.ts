@@ -491,7 +491,7 @@ export async function fetchInsights(
     .map((metric) => metric.metric);
   const followers =
     req.scope === 'page'
-      ? deriveFollowerReconciliation(reshaped.metrics, live)
+      ? deriveFollowerReconciliation(reshaped.metrics, live, window.days)
       : undefined;
 
   return {

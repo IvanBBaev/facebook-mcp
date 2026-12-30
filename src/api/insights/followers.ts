@@ -32,9 +32,21 @@ const FOLLOWER_METRICS: ReadonlySet<string> = new Set([
   'page_daily_unfollows_unique',
 ]);
 
-/** The flow's sum, when its summary carries one. */
-function flowSum(summary: MetricSummary | undefined): number | undefined {
-  return summary?.aggregation === 'sum' ? summary.value : undefined;
+/** A single daily flow covers a one-day window, but can be a gap in a longer one. */
+export function flowSum(
+  summary: MetricSummary | undefined,
+  windowDays: number | undefined,
+): number | undefined {
+  if (summary?.aggregation === 'sum') return summary.value;
+  if (
+    windowDays === 1 &&
+    summary?.aggregation === 'single' &&
+    summary.kind === 'flow' &&
+    summary.period === 'day'
+  ) {
+    return summary.value;
+  }
+  return undefined;
 }
 
 /**
@@ -46,6 +58,7 @@ function flowSum(summary: MetricSummary | undefined): number | undefined {
 export function deriveFollowerReconciliation(
   metrics: readonly MetricSummary[],
   queried: readonly string[] = metrics.map((metric) => metric.metric),
+  windowDays?: number,
 ): FollowerReconciliation | undefined {
   if (!queried.some((metric) => FOLLOWER_METRICS.has(canonicalMetricName(metric)))) {
     return undefined;
@@ -53,9 +66,9 @@ export function deriveFollowerReconciliation(
   const find = (name: string): MetricSummary | undefined =>
     metrics.find((metric) => canonicalMetricName(metric.metric) === name);
   const stock = find('page_follows');
-  const followFlow = flowSum(find('page_daily_follows'));
-  const plain = flowSum(find('page_daily_unfollows'));
-  const unique = flowSum(find('page_daily_unfollows_unique'));
+  const followFlow = flowSum(find('page_daily_follows'), windowDays);
+  const plain = flowSum(find('page_daily_unfollows'), windowDays);
+  const unique = flowSum(find('page_daily_unfollows_unique'), windowDays);
   const unfollowsMetric =
     plain !== undefined
       ? ('page_daily_unfollows' as const)
@@ -75,6 +88,10 @@ export function deriveFollowerReconciliation(
     stockChange !== undefined && netFlow !== undefined
       ? stockChange - netFlow
       : undefined;
+  const partialNote =
+    windowDays === 1 && netFlow !== undefined && stock?.aggregation === 'single'
+      ? 'Follower reconciliation is partial. One stock observation cannot show a change to compare with the daily net flow.'
+      : 'Follower reconciliation is partial: request page_follows, page_daily_follows and page_daily_unfollows (or page_daily_unfollows_unique) together with period=day to compare the stock change against net daily flows.';
 
   return {
     ...(start !== undefined ? { start } : {}),
@@ -87,7 +104,7 @@ export function deriveFollowerReconciliation(
     ...(discrepancy !== undefined ? { discrepancy, consistent: discrepancy === 0 } : {}),
     note:
       discrepancy === undefined
-        ? 'Follower reconciliation is partial: request page_follows, page_daily_follows and page_daily_unfollows (or page_daily_unfollows_unique) together with period=day to compare the stock change against net daily flows.'
+        ? partialNote
         : discrepancy === 0
           ? 'Follower stock change reconciles exactly with daily follows minus daily unfollows for the returned buckets.'
           : 'Follower stock change does NOT reconcile with daily follows minus daily unfollows. This can happen around the still-open current bucket, late Meta recomputation or missing points; treat the discrepancy as a data-quality warning.',

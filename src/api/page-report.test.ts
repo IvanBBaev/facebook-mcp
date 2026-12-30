@@ -444,6 +444,65 @@ test('buildPageReport: reach is read as a rolling window, never a summed daily u
   }
 });
 
+test('buildPageReport: a one-day comparison keeps daily flows and zero counts', async () => {
+  const fb = createFakeFbRequest();
+  const daily = (until: string, follows: number) =>
+    insightsBody(
+      series('page_follows', 'day', [[until, 100 + follows]]),
+      series('page_daily_follows', 'day', [[until, follows]]),
+      series('page_daily_unfollows', 'day', [[until, 1]]),
+      series('page_media_view', 'day', [[until, follows * 2]]),
+      series('page_post_engagements', 'day', [[until, 0]]),
+      series('page_views_total', 'day', [[until, follows + 1]]),
+    );
+  fb.on(isDay('2026-10-23'), fbOk(daily('2026-10-24', 4)));
+  fb.on(isDay('2026-10-22'), fbOk(daily('2026-10-23', 2)));
+  const window = resolveReportWindow({
+    window: 'custom',
+    since: '2026-10-23',
+    until: '2026-10-24',
+    nowMs: NOW,
+  });
+  const report = await buildPageReport(fb.fn, options({ window, topPosts: 0 }));
+  assert.deepEqual(report.views, {
+    value: 8,
+    method: 'sum',
+    metric: 'page_media_view',
+    previous: 4,
+    delta: { abs: 4, pct: 100 },
+  });
+  assert.equal(report.engagement?.value, 0);
+  assert.deepEqual(report.engagement?.delta, { abs: 0, pct: null });
+  assert.equal(report.pageViews?.value, 5);
+  assert.equal(report.followers?.netFlow, 3);
+  assert.deepEqual(report.followers?.previous, { netFlow: 1 });
+  assert.deepEqual(report.followers?.delta, { abs: 2, pct: 200 });
+  assert.equal(report.followers?.stockChange, undefined);
+  assert.match(report.followers?.note ?? '', /One stock observation/);
+  assert.doesNotMatch(report.notes.join(' '), /omitted/);
+  assert.equal(fb.calls.length, 2);
+});
+
+test('buildPageReport: a lone point in a longer window is not a daily total', async () => {
+  const fb = createFakeFbRequest();
+  fb.on(
+    isPageInsights,
+    fbOk(insightsBody(series('page_media_view', 'day', [['2026-10-23', 5]]))),
+  );
+  const window = resolveReportWindow({
+    window: 'custom',
+    since: '2026-10-22',
+    until: '2026-10-24',
+    nowMs: NOW,
+  });
+  const report = await buildPageReport(
+    fb.fn,
+    options({ window, compare: false, topPosts: 0 }),
+  );
+  assert.equal(report.views, undefined);
+  assert.equal(report.stable.entries.find((entry) => entry.key === 'views')?.value, 5);
+});
+
 test('buildPageReport: a span with no rolling period reports reach as unavailable', async () => {
   const fb = happyGraph();
   fb.on(isDay('2026-09-14'), fbOk(dayBody('2026-10-22', '2026-10-23', CURRENT)));

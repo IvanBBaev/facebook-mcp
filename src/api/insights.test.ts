@@ -25,6 +25,7 @@ import {
   classifyMetrics,
   deriveFollowerReconciliation,
   fetchInsights,
+  flowSum,
   insightsTimezone,
   previousWindow,
   reshapeInsights,
@@ -884,6 +885,46 @@ test('fetchInsights validates the window before touching the network', async () 
 // ---------------------------------------------------------------------------
 // 6. fetchInsights — series, aggregate mode and the row cap (CC-INS-4)
 // ---------------------------------------------------------------------------
+
+test('one-day sums exclude a single gauge or unique audience', () => {
+  const { metrics } = reshapeInsights(
+    insightsBody(
+      series('page_follows', 'day', [[end('2026-07-02'), 100]]),
+      series('page_total_media_view_unique', 'day', [[end('2026-07-02'), 42]]),
+    ),
+  );
+  assert.equal(flowSum(metrics[0], 1), undefined);
+  assert.equal(flowSum(metrics[1], 1), undefined);
+});
+
+test('one-day follower flows preserve single summaries and skip a rolling point', async () => {
+  const fake = createFakeFbRequest();
+  const body = insightsBody(
+    series('page_daily_follows', 'day', [[end('2026-07-02'), 5]]),
+    series('page_daily_unfollows', 'week', [[end('2026-07-02'), 20]]),
+    series('page_daily_unfollows_unique', 'day', [[end('2026-07-02'), 2]]),
+  );
+  fake.on(() => true, fbOk(body));
+  const result = await fetchInsights(
+    fake.fn,
+    pageRequest({
+      metrics: [
+        'page_daily_follows',
+        'page_daily_unfollows',
+        'page_daily_unfollows_unique',
+      ],
+      period: 'day',
+      since: '2026-07-01',
+      until: '2026-07-02',
+    }),
+  );
+  assert.ok(result.metrics.every((metric) => metric.aggregation === 'single'));
+  const followers = result.derived?.followers;
+  assert.equal(followers?.follows, 5);
+  assert.equal(followers?.unfollowsMetric, 'page_daily_unfollows_unique');
+  assert.equal(followers?.netFlow, 3);
+  assert.equal(followers?.consistent, undefined);
+});
 
 test('fetchInsights returns flat rows plus summaries in series mode', async () => {
   const fake = createFakeFbRequest();

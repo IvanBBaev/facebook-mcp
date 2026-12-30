@@ -85,7 +85,7 @@ export {
 export type { InsightsWindow } from './window.js';
 export { rowErrorOf } from './row-error.js';
 export type { RowError } from './row-error.js';
-export { deriveFollowerReconciliation } from './followers.js';
+export { deriveFollowerReconciliation, flowSum } from './followers.js';
 export type { FollowerReconciliation, InsightsDerived } from './followers.js';
 export { fetchInsights } from './read.js';
 export type { InsightsRequest, InsightsResult, RejectedMetric } from './read.js';
