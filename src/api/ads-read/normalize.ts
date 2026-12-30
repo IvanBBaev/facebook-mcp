@@ -1,6 +1,8 @@
 // Ad node and insights row normalisation, minor-unit budgets (CC-ADS-3) (X11 split of `ads-read.ts`).
 
 import { SPEND_CAP_REMOVAL_SENTINEL } from '../ads-money.js';
+import { pageNotes } from '../shared.js';
+import type { ListPage } from '../shared.js';
 import { describeEffectiveStatus, isDelivering } from './effective-status.js';
 
 // ---------------------------------------------------------------------------
@@ -265,6 +267,11 @@ export function withPinnedAdFields(fields: string): string {
   const present = new Set(topLevelFieldNames(fields));
   const missing = pinned.filter((field) => !present.has(field));
   return missing.length === 0 ? fields : `${fields},${missing.join(',')}`;
+}
+
+/** Dropping all rows can leave an untruncated page with only a warning. */
+export function isEmptyAdsPage(page: ListPage<unknown>): boolean {
+  return page.data.length === 0 && !page.truncated && pageNotes(page).length === 0;
 }
 
 /**

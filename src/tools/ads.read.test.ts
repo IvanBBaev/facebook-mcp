@@ -288,6 +288,34 @@ test('a Page id in ad_account_id is refused before the request', async () => {
   assert.equal(fb.calls.length, 0);
 });
 
+test('unreadable ad pages keep the drop warning and cursor without empty-result advice', async () => {
+  const paging = { next: 'https://graph/next?after=CURSOR_2' };
+  for (const [name, input] of [
+    ['facebook_list_ads', { effective_status: ['ACTIVE'] }],
+    ['facebook_get_ads_insights', { date_preset: 'last_7d' }],
+  ] as const) {
+    for (const [args, more] of [
+      [input, false],
+      [{ ...input, after: 'CURSOR_1' }, false],
+      [{ ...input, after: 'CURSOR_1' }, true],
+    ] as const) {
+      const { fb, ctx } = makeHarness();
+      const data = [null, 7, []];
+      fb.on(() => true, fbOk(more ? { data, paging } : { data }));
+
+      const result = body(await tool(name).handler(args, ctx));
+      const notes = arr(result.notes).map(str).join('; ');
+      assert.equal(result.count ?? result.rowCount, 0);
+      assert.match(notes, /3 rows were dropped/);
+      assert.doesNotMatch(notes, /No objects|No further|No insights rows/);
+      assert.equal(result.note, notes);
+      assert.equal(result.nextCursor, more ? 'CURSOR_2' : undefined);
+      assert.equal(result.truncated, false);
+      assert.equal(fb.calls.length, 1);
+    }
+  }
+});
+
 test('paging and the server-side effective_status filter reach Graph verbatim', async () => {
   const { fb, ctx } = makeHarness();
   fb.on(() => true, fbOk({ data: [] }));

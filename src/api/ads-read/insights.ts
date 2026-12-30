@@ -10,6 +10,7 @@ import { adsEdge } from './listings.js';
 import type { AdPagedResult, AdsRequestOptions } from './model.js';
 import {
   EMPTY_INSIGHTS_PAGE_MORE_FOLLOWS_NOTE,
+  isEmptyAdsPage,
   isRecord,
   normalizeInsightsRow,
   readString,
@@ -342,11 +343,12 @@ export async function fetchAdsInsights(
   const capped = capRows(rows, maxRows);
   const notes: string[] = [];
   if (capped.note !== undefined) notes.push(capped.note);
-  if (rows.length === 0 && !page.truncated && page.nextCursor !== undefined) {
+  const empty = isEmptyAdsPage(page);
+  if (empty && page.nextCursor !== undefined) {
     // An empty slice beside a forward cursor (CC-PAGE-1): rows may follow, so
     // neither "never delivered" nor "end of the walk" below is true here.
     notes.push(EMPTY_INSIGHTS_PAGE_MORE_FOLLOWS_NOTE);
-  } else if (rows.length === 0 && !page.truncated) {
+  } else if (empty) {
     // Same distinction `listAdObjects` draws: a page fetched WITH a forward
     // cursor is a continuation of a page that HAD rows, so an empty answer is
     // the end of the walk — not evidence that the object "never delivered",

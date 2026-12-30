@@ -22,6 +22,7 @@ import type {
 import {
   BUDGET_KEYS,
   EMPTY_ADS_PAGE_MORE_FOLLOWS_NOTE,
+  isEmptyAdsPage,
   normalizeAdNode,
   withPinnedAdFields,
 } from './normalize.js';
@@ -84,12 +85,13 @@ export async function listAdObjects(
 
   const objects = page.data.map((node) => normalizeAdNode(node));
   const notes = [EFFECTIVE_STATUS_NOTE];
-  if (objects.length === 0 && !page.truncated && page.nextCursor !== undefined) {
+  const empty = isEmptyAdsPage(page);
+  if (empty && page.nextCursor !== undefined) {
     // Graph applies effective_status server-side and can answer a slice with
     // `data: []` beside `paging.next` (CC-PAGE-1). Every "no objects" line
     // below would be false here: the objects may be one call away.
     notes.push(EMPTY_ADS_PAGE_MORE_FOLLOWS_NOTE);
-  } else if (objects.length === 0 && !page.truncated) {
+  } else if (empty) {
     // A page fetched WITH a forward cursor is a continuation: that cursor came
     // out of a successful earlier page, so an empty result here is the end of
     // the walk, not a statement about the account. Advising a re-list with
