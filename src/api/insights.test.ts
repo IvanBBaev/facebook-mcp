@@ -246,6 +246,58 @@ test('a rolling-window value takes the newest date, whatever order Graph sent th
   assert.equal(out.metrics[0]?.lastValue, 30);
 });
 
+test('stock and rolling values follow exact boundaries even on the same written day', () => {
+  const earlier = '2026-07-02T00:00:00+1200';
+  const later = '2026-07-02T05:00:00-0700';
+  const out = reshapeInsights(
+    insightsBody(
+      series('page_follows', 'day', [
+        [later, 884],
+        [earlier, 881],
+      ]),
+      series('page_media_view', 'week', [
+        [later, 65],
+        [earlier, 46],
+      ]),
+    ),
+  );
+  const [stock, rolling] = out.metrics;
+  assert.equal(stock?.firstEnd, earlier);
+  assert.equal(stock?.lastEnd, later);
+  assert.equal(stock?.firstValue, 881);
+  assert.equal(stock?.lastValue, 884);
+  assert.equal(deriveFollowerReconciliation(out.metrics)?.stockChange, 3);
+  assert.equal(rolling?.aggregation, 'latest_window');
+  assert.equal(rolling?.value, 65);
+  // The compact rows retain Graph's order and the original calendar labels.
+  assert.deepEqual(
+    out.rows.map((row) => [row.date, row.value]),
+    [884, 881, 65, 46].map((value) => ['2026-07-02', value]),
+  );
+});
+
+test('lifetime values order by instant across offsets and retain ties in input order', () => {
+  const out = reshapeInsights(
+    insightsBody(
+      series('post_clicks', 'lifetime', [
+        ['2026-07-01T22:00:00-0700', 13],
+        ['2026-07-02T06:00:00+0200', 9],
+        ['2026-07-02T05:00:00Z', 14],
+      ]),
+      {
+        name: 'post_media_view',
+        period: 'lifetime',
+        values: [{ value: 3 }, { value: 5 }],
+      },
+    ),
+  );
+  assert.equal(out.metrics[0]?.firstValue, 9);
+  assert.equal(out.metrics[0]?.lastValue, 14);
+  assert.equal(out.metrics[0]?.value, 14);
+  assert.equal(out.metrics[1]?.firstValue, 3);
+  assert.equal(out.metrics[1]?.lastValue, 5);
+});
+
 test('a stock metric takes the latest count in a daily series, never the sum of snapshots', () => {
   // Regression coverage (PR #41, live Graph v25): page_follows with period=day
   // is the follower COUNT at the end of each day. Summing seven of them turned

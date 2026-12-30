@@ -41,7 +41,7 @@
     "src/api/insights/limits.ts": [0, 0, 0],
     "src/api/insights/notes.ts": [0, 1, 0],
     "src/api/insights/read.ts": [0, 7, 0],
-    "src/api/insights/reshape.ts": [0, 9, 0],
+    "src/api/insights/reshape.ts": [0, 5, 0],
     "src/api/insights/row-error.ts": [0, 0, 0],
     "src/api/insights/window.ts": [0, 2, 0],
     "src/api/labels.ts": [0, 12, 0],

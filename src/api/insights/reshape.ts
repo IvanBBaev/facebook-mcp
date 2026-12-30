@@ -161,9 +161,6 @@ const NON_NUMERIC_NOTE =
 const BREAKDOWN_NOTE =
   'No scalar roll-up: this metric is a breakdown map whose keys may overlap and are not assumed additive. Read the per-key rows with aggregate:false.';
 
-/** A numeric scalar point; dated ones are ordered oldest → newest. */
-type ScalarRow = InsightRow & { readonly value: number };
-
 /**
  * Produce one scalar only when the point semantics make it safe:
  *   - a breakdown map, an empty-map point or a non-numeric point ⇒ none;
@@ -181,23 +178,32 @@ function safeRollup(
   metric: string,
   period: string,
   rows: readonly InsightRow[],
+  rowEnds: readonly (string | undefined)[],
   breakdowns: number,
   nonNumeric: boolean,
   hasEmptyMap: boolean,
 ): SafeRollup {
   const kind = metricKind(metric);
-  const numeric = rows
-    .filter(
-      (row): row is ScalarRow =>
-        row.breakdown === undefined && typeof row.value === 'number',
-    )
-    .map((row, index) => ({ row, index }))
-    .sort(
-      (a, b) => (a.row.date ?? '').localeCompare(b.row.date ?? '') || a.index - b.index,
-    )
-    .map(({ row }) => row);
-  const firstValue = numeric[0]?.value;
-  const lastValue = numeric[numeric.length - 1]?.value;
+  const numeric: number[] = [];
+  let firstEnd: string | undefined;
+  let lastEnd: string | undefined;
+  let firstValue: number | undefined;
+  let lastValue: number | undefined;
+  // The compact row date loses the time and offset. Compare the original
+  // boundaries, keeping the input order for equal or absent timestamps.
+  for (const [index, row] of rows.entries()) {
+    if (row.breakdown !== undefined || typeof row.value !== 'number') continue;
+    numeric.push(row.value);
+    const end = rowEnds[index] ?? '';
+    if (firstEnd === undefined || endBefore(end, firstEnd)) {
+      firstEnd = end;
+      firstValue = row.value;
+    }
+    if (lastEnd === undefined || !endBefore(end, lastEnd)) {
+      lastEnd = end;
+      lastValue = row.value;
+    }
+  }
   const ends = {
     ...(firstValue !== undefined ? { firstValue } : {}),
     ...(lastValue !== undefined ? { lastValue } : {}),
@@ -245,7 +251,7 @@ function safeRollup(
     return {
       kind,
       aggregation: 'sum',
-      value: numeric.reduce((sum, row) => sum + row.value, 0),
+      value: numeric.reduce((sum, value) => sum + value, 0),
       ...ends,
     };
   }
@@ -261,6 +267,7 @@ function summarize(
   metric: string,
   period: string,
   rows: readonly InsightRow[],
+  rowEnds: readonly (string | undefined)[],
   ends: readonly string[],
   nonNumeric: boolean,
   hasEmptyMap = false,
@@ -268,7 +275,15 @@ function summarize(
   const breakdowns = new Set(
     rows.filter((r) => r.breakdown !== undefined).map((r) => r.breakdown),
   ).size;
-  const rollup = safeRollup(metric, period, rows, breakdowns, nonNumeric, hasEmptyMap);
+  const rollup = safeRollup(
+    metric,
+    period,
+    rows,
+    rowEnds,
+    breakdowns,
+    nonNumeric,
+    hasEmptyMap,
+  );
   // Boundaries by time, not array position: Graph documents oldest-first, but
   // a reversed body must not report a `firstEnd` later than its `lastEnd`.
   let first: string | undefined;
@@ -368,7 +383,9 @@ export function reshapeWithEnds(
     // breakdown series and gets no scalar roll-up.
     const hasEmptyMap = metricRows.length > 0 && emptyMapEnds.length > 0;
     if (hasEmptyMap) for (const endTime of emptyMapEnds) ends.push(endTime);
-    metrics.push(summarize(name, period, metricRows, ends, nonNumeric, hasEmptyMap));
+    metrics.push(
+      summarize(name, period, metricRows, metricRowEnds, ends, nonNumeric, hasEmptyMap),
+    );
   }
 
   return { rows, metrics, rowEnds };
