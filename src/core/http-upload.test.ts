@@ -2013,6 +2013,109 @@ test('rupload: a resend after a network fault waits a backoff first instead of r
   });
 });
 
+test('rupload: truncated server errors keep the requested wait before a probe', async () => {
+  await withFetch(async (mock: FetchMock) => {
+    mock.enqueue({ status: 503, headers: { 'retry-after': '7' } });
+    mock.enqueue({ headers: { file_offset: '6' } });
+    mock.enqueue({ json: { success: true } });
+    breakNextBodyRead('terminated');
+    const clock = createAutoClock();
+    const handler = createUploadHandler(makeDeps({ clock }));
+    await handler(ruploadTo(RUPLOAD_PATH));
+    assert.deepEqual(clock.sleeps, [7_000]);
+    assert.deepEqual(
+      mock.requests.map((req) => req.method),
+      ['POST', 'GET', 'POST'],
+    );
+    assert.equal(mock.lastRequest()?.headers['file_offset'], '6');
+  });
+});
+
+test('rupload: a truncated refusal or a long wait does not trigger a retry', async () => {
+  for (const status of [403, 429, 503]) {
+    await withFetch(async (mock: FetchMock) => {
+      mock.enqueue({ status, headers: { 'retry-after': '3600' } });
+      breakNextBodyRead('terminated');
+      const clock = createAutoClock();
+      const handler = createUploadHandler(makeDeps({ clock }));
+      await assert.rejects(handler(ruploadTo(RUPLOAD_PATH)), (err: unknown) => {
+        assert.ok(err instanceof GraphApiError);
+        assert.equal(err.httpStatus, status);
+        if (status === 503) assert.equal(err.action?.retryAfterMs, 3_600_000);
+        return true;
+      });
+      assert.deepEqual(clock.sleeps, []);
+      assert.equal(mock.requests.length, 1);
+    });
+  }
+});
+
+test('rupload: a cut during a refused probe still reports the server wait', async () => {
+  await withFetch(async (mock: FetchMock) => {
+    // The unmatched POST fails before a response exists. The first body
+    // read is for the GET, which answered but lost its error description.
+    mock.on((req) => req.method === 'GET', {
+      status: 503,
+      headers: { 'retry-after': '90' },
+    });
+    breakNextBodyRead('probe cut');
+    const clock = createAutoClock();
+    const handler = createUploadHandler(makeDeps({ clock }));
+    await assert.rejects(handler(ruploadTo(RUPLOAD_PATH)), (err: unknown) => {
+      assert.ok(err instanceof GraphApiError);
+      assert.equal(err.httpStatus, 503);
+      assert.equal(err.action?.retryAfterMs, 90_000);
+      return true;
+    });
+    assert.deepEqual(
+      mock.requests.map((req) => req.method),
+      ['POST', 'GET'],
+    );
+    assert.equal(clock.sleeps.length, 1);
+  });
+});
+
+test('rupload: a cut 200 probe cannot confirm completion from its headers alone', async () => {
+  await withFetch(async (mock: FetchMock) => {
+    mock.on((req) => req.method === 'GET', {
+      headers: { file_offset: '10', 'retry-after': '90' },
+      json: { success: false },
+    });
+    breakNextBodyRead('probe cut');
+    const handler = createUploadHandler(makeDeps({ clock: createAutoClock() }));
+    await assert.rejects(
+      handler({ ...ruploadTo(RUPLOAD_PATH), acceptCompletedProbe: true }),
+      (err: unknown) => {
+        assert.ok(err instanceof GraphApiError);
+        assert.equal(err.action?.category, 'transient');
+        assert.equal(err.action?.retryAfterMs, 90_000);
+        assert.match(err.message, /offset probe body lost/);
+        return true;
+      },
+    );
+    assert.deepEqual(
+      mock.requests.map((req) => req.method),
+      ['POST', 'GET'],
+    );
+  });
+});
+
+test('rupload: a caller without receipt support keeps the full-offset retry delay', async () => {
+  await withFetch(async (mock: FetchMock) => {
+    mock.enqueue({ status: 503, headers: { file_offset: '10', 'retry-after': '5' } });
+    const clock = createAutoClock();
+    const handler = createUploadHandler(makeDeps({ clock }));
+    await assert.rejects(handler(ruploadTo(RUPLOAD_PATH)), (err: unknown) => {
+      assert.ok(err instanceof GraphApiError);
+      assert.equal(err.action?.retryAfterMs, 5_000);
+      assert.match(err.message, /acknowledged the whole chunk/);
+      return true;
+    });
+    assert.deepEqual(clock.sleeps, []);
+    assert.equal(mock.requests.length, 1);
+  });
+});
+
 test('rupload: a resend after a lost response body waits a backoff first', async () => {
   await withFetch(async (mock: FetchMock) => {
     mock.enqueue({ status: 200, json: { h: 'lost' } }); // body read breaks

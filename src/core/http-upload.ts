@@ -357,10 +357,12 @@ function transientUploadError(
   detail: string,
   redactor: Redactor,
   cause?: unknown,
+  retryAfterMs?: number,
 ): GraphApiError {
   const action: ErrorAction = {
     category: 'transient',
     retryable: true,
+    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
     operatorText:
       'transient upload fault — safe to re-drive the upload from the server offset',
   };
@@ -787,7 +789,29 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           await discardBody(probe);
           throw offAllowlistError(req.host, probe.status);
         }
-        const text = await probe.text();
+        let text: string;
+        try {
+          text = await probe.text();
+        } catch (err) {
+          if (req.signal?.aborted === true) throw err;
+          // Even a truncated response has a status and may name a wait.
+          if (!probe.ok) {
+            throw uploadErrorFromResponse(
+              probe.status,
+              '',
+              probeHeaders,
+              clock.now(),
+              redactor,
+            );
+          }
+          throw transientUploadError(
+            0,
+            `offset probe body lost: ${describeFault(err)}`,
+            redactor,
+            err,
+            parseRetryAfterMs(probeHeaders['retry-after'], clock.now()),
+          );
+        }
         // A 2xx carrying a strict Graph error envelope is a refusal too
         // (CC-NET-1): the status lies and the body is the verdict, exactly as
         // the chunk POST reads it. Parsed only for an offset, that envelope
@@ -821,7 +845,10 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
             },
           };
         }
-        return tailFrom(offset);
+        return tailFrom(
+          offset,
+          parseRetryAfterMs(probeHeaders['retry-after'], clock.now()),
+        );
       } catch (err) {
         if (req.signal?.aborted === true) throw err;
         if (err instanceof GraphApiError) throw err;
@@ -837,9 +864,16 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
     // Map a server offset to the unacknowledged tail of THIS chunk, or refuse.
     const tailFrom = (
       serverOffset: number | undefined,
+      retryAfterMs?: number,
     ): { offset: number; body: Uint8Array } => {
       if (serverOffset === undefined) {
-        throw transientUploadError(0, 'server offset unavailable to resume', redactor);
+        throw transientUploadError(
+          0,
+          'server offset unavailable to resume',
+          redactor,
+          undefined,
+          retryAfterMs,
+        );
       }
       // `chunkEnd` is the most likely offset to see here, not an error: the
       // server took every byte and the fault hit on the way back. There is no
@@ -853,6 +887,8 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           0,
           `server acknowledged the whole chunk (offset ${serverOffset}) — nothing left to resend`,
           redactor,
+          undefined,
+          retryAfterMs,
         );
       }
       if (serverOffset < chunkStart || serverOffset > chunkEnd) {
@@ -871,10 +907,10 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
     // wait the same growing backoff the 5xx branch uses, THEN probe, so the
     // offset read is the settled one. Resent back-to-back, a flapping link
     // burns the whole resume budget in milliseconds and never outlasts a blip.
-    // No `Retry-After` exists here — there was no response to name one. An
-    // abort during the wait rejects with the signal's AbortError, unwrapped.
-    const pacedProbeResume = async (resume: number): Promise<ResumeStep> => {
-      await clock.sleep(resendBackoffMs(resume), req.signal);
+    // A lost body can still leave us a Retry-After header. A connection
+    // failure before the response headers can only use the normal backoff.
+    const pacedProbeResume = async (resume: number, waitMs = 0): Promise<ResumeStep> => {
+      await clock.sleep(Math.max(resendBackoffMs(resume), waitMs), req.signal);
       return resumeFromProbe();
     };
 
@@ -953,16 +989,31 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
           bodyText = await response.text();
         } catch (err) {
           if (req.signal?.aborted === true) throw err;
-          if (resumes >= maxResumeAttempts) {
+          const waitMs = parseRetryAfterMs(responseHeaders['retry-after'], clock.now());
+          const stop =
+            resumes >= maxResumeAttempts ||
+            (waitMs !== undefined && waitMs > MAX_RESEND_WAIT_MS);
+          // A refused POST is still refused if its diagnostic body is lost.
+          if (!response.ok && (response.status < 500 || response.status > 599 || stop)) {
+            throw uploadErrorFromResponse(
+              response.status,
+              '',
+              responseHeaders,
+              clock.now(),
+              redactor,
+            );
+          }
+          if (stop) {
             throw transientUploadError(
               0,
               `response body lost after HTTP ${response.status}: ${describeFault(err)}`,
               redactor,
               err,
+              waitMs,
             );
           }
           resumes += 1;
-          const resumed = await pacedProbeResume(resumes);
+          const resumed = await pacedProbeResume(resumes, waitMs);
           if ('confirmed' in resumed) return resumed.confirmed;
           offset = resumed.offset;
           body = resumed.body;
@@ -1020,7 +1071,7 @@ export function createUploadHandler(deps: UploadHandlerDeps): FbRequestFn {
             req.acceptCompletedProbe === true && headerOffset === chunkEnd;
           if (headerOffset !== undefined && !needsReceipt) {
             // A desynced offset fails fast — no point waiting to refuse.
-            resumed = tailFrom(headerOffset);
+            resumed = tailFrom(headerOffset, retryAfterMs);
             await clock.sleep(waitMs, req.signal);
           } else {
             // Probe AFTER the wait, so the offset read is the settled one.
