@@ -15,7 +15,7 @@ import {
   wrapReelError,
 } from './errors.js';
 import { assertReelPayload, intOption } from './inputs.js';
-import { chunkRefused, serverOffsetOf } from './parse.js';
+import { chunkRefused, hasOffsetField, serverOffsetOf } from './parse.js';
 import { reportReelProgress } from './progress.js';
 import type { ReelUploadSession } from './start.js';
 
@@ -193,6 +193,16 @@ export async function uploadReelBinary(
     chunks += 1;
     const previous = offset;
     const reported = serverOffsetOf(res);
+    // Offset-free success can acknowledge the whole chunk. An unreadable
+    // acknowledgement gives us no safe byte from which to continue.
+    if (reported === undefined && hasOffsetField(res)) {
+      throw localReelError(
+        'transfer',
+        'session',
+        'validation',
+        `The rupload host reported an unreadable offset for the chunk at ${String(previous)}. ${REEL_SESSION_TEXT}`,
+      );
+    }
     if (reported !== undefined && reported > total) {
       // Past the end of the file the server cannot possibly hold more bytes than
       // we own. Trusting it would exit the loop with `finalOffset > byteLength`

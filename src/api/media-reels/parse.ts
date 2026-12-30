@@ -88,13 +88,21 @@ export function serverOffsetOf(res: FbResponse<unknown>): number | undefined {
   }
 }
 
-/**
- * Did a 2xx chunk response explicitly decline the bytes? `fbRequest` casts the
- * body unvalidated, so only a `success` flag that is present and not `true`
- * (`false`, `"false"`, `0`, `null`) counts as a refusal — the rule the finish
- * phase already applies to its own `success`.
- */
+/** Distinguish a missing position from one the common parser could not read. */
+export function hasOffsetField(res: FbResponse<unknown>): boolean {
+  const rec = asRecord(res.data);
+  return (
+    ['file_offset', 'offset', 'upload-offset'].some((key) =>
+      Object.hasOwn(res.headers, key),
+    ) ||
+    (rec !== undefined &&
+      ['file_offset', 'offset', 'start_offset'].some((key) => Object.hasOwn(rec, key)))
+  );
+}
+
+/** A bare false or a present success flag other than true refuses the bytes. */
 export function chunkRefused(res: FbResponse<unknown>): boolean {
+  if (res.data === false) return true;
   const rec = asRecord(res.data);
   if (rec === undefined || !('success' in rec)) return false;
   return rec['success'] !== true;

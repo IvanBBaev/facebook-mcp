@@ -999,6 +999,70 @@ test('publishReel does not finish a Reel whose chunks were refused with success:
   );
 });
 
+test('an unreadable transfer offset never becomes implicit acceptance of the last chunk', async () => {
+  for (const response of [
+    fbOk({}, { file_offset: '-1' }),
+    fbOk({}, { offset: '4.5' }),
+    fbOk({}, { 'upload-offset': '9e1' }),
+    fbOk({ file_offset: null }),
+    fbOk({ success: true, offset: Number.MAX_SAFE_INTEGER + 1 }),
+    fbOk({ start_offset: 'no position' }),
+  ]) {
+    const { fb, deps } = harness({ chunkBytes: 4 });
+    fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+    fb.enqueue(fbOk({ success: true }));
+    fb.enqueue(response);
+    fb.on(isFinishCall, fbOk({ success: true }));
+
+    const err = await expectReelError(() =>
+      publishReel(deps, { pageId: PAGE_ID, data: bytes(8), videoState: 'DRAFT' }),
+    );
+
+    assert.equal(err.reel.kind, 'session');
+    assert.match(err.reel.operatorText, /unreadable offset for the chunk at 4/);
+    assert.equal(fb.calls.filter(isStartCall).length, 1);
+    assert.equal(fb.calls.filter(isTransferCall).length, 2);
+    assert.equal(fb.calls.filter(isFinishCall).length, 0);
+  }
+});
+
+test('a valid body offset still recovers from an unreadable header', async () => {
+  const { fb, deps } = harness({ chunkBytes: 4 });
+  fb.enqueue(fbOk({ start_offset: 2 }, { file_offset: 'not available' }));
+  fb.enqueue(fbOk({ success: true }));
+
+  const result = await uploadReelBinary(deps, { session: SESSION, data: bytes(6) });
+
+  assert.deepEqual(
+    fb.calls.map((call) => ruploadOf(call).fileOffset),
+    [0, 2],
+  );
+  assert.equal(result.finalOffset, 6);
+});
+
+test('a bare false retries only the refused bytes on the current reservation', async () => {
+  const { fb, deps } = harness({ chunkBytes: 4, maxResumeAttempts: 1 });
+  fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+  fb.enqueue(fbOk({ success: true }));
+  fb.enqueue(fbOk(false));
+  fb.enqueue(fbOk({ success: true }));
+  fb.enqueue(fbOk({ success: true }));
+
+  const result = await publishReel(deps, {
+    pageId: PAGE_ID,
+    data: bytes(8),
+    videoState: 'DRAFT',
+  });
+
+  assert.deepEqual(
+    fb.calls.filter(isTransferCall).map((req) => ruploadOf(req).fileOffset),
+    [0, 4, 4],
+  );
+  assert.equal(result.transfer.finalOffset, 8);
+  assert.equal(fb.calls.filter(isStartCall).length, 1);
+  assert.equal(fb.calls.filter(isFinishCall).length, 1);
+});
+
 test('a refused chunk cannot finish a Reel by also reporting an advancing offset', async () => {
   for (const response of [
     fbOk({ success: false }, { file_offset: '8' }),
