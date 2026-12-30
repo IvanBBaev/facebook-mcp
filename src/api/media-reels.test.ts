@@ -440,6 +440,62 @@ test('publishReel drives start, transfer and finish in order', async () => {
   assert.equal(result.elapsedMs, 0);
 });
 
+test('publishReel resumes a partial transfer in the same reservation and commits once', async () => {
+  const { fb, deps } = harness({ chunkBytes: 4, maxResumeAttempts: 1 });
+  const data = bytes(10);
+  fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+  fb.enqueue(fbOk({}, { file_offset: '3' }));
+  fb.enqueue(fbErr(transientError()));
+  fb.enqueue(fbOk({}, { file_offset: '7' }));
+  fb.enqueue(fbOk({}, { file_offset: '10' }));
+  fb.enqueue(fbOk({ success: true, post_id: '111_222' }));
+
+  const result = await publishReel(deps, {
+    pageId: PAGE_ID,
+    data,
+    videoState: 'PUBLISHED',
+  });
+
+  assert.equal(fb.calls.filter(isStartCall).length, 1);
+  assert.ok(isStartCall(jsonOf(fb.calls[0])));
+  const chunks = fb.calls.filter(isTransferCall).map(ruploadOf);
+  assert.deepEqual(
+    chunks.map((req) => req.fileOffset),
+    [0, 3, 3, 7],
+  );
+  for (const req of chunks) {
+    assert.equal(req.path, UPLOAD_PATH);
+    assert.deepEqual(req.chunk, data.subarray(req.fileOffset, req.fileOffset + 4));
+  }
+  assert.equal(fb.calls.filter(isFinishCall).length, 1);
+  const finish = jsonOf(fb.calls.at(-1));
+  assert.ok(isFinishCall(finish));
+  assert.equal(paramOf(finish, 'video_id'), VIDEO_ID);
+  assert.equal(result.transfer.resumes, 1);
+  assert.equal(result.transfer.finalOffset, data.length);
+  assert.equal(result.finish.postId, '111_222');
+});
+
+test('publishReel never restarts or finishes after spending its transfer retry budget', async () => {
+  const { fb, deps } = harness({ chunkBytes: 4, maxResumeAttempts: 1 });
+  fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+  fb.enqueue(fbOk({}, { file_offset: '3' }));
+  fb.enqueue(fbErr(transientError()));
+  fb.enqueue(fbErr(transientError()));
+
+  const err = await expectReelError(() =>
+    publishReel(deps, { pageId: PAGE_ID, data: bytes(10), videoState: 'PUBLISHED' }),
+  );
+
+  assert.equal(err.reel.phase, 'transfer');
+  assert.equal(fb.calls.filter(isStartCall).length, 1);
+  assert.deepEqual(
+    fb.calls.filter(isTransferCall).map((req) => ruploadOf(req).fileOffset),
+    [0, 3, 3],
+  );
+  assert.equal(fb.calls.filter(isFinishCall).length, 0);
+});
+
 test('publishReel sends a single chunk for a payload below the default chunk size', async () => {
   const { fb, deps } = harness();
   programHappyPath(fb);
@@ -1390,6 +1446,42 @@ test('a finish response reporting success:false is raised, never returned as a r
   assert.equal(err.reel.category, 'ambiguous');
   assert.equal(err.reel.retryable, false);
   assert.match(err.reel.operatorText, /video_reels/);
+});
+
+test('a malformed id cannot confirm an otherwise ambiguous Reel after a resumed upload', async () => {
+  for (const id of [false, true, {}, [], '   ', 0, -1, 1.5]) {
+    const { fb, deps } = harness({ chunkBytes: 4, maxResumeAttempts: 1 });
+    fb.enqueue(fbOk({ video_id: VIDEO_ID, upload_url: UPLOAD_URL }));
+    fb.enqueue(fbOk({}, { file_offset: '4' }));
+    fb.enqueue(fbErr(transientError()));
+    fb.enqueue(fbOk({}, { file_offset: '6' }));
+    fb.enqueue(fbOk({ post_id: id }));
+
+    const err = await expectReelError(() =>
+      publishReel(deps, { pageId: PAGE_ID, data: bytes(6), videoState: 'PUBLISHED' }),
+    );
+
+    assert.equal(err.reel.kind, 'ambiguous');
+    assert.equal(err.reel.phase, 'finish');
+    assert.equal(err.reel.retryable, false);
+    assert.equal(err.reel.videoId, VIDEO_ID);
+    assert.equal(fb.calls.filter(isStartCall).length, 1);
+    assert.equal(fb.calls.filter(isFinishCall).length, 1);
+  }
+});
+
+test('a blank post_id does not hide a valid fallback Reel id', async () => {
+  const { fb, deps } = harness();
+  fb.on(isFinishCall, fbOk({ post_id: ' ', id: '111_222' }));
+
+  const result = await finishReelUpload(deps, {
+    pageId: PAGE_ID,
+    videoId: VIDEO_ID,
+    videoState: 'PUBLISHED',
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.postId, '111_222');
 });
 
 test('a finish response whose payload confirms nothing is ambiguous, not a silent success', async () => {

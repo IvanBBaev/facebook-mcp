@@ -468,6 +468,38 @@ test('create_reel journals an ambiguous start as failed and an ambiguous finish 
   }
 });
 
+test('create_reel spends a plan once even when the final response is uncertain', async (t) => {
+  const media = await mediaFixture(t, 'reel.mp4', 512);
+  for (const confirmed of [false, true]) {
+    const { fb, ctx, journal } = makeCtx({
+      settings: makeSettings({ mediaDir: media.dir }),
+    });
+    stubReelPhases(fb, confirmed ? { success: true } : { post_id: false });
+    const create = tool('facebook_create_reel');
+    const input = { video: media.name, video_state: 'PUBLISHED' };
+    const plan = body(await create.handler(input, ctx));
+    assert.equal(plan['planId'], 'plan-1');
+    assert.equal(fb.calls.length, 0);
+
+    const apply = { ...input, apply: true, plan_id: 'plan-1' };
+    const first = await create.handler(apply, ctx);
+    if (confirmed) {
+      assert.equal(record(body(first)['result'])['videoId'], 'reel-1');
+    } else {
+      assert.equal(first.isError, true);
+      assert.equal(body(first)['code'], 'ambiguous_write');
+      assert.equal(body(first)['videoId'], 'reel-1');
+    }
+    assert.equal(journal.entries.at(-1)?.outcome, confirmed ? 'applied' : 'attempted');
+    assert.equal(fb.calls.length, 3);
+
+    const replay = await create.handler(apply, ctx);
+    assert.equal(replay.isError, true);
+    assert.equal(body(replay)['reason'], 'plan_not_found');
+    assert.equal(fb.calls.length, 3, 'a repeated apply cannot initiate another upload');
+  }
+});
+
 test('create_reel validates the shorter Reels schedule window in the dry run', async (t) => {
   const media = await mediaFixture(t, 'reel.mp4', 512);
   const { fb, ctx } = makeCtx({ settings: makeSettings({ mediaDir: media.dir }) });

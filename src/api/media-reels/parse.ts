@@ -32,7 +32,7 @@ export function stringField(
   key: string,
 ): string | undefined {
   const value = rec?.[key];
-  return typeof value === 'string' && value.length > 0 ? value : undefined;
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 }
 
 /**
@@ -48,8 +48,13 @@ export function stringField(
  * module has held since the start phase.
  */
 export function namesAnId(rec: Record<string, unknown> | undefined): boolean {
-  const value = rec?.['post_id'] ?? rec?.['id'];
-  return value !== undefined && value !== null && value !== '';
+  return ['post_id', 'id'].some((key) => {
+    const value = rec?.[key];
+    return (
+      stringField(rec, key) !== undefined ||
+      (typeof value === 'number' && Number.isInteger(value) && value > 0)
+    );
+  });
 }
 
 export function messageOf(err: unknown): string {
