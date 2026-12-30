@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createTestLogger } from '../testing/harness/http.js';
 
 import {
   createFakeClock,
@@ -623,6 +624,56 @@ test('a throwing progress sink never fails an upload whose bytes already landed'
   assert.equal(sinkCalls, 3, 'the sink is still offered every accepted chunk');
   assert.equal(session.startOffset, TOTAL);
   assert.equal(session.phase, 'transferred');
+  assert.equal(sessions.get(SESSION_ID)?.phase, 'transferred');
+});
+
+test('resumable transfer survives both a failed progress sink and a failed logger', async () => {
+  const { fb, deps, sessions } = harness();
+  fb.on(isStart, fbOk(startBody(4)));
+  fb.on(isChunk, fbOk(chunkBody(4, 8)), 1);
+  fb.on(isChunk, fbOk(chunkBody(8, 12)), 1);
+  fb.on(isChunk, fbOk(chunkBody(12)), 1);
+  let warnings = 0;
+  const warn = (): unknown => {
+    warnings += 1;
+    if (warnings === 2) return Promise.reject(new Error('synthetic logger rejection'));
+    throw new Error('synthetic logger failure');
+  };
+  await startVideoUpload(deps, { pageId: PAGE_ID, totalBytes: TOTAL });
+  const result = await transferVideoUpload(
+    { ...deps, logger: { ...createTestLogger(), warn } },
+    {
+      uploadSessionId: SESSION_ID,
+      data: bytes(TOTAL),
+      onProgress: (): unknown =>
+        Promise.reject(new Error('synthetic progress rejection')),
+    },
+  );
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(warnings, 3);
+  assert.equal(result.startOffset, TOTAL);
+  assert.equal(sessions.get(SESSION_ID)?.phase, 'transferred');
+});
+
+test('rejected progress notifications preserve the completed resumable transfer', async () => {
+  const { fb, deps, sessions } = harness();
+  fb.on(isStart, fbOk(startBody(4)));
+  fb.on(isChunk, fbOk(chunkBody(4, 8)), 1);
+  fb.on(isChunk, fbOk(chunkBody(8, 12)), 1);
+  fb.on(isChunk, fbOk(chunkBody(12)), 1);
+  const progress: number[] = [];
+  await startVideoUpload(deps, { pageId: PAGE_ID, totalBytes: TOTAL });
+  const result = await transferVideoUpload(deps, {
+    uploadSessionId: SESSION_ID,
+    data: bytes(TOTAL),
+    onProgress: (sent): unknown => {
+      progress.push(sent);
+      return Promise.reject(new Error('synthetic notification failure'));
+    },
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(progress, [4, 8, 12]);
+  assert.equal(result.startOffset, TOTAL);
   assert.equal(sessions.get(SESSION_ID)?.phase, 'transferred');
 });
 

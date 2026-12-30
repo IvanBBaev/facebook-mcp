@@ -19,13 +19,25 @@ import type { ReelsDeps } from './deps.js';
  */
 export function reportReelProgress(deps: ReelsDeps, update: ProgressUpdate): void {
   if (deps.onProgress === undefined) return;
+  const failed = (err: unknown): void => {
+    try {
+      const logged: unknown = deps.logger.warn('reels.progress.failed', {
+        progress: update.progress,
+        ...(update.total !== undefined ? { total: update.total } : {}),
+        error: errorMessageOf(err),
+      });
+      if (logged !== undefined) void Promise.resolve(logged).catch(() => undefined);
+    } catch {
+      // The advisory logger itself failed. Do not retry it or interrupt the upload.
+    }
+  };
+  // A void callback can still be implemented by an async function. Attach
+  // a rejection handler immediately without making the transfer wait.
+  const notify: (event: ProgressUpdate) => unknown = deps.onProgress;
   try {
-    deps.onProgress(update);
+    const result = notify.call(deps, update);
+    if (result !== undefined) void Promise.resolve(result).catch(failed);
   } catch (err) {
-    deps.logger.warn('reels.progress.failed', {
-      progress: update.progress,
-      ...(update.total !== undefined ? { total: update.total } : {}),
-      error: errorMessageOf(err),
-    });
+    failed(err);
   }
 }

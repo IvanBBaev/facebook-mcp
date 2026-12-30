@@ -99,14 +99,29 @@ export function reportProgress(
   total: number,
 ): void {
   if (onProgress === undefined) return;
+  const failed = (err: unknown): void => {
+    try {
+      const logged: unknown = deps.logger?.warn(
+        'progress sink threw — the upload continues',
+        {
+          sent,
+          total,
+          error: errorMessageOf(err),
+        },
+      );
+      if (logged !== undefined) void Promise.resolve(logged).catch(() => undefined);
+    } catch {
+      // The advisory logger itself failed. Do not retry it or interrupt the upload.
+    }
+  };
+  // A void callback can still be implemented by an async function. Attach
+  // a rejection handler immediately without making the transfer wait.
+  const notify: (sent: number, total: number) => unknown = onProgress;
   try {
-    onProgress(sent, total);
+    const result = notify(sent, total);
+    if (result !== undefined) void Promise.resolve(result).catch(failed);
   } catch (err) {
-    deps.logger?.warn('progress sink threw — the upload continues', {
-      sent,
-      total,
-      error: errorMessageOf(err),
-    });
+    failed(err);
   }
 }
 

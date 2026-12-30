@@ -1322,6 +1322,55 @@ test('a throwing progress sink never abandons a Reel whose bytes already landed'
   );
 });
 
+test('a failed progress logger cannot strand or repeat the Reel finish', async () => {
+  for (const asyncSink of [true, false]) {
+    const { fb, deps, logger } = harness();
+    programHappyPath(fb);
+    let warnings = 0;
+    const warn = (): unknown => {
+      warnings += 1;
+      if (asyncSink) throw new Error('synthetic logger failure');
+      return Promise.reject(new Error('synthetic logger rejection'));
+    };
+    const onProgress = (): unknown => {
+      if (asyncSink) return Promise.reject(new Error('synthetic progress rejection'));
+      throw new Error('synthetic progress failure');
+    };
+    const result = await publishReel(
+      { ...deps, logger: { ...logger, warn }, onProgress },
+      { pageId: PAGE_ID, data: bytes(4), videoState: 'PUBLISHED' },
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(warnings, 3);
+    assert.equal(result.finish.success, true);
+    assert.equal(fb.calls.filter(isStartCall).length, 1);
+    assert.equal(fb.calls.filter(isFinishCall).length, 1);
+  }
+});
+
+test('rejected progress notifications leave one completed Reel and no unhandled rejection', async () => {
+  const { fb, deps, logger } = harness({ chunkBytes: 4 });
+  programHappyPath(fb);
+  const onProgress = (): unknown =>
+    Promise.reject(new Error('synthetic notification failure'));
+  const result = await publishReel(
+    { ...deps, onProgress },
+    { pageId: PAGE_ID, data: bytes(10), videoState: 'PUBLISHED' },
+  );
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(result.transfer.finalOffset, 10);
+  assert.equal(result.finish.success, true);
+  assert.equal(fb.calls.filter(isStartCall).length, 1);
+  assert.equal(fb.calls.filter(isFinishCall).length, 1);
+  const warnings = logger.entries.filter(
+    (entry) => entry.msg === 'reels.progress.failed',
+  );
+  assert.equal(warnings.length, 5);
+  for (const warning of warnings) {
+    assert.equal(warning.fields?.error, 'synthetic notification failure');
+  }
+});
+
 test('a sink that throws on the finish update never leaves an uploaded Reel uncommitted', async () => {
   // The worst shape of the same fault. By the finish phase every byte is on
   // Meta's side and the reserved video_id is waiting for its commit; the finish
