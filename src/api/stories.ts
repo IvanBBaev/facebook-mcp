@@ -28,6 +28,7 @@ import {
   type PhotoSource,
 } from './media-photos.js';
 import { startReelUpload, uploadReelBinary, type ReelsDeps } from './media-reels.js';
+import { assertReelPayload } from './media-reels/inputs.js';
 import { fetchPage, type EdgeRequest } from './shared.js';
 
 /** The story lifecycle states the edge reports. */
@@ -503,6 +504,8 @@ export async function publishVideoStory(
   deps: ReelsDeps,
   input: PublishVideoStoryInput,
 ): Promise<StoryPublishResult> {
+  // Start reserves a video even if the transfer subsequently rejects an empty file.
+  assertReelPayload(input.data.byteLength, 'video story');
   const token = input.token !== undefined ? { token: input.token } : {};
   const session = await startReelUpload(deps, {
     pageId: input.pageId,

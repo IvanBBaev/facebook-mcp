@@ -10,13 +10,13 @@ import { localReelError } from './errors.js';
  * agree: a plan that happily previews a 0-byte Reel the apply step then refuses
  * is worse than no plan at all.
  */
-export function assertReelPayload(byteLength: number): void {
+export function assertReelPayload(byteLength: number, label = 'Reel'): void {
   if (!Number.isSafeInteger(byteLength) || byteLength <= 0) {
     throw localReelError(
       'transfer',
       'constraint',
       'validation',
-      `The Reel binary is empty (${String(byteLength)} bytes). Nothing was uploaded; supply the video file.`,
+      `The ${label} binary is empty (${String(byteLength)} bytes). Nothing was uploaded. Supply the video file.`,
     );
   }
 }

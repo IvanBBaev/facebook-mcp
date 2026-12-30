@@ -323,6 +323,15 @@ function videoStoryDeps(fb: FakeFbRequest): ReelsDeps {
   };
 }
 
+test('an empty video story never reserves an upload', async () => {
+  const fb = createFakeFbRequest();
+  await assert.rejects(
+    publishVideoStory(videoStoryDeps(fb), { pageId: PAGE_ID, data: new Uint8Array(0) }),
+    /video story binary is empty/,
+  );
+  assert.equal(fb.calls.length, 0);
+});
+
 test('a new video story cannot finish with bytes that were never submitted', async () => {
   const fb = createFakeFbRequest();
   fb.enqueue(fbOk({ video_id: 'story-1' }));
