@@ -45,7 +45,7 @@ import {
   type StableValues,
 } from './insights-schema.js';
 import { normalizeNode, type GraphRecord } from './posts-read.js';
-import { fetchPage } from './shared.js';
+import { LOOP_GUARD_NOTE, MISSING_CURSOR_NOTE, fetchPage, pageNotes } from './shared.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -121,7 +121,8 @@ export function reachUnavailableNote(days: number): string {
   return `There is no exact reach for a ${String(days)}-day window: Meta exposes unique reach only as 1/7/28-day rolling windows, and daily uniques cannot be added up. Use last_7_days or last_28_days for a reach figure.`;
 }
 
-export const SCAN_TRUNCATED_NOTE = `The published_posts scan stopped after ${String(POSTS_MAX_PAGES * POSTS_PAGE_LIMIT)} posts before reaching the start of the window, so older posts in the window were not ranked.`;
+export const SCAN_TRUNCATED_NOTE =
+  'The published_posts scan stopped before reaching the start of the window. The ranking may be incomplete. See topPosts.scanned for the number of rows scanned.';
 
 // ---------------------------------------------------------------------------
 // Result shape
@@ -423,6 +424,7 @@ async function scanPosts(
   opts: PageReportOptions,
   since: string,
   until: string,
+  notes: string[],
 ): Promise<PostScan> {
   const candidates: TopPost[] = [];
   const seen = new Set<string>();
@@ -458,6 +460,14 @@ async function scanPosts(
         seen.add(post.postId);
         candidates.push(post);
       }
+    }
+    for (const note of pageNotes(page)) {
+      // Once the window is covered, no next cursor is needed. Dropped
+      // rows on the same page can still affect the ranking.
+      if (reachedStart && (note === MISSING_CURSOR_NOTE || note === LOOP_GUARD_NOTE)) {
+        continue;
+      }
+      notes.push(`published_posts page ${String(pageNo + 1)} — ${note}`);
     }
     if (reachedStart) return { candidates, scanned, truncated: false };
     if (page.nextCursor === undefined) {
@@ -522,10 +532,11 @@ async function buildTopPosts(
   opts: PageReportOptions,
   since: string,
   until: string,
+  notes: string[],
 ): Promise<TopPostsSection> {
   let scan: PostScan;
   try {
-    scan = await scanPosts(fbRequest, opts, since, until);
+    scan = await scanPosts(fbRequest, opts, since, until, notes);
   } catch (err) {
     rethrowIfAborted(err, opts.signal);
     return { error: rowErrorOf(err) };
@@ -671,7 +682,9 @@ export async function buildPageReport(
   );
 
   const topPosts =
-    opts.topPosts > 0 ? await buildTopPosts(fbRequest, opts, since, until) : undefined;
+    opts.topPosts > 0
+      ? await buildTopPosts(fbRequest, opts, since, until, notes)
+      : undefined;
   if (topPosts !== undefined && 'items' in topPosts) {
     notes.push(TOP_POSTS_NOTE);
     if (topPosts.scanTruncated) notes.push(SCAN_TRUNCATED_NOTE);

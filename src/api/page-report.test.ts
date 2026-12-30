@@ -29,6 +29,7 @@ import {
   type PageReportOptions,
   type TopPost,
 } from './page-report.js';
+import { LOOP_GUARD_NOTE, MISSING_CURSOR_NOTE, malformedRowsNote } from './shared.js';
 
 const PAGE_ID = '1234567890';
 const PAGE_TOKEN = 'EAA-PAGE-TOKEN-PLACEHOLDER';
@@ -652,8 +653,42 @@ test('buildPageReport: a scan that never reaches since is flagged truncated', as
   const top = report.topPosts;
   assert.ok(top !== undefined && 'items' in top);
   assert.equal(fb.calls.filter(isPosts).length, 4);
+  assert.equal(top.scanned, 4);
   assert.equal(top.scanTruncated, true);
   assert.ok(report.notes.includes(SCAN_TRUNCATED_NOTE));
+  assert.doesNotMatch(report.notes.join(' '), /200 posts/);
+});
+
+test('buildPageReport: short scans keep dropped-row and relevant cursor warnings', async () => {
+  const repeated = 'https://example.test/posts?after=P2';
+  for (const [reachedStart, next, reason] of [
+    [false, 'unusable', MISSING_CURSOR_NOTE],
+    [true, 'unusable', MISSING_CURSOR_NOTE],
+    [false, repeated, LOOP_GUARD_NOTE],
+    [true, repeated, LOOP_GUARD_NOTE],
+  ] as const) {
+    const fb = createFakeFbRequest();
+    const post = inWindow(1);
+    fb.on(postsAfter(undefined), fbOk(postsPage([post], 'P2')));
+    const data = [null, false, ...(reachedStart ? [rawPost(POSTS[2] as RawPost)] : [])];
+    fb.on(postsAfter('P2'), fbOk({ data, paging: { next } }));
+    fb.on(isPageInsights, fbOk(insightsBody()));
+    fb.on(isPostInsights(post.id), fbOk(postInsightsBody(post.id)));
+
+    const report = await buildPageReport(fb.fn, options({ compare: false }));
+    const top = report.topPosts;
+    assert.ok(top !== undefined && 'items' in top);
+    assert.equal(fb.calls.filter(isPosts).length, 2);
+    assert.equal(top.scanned, reachedStart ? 2 : 1);
+    assert.equal(top.scanTruncated, !reachedStart);
+    assert.equal(top.items.length, 1);
+    assert.equal(top.items[0]?.postId, post.id);
+    assert.ok(report.notes.includes(`published_posts page 2 — ${malformedRowsNote(2)}`));
+    const cursorNote = `published_posts page 2 — ${reason}`;
+    assert.equal(report.notes.includes(cursorNote), !reachedStart);
+    assert.equal(report.notes.includes(SCAN_TRUNCATED_NOTE), !reachedStart);
+    assert.doesNotMatch(report.notes.join(' '), /200 posts|unusable|example\.test/);
+  }
 });
 
 test('buildPageReport: top_posts 0 skips the post scan', async () => {
