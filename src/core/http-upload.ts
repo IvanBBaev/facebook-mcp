@@ -186,7 +186,7 @@ const OFFSET_BODY_KEYS = ['file_offset', 'offset', 'start_offset'] as const;
  * server never named, and the tail resent from it would be the wrong bytes.
  * Anything else is "no offset", which routes the caller to the probe instead.
  */
-function toOffset(raw: unknown): number | undefined {
+export function parseFileOffsetValue(raw: unknown): number | undefined {
   if (typeof raw === 'number') {
     return Number.isSafeInteger(raw) && raw >= 0 ? raw : undefined;
   }
@@ -222,11 +222,11 @@ export function conflictingFileOffsets(
   const values = new Set<number>();
   const record = asRecord(data);
   for (const key of OFFSET_HEADER_KEYS) {
-    const offset = toOffset(headers[key]);
+    const offset = parseFileOffsetValue(headers[key]);
     if (offset !== undefined) values.add(offset);
   }
   for (const key of OFFSET_BODY_KEYS) {
-    const offset = toOffset(record?.[key]);
+    const offset = parseFileOffsetValue(record?.[key]);
     if (offset !== undefined) values.add(offset);
   }
   return values.size > 1;
@@ -267,14 +267,14 @@ export function parseFileOffset(
   bodyText?: string,
 ): number | undefined {
   for (const key of OFFSET_HEADER_KEYS) {
-    const value = toOffset(headers[key]);
+    const value = parseFileOffsetValue(headers[key]);
     if (value !== undefined) return value;
   }
   if (bodyText !== undefined && bodyText.length > 0) {
     const rec = asRecord(safeJsonParse(bodyText));
     if (rec) {
       for (const key of OFFSET_BODY_KEYS) {
-        const value = toOffset(rec[key]);
+        const value = parseFileOffsetValue(rec[key]);
         if (value !== undefined) return value;
       }
     }

@@ -28,7 +28,7 @@ export async function startVideoUpload(
   if (input.pageId.trim().length === 0) {
     throw invalidInputError('pageId is required');
   }
-  if (!Number.isInteger(input.totalBytes) || input.totalBytes <= 0) {
+  if (!Number.isSafeInteger(input.totalBytes) || input.totalBytes <= 0) {
     throw invalidInputError(
       `totalBytes must be a positive integer (got ${String(input.totalBytes)})`,
     );
@@ -60,7 +60,11 @@ export async function startVideoUpload(
     throw desyncError('start returned no upload_session_id');
   }
 
-  const startOffset = readOffset(rec?.['start_offset']) ?? 0;
+  // Only an absent position starts a fresh upload at byte zero. A malformed
+  // position cannot prove which prefix the server already holds.
+  const rawStart = rec?.['start_offset'];
+  const startOffset = rawStart === undefined ? 0 : readOffset(rawStart);
+  if (startOffset === undefined) throw desyncError('unreadable start offset');
   if (startOffset > input.totalBytes) {
     // Same rule as an acknowledged chunk offset (CC-MEDIA-3): a session for
     // `totalBytes` cannot start past them. Registering it would read as

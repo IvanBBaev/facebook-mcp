@@ -256,6 +256,7 @@ export {
   hasFileOffset,
   matchesUploadVideo,
   parseFileOffset,
+  parseFileOffsetValue,
   planRuploadChunks,
   uploadRefused,
 } from './http-upload.js';

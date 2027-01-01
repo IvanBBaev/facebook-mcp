@@ -1,6 +1,6 @@
 // Defensive response parsing (X10 split of `media-video.ts`).
 
-import { parseFileOffset } from '../../core/index.js';
+import { parseFileOffset, parseFileOffsetValue } from '../../core/index.js';
 import type { FbResponse } from '../../core/index.js';
 
 // ---------------------------------------------------------------------------
@@ -32,17 +32,8 @@ export function readId(raw: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** Non-negative integer offsets, whether Graph sent them as numbers or strings. */
-export function readOffset(raw: unknown): number | undefined {
-  if (typeof raw === 'number') {
-    return Number.isInteger(raw) && raw >= 0 ? raw : undefined;
-  }
-  if (typeof raw === 'string' && raw.trim().length > 0) {
-    const n = Number(raw);
-    return Number.isInteger(n) && n >= 0 ? n : undefined;
-  }
-  return undefined;
-}
+/** Reservations and status probes follow the same byte rules as chunk receipts. */
+export const readOffset = parseFileOffsetValue;
 
 /** `JSON.stringify` that never throws (a cyclic body must not break offset parsing). */
 function safeStringify(value: unknown): string | undefined {
