@@ -93,18 +93,6 @@ export function serverOffsetOf(res: FbResponse<unknown>): number | undefined {
   }
 }
 
-/** Distinguish a missing position from one the common parser could not read. */
-export function hasOffsetField(res: FbResponse<unknown>): boolean {
-  const rec = asRecord(res.data);
-  return (
-    ['file_offset', 'offset', 'upload-offset'].some((key) =>
-      Object.hasOwn(res.headers, key),
-    ) ||
-    (rec !== undefined &&
-      ['file_offset', 'offset', 'start_offset'].some((key) => Object.hasOwn(rec, key)))
-  );
-}
-
 export function chunkRefused(res: FbResponse<unknown>): boolean {
   return uploadRefused(res.data);
 }

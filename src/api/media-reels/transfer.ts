@@ -1,6 +1,10 @@
 // Phase 2 — transfer, resuming from the server offset (CC-MEDIA-2) (X10 split of `media-reels.ts`).
 
-import { matchesUploadVideo, parseRetryAfterMs } from '../../core/index.js';
+import {
+  hasFileOffset,
+  matchesUploadVideo,
+  parseRetryAfterMs,
+} from '../../core/index.js';
 import type { FbResponse } from '../../core/index.js';
 import {
   REEL_CHUNK_BYTES,
@@ -18,7 +22,7 @@ import {
   wrapReelError,
 } from './errors.js';
 import { assertReelPayload, intOption } from './inputs.js';
-import { chunkRefused, hasOffsetField, serverOffsetOf } from './parse.js';
+import { chunkRefused, serverOffsetOf } from './parse.js';
 import { reportReelProgress } from './progress.js';
 import type { ReelUploadSession } from './start.js';
 
@@ -221,7 +225,7 @@ export async function uploadReelBinary(
     const reported = serverOffsetOf(res);
     // Offset-free success can acknowledge the whole chunk. An unreadable
     // acknowledgement gives us no safe byte from which to continue.
-    if (reported === undefined && hasOffsetField(res)) {
+    if (reported === undefined && hasFileOffset(res.headers, res.data)) {
       throw localReelError(
         'transfer',
         'session',

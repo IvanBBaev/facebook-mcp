@@ -2,7 +2,9 @@
 
 import {
   GraphApiError,
+  conflictingFileOffsets,
   errorMessageOf,
+  hasFileOffset,
   matchesUploadVideo,
   uploadRefused,
 } from '../../core/index.js';
@@ -242,6 +244,16 @@ export async function transferVideoUpload(
     // confirmed a prefix before resending just the tail of this window.
     const refused = uploadRefused(res.data);
     const reported = offsetFromResponse(res);
+    // Only an absent position can acknowledge the whole window by default.
+    // A malformed or contradictory receipt cannot justify skipping bytes.
+    if (
+      conflictingFileOffsets(res.headers, res.data) ||
+      (reported === undefined && hasFileOffset(res.headers, res.data))
+    ) {
+      const detail = 'unreadable or conflicting upload offsets';
+      deps.sessions.update(input.uploadSessionId, { phase: 'failed', lastError: detail });
+      throw desyncError(detail);
+    }
     const postedFrom = res.ruploadOffset ?? start;
     if (refused && reported !== undefined && reported > postedFrom) {
       const detail = `server refused the chunk but reported progress to ${reported}`;

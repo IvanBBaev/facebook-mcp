@@ -205,7 +205,16 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-/** Two different usable positions cannot both acknowledge the same Reel chunk. */
+/** Distinguish an absent receipt from a position the parser could not read. */
+export function hasFileOffset(headers: FbResponseHeaders, data: unknown): boolean {
+  const record = asRecord(data) ?? {};
+  return (
+    OFFSET_HEADER_KEYS.some((key) => Object.hasOwn(headers, key)) ||
+    OFFSET_BODY_KEYS.some((key) => Object.hasOwn(record, key))
+  );
+}
+
+/** Two different usable positions cannot both acknowledge the same chunk. */
 export function conflictingFileOffsets(
   headers: FbResponseHeaders,
   data: unknown,
@@ -250,11 +259,8 @@ function safeJsonParse(text: string): unknown {
 }
 
 /**
- * Read the server-reported resume offset from a rupload response, defensively.
- * Tries the `file_offset` / `offset` / `upload-offset` response headers first,
- * then the JSON body (`{file_offset}` / `{offset}` / `{start_offset}`); returns
- * `undefined` when no valid non-negative integer offset is present. Exported so
- * V05's upload state machine reads offsets through one parser.
+ * The first valid resume offset, checking headers before the JSON body.
+ * Both upload state machines use the same decimal parser.
  */
 export function parseFileOffset(
   headers: FbResponseHeaders,
