@@ -41,12 +41,17 @@ export function sessionLostError(uploadSessionId: string): GraphApiError {
 }
 
 /** Client and server disagree; re-creating silently could duplicate the video (CC-MEDIA-3). */
-export function desyncError(detail: string): GraphApiError {
-  return uploadError(`cannot continue upload (${detail}) — ${SESSION_DESYNC_NOTE}`, {
-    category: 'validation',
-    retryable: false,
-    operatorText: SESSION_DESYNC_NOTE,
-  });
+export function desyncError(detail: string, cause?: unknown): GraphApiError {
+  return uploadError(
+    `cannot continue upload (${detail}) — ${SESSION_DESYNC_NOTE}`,
+    {
+      category: 'validation',
+      retryable: false,
+      operatorText: SESSION_DESYNC_NOTE,
+    },
+    0,
+    cause,
+  );
 }
 
 /** The session already produced a video; a second `finish` could produce a second post (CC-MEDIA-3). */
@@ -80,10 +85,15 @@ function finishUnconfirmedError(session: VideoUploadSession): GraphApiError {
   );
 }
 
-/** Refuse a session that is terminal (finished, or a finish of unknown outcome). */
+/** Refuse a terminal session, including a video the server has discarded. */
 export function assertNotTerminal(session: VideoUploadSession): void {
   if (session.phase === 'finished') throw alreadyFinishedError(session);
   if (session.phase === 'finish_unconfirmed') throw finishUnconfirmedError(session);
+  if (session.phase === 'discarded') {
+    throw desyncError(
+      `upload session '${session.uploadSessionId}' has a discarded video`,
+    );
+  }
 }
 
 /** A caller-side argument problem — never retryable, never a wire call. */

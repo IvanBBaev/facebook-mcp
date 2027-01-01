@@ -63,30 +63,12 @@ function phaseStatus(phase: unknown): string | undefined {
   return typeof raw === 'string' ? raw.toLowerCase() : undefined;
 }
 
-/** `uploading_phase.bytes_transferred` — the server's authoritative resume offset. */
-function readBytesTransferred(
-  status: Record<string, unknown> | undefined,
-): number | undefined {
-  if (status === undefined) return undefined;
-  return readOffset(asRecord(status['uploading_phase'])?.['bytes_transferred']);
+function readBytesTransferred(uploading: unknown): number | undefined {
+  return readOffset(asRecord(uploading)?.['bytes_transferred']);
 }
 
-/**
- * Map a raw `status` payload onto the four states a caller must distinguish.
- * Pure, so every branch is testable without a wire call.
- *
- * Precedence (deliberate): an error in ANY phase wins, because a failed video
- * that still reports `processing` elsewhere must not read as "in progress". Then
- * `ready`, then an explicitly in-flight upload, and finally `processing` as the
- * safe default — an unrecognized or missing status means "poll again", never
- * "done" (CC-MEDIA-7 / CC-NET-2).
- */
-export function mapVideoStatus(videoId: string, raw: unknown): VideoStatus {
-  const status = statusRecord(videoId, raw);
-  if (status === undefined) {
-    return { kind: 'processing', videoId, note: STATUS_NOTES.unknown };
-  }
-
+/** Polling and recovery must agree when a phase error overrides a ready flag. */
+function inspectStatus(status: Record<string, unknown>) {
   const videoStatus =
     typeof status['video_status'] === 'string'
       ? status['video_status'].toLowerCase()
@@ -107,6 +89,26 @@ export function mapVideoStatus(videoId: string, raw: unknown): VideoStatus {
     phaseStatus(uploading) === 'error' ||
     phaseStatus(processing) === 'error' ||
     phaseStatus(publishing) === 'error';
+  return { videoStatus, uploading, processing, publishing, expired, failed };
+}
+
+/**
+ * Map a raw `status` payload onto the four states a caller must distinguish.
+ * Pure, so every branch is testable without a wire call.
+ *
+ * Precedence (deliberate): an error in ANY phase wins, because a failed video
+ * that still reports `processing` elsewhere must not read as "in progress". Then
+ * `ready`, then an explicitly in-flight upload, and finally `processing` as the
+ * safe default — an unrecognized or missing status means "poll again", never
+ * "done" (CC-MEDIA-7 / CC-NET-2).
+ */
+export function mapVideoStatus(videoId: string, raw: unknown): VideoStatus {
+  const status = statusRecord(videoId, raw);
+  if (status === undefined) {
+    return { kind: 'processing', videoId, note: STATUS_NOTES.unknown };
+  }
+  const { videoStatus, uploading, processing, publishing, expired, failed } =
+    inspectStatus(status);
   if (failed) {
     const message =
       phaseErrorMessage(processing) ??
@@ -131,7 +133,7 @@ export function mapVideoStatus(videoId: string, raw: unknown): VideoStatus {
 
   const uploadingStatus = phaseStatus(uploading);
   if (uploadingStatus === 'not_started' || uploadingStatus === 'in_progress') {
-    const bytesTransferred = readBytesTransferred(status);
+    const bytesTransferred = readBytesTransferred(uploading);
     return {
       kind: 'uploading',
       videoId,
@@ -191,18 +193,29 @@ export async function getVideoStatus(
 }
 
 /**
- * The server's current byte offset for a video still uploading (CC-MEDIA-2), or
- * `undefined` when it cannot be determined. Never throws: it is called from the
- * resume path, where a failing probe must not replace the upload error the caller
- * actually needs to see.
+ * The server's current byte offset (CC-MEDIA-2). Neither a failed request nor
+ * a terminal video error supplies a usable offset.
  */
 export async function readUploadOffset(
   deps: VideoStatusDeps,
   input: VideoStatusInput,
 ): Promise<number | undefined> {
+  const probe = await probeUpload(deps, input);
+  return typeof probe === 'number' ? probe : undefined;
+}
+
+/** A failed probe leaves the offset unknown. A failed video stops recovery. */
+export async function probeUpload(
+  deps: VideoStatusDeps,
+  input: VideoStatusInput,
+): Promise<number | 'expired' | 'failed' | undefined> {
   try {
     const raw = await fetchVideoStatus(deps, input);
-    return readBytesTransferred(statusRecord(input.videoId, raw));
+    const status = statusRecord(input.videoId, raw);
+    if (status === undefined) return undefined;
+    const { expired, failed, uploading } = inspectStatus(status);
+    if (failed) return expired ? 'expired' : 'failed';
+    return readBytesTransferred(uploading);
   } catch (err) {
     deps.logger?.debug('upload offset probe failed — keeping the current offset', {
       videoId: input.videoId,

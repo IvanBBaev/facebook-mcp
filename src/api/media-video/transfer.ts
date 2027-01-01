@@ -35,7 +35,7 @@ import {
 } from './options.js';
 import { endOffsetFromResponse, offsetFromResponse } from './parse.js';
 import { requireSession, requireUpdate } from './registry.js';
-import { readUploadOffset } from './status.js';
+import { probeUpload } from './status.js';
 
 // ---------------------------------------------------------------------------
 // Phase 2 — transfer
@@ -113,8 +113,8 @@ export async function transferVideoUpload(
 ): Promise<VideoUploadSession> {
   const opened = requireSession(deps.sessions, input.uploadSessionId);
   assertNotTerminal(opened);
-  // Another transfer can complete this session and issue finish while a
-  // response is in flight. Its finish must survive even a late chunk failure.
+  // Another transfer can finish or discover a discarded video while a
+  // response is in flight. A late chunk must never reopen that session.
   const assertOpen = (): void =>
     assertNotTerminal(requireSession(deps.sessions, input.uploadSessionId));
   if (input.data.byteLength !== opened.totalBytes) {
@@ -227,12 +227,22 @@ export async function transferVideoUpload(
       // there is nothing to probe, so the current window is simply re-sent.
       const videoId = session.videoId;
       if (videoId !== undefined) {
-        const probed = await readUploadOffset(deps, {
+        const probed = await probeUpload(deps, {
           videoId,
           pageId: session.pageId,
           ...scope,
         });
         assertOpen();
+        if (typeof probed === 'string') {
+          // A terminal status can still carry the byte count of the discarded upload.
+          input.signal?.throwIfAborted();
+          const detail = `video '${videoId}' ${probed} during transfer`;
+          deps.sessions.update(input.uploadSessionId, {
+            phase: 'discarded',
+            lastError: detail,
+          });
+          throw desyncError(detail, err);
+        }
         if (probed !== undefined && probed <= total) {
           start = probed;
           // Persist the server's word at once. A progress read, a `finish`, or a

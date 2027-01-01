@@ -10,8 +10,9 @@ import type { Clock, FbRequestFn, Logger, Settings } from '../../core/index.js';
  * Where an upload session currently is. `transferred` = all bytes in, `finish`
  * not yet called. `finish_unconfirmed` is terminal: a `finish` may have landed
  * (lost answer, 5xx, or a 2xx without a video id), so the session refuses any
- * further `finish` or transfer. `failed` stays resumable/re-finishable — it is
- * only reached by faults that provably did not create a video.
+ * further `finish` or transfer. `discarded` is terminal too: the server reported
+ * the video failed or expired. Other `failed` sessions stay resumable or
+ * re-finishable after a fault that provably did not create a video.
  */
 export type VideoUploadPhase =
   | 'started'
@@ -19,6 +20,7 @@ export type VideoUploadPhase =
   | 'transferred'
   | 'finished'
   | 'finish_unconfirmed'
+  | 'discarded'
   | 'failed';
 
 /**
