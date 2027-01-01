@@ -71,7 +71,7 @@
     "src/api/media-video/registry.ts": [0, 1, 0],
     "src/api/media-video/start.ts": [0, 1, 0],
     "src/api/media-video/status.ts": [1, 2, 0],
-    "src/api/media-video/transfer.ts": [0, 11, 0],
+    "src/api/media-video/transfer.ts": [0, 9, 0],
     "src/api/media-video/upload.ts": [0, 3, 0],
     "src/api/messaging.ts": [12, 15, 0],
     "src/api/page-profile.ts": [0, 12, 0],

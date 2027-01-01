@@ -221,10 +221,9 @@ export async function transferVideoUpload(
       input.signal?.throwIfAborted();
       assertOpen();
 
-      // Re-read the authoritative offset instead of replaying the chunk. A probe
-      // fault leaves `start` alone (the same window is simply re-sent) so a broken
-      // probe never masks the upload fault it was called about. Without a video id
-      // there is nothing to probe, so the current window is simply re-sent.
+      // A missing or unreadable probe keeps the start and uses the client
+      // chunk size. A new offset also needs a fresh window.
+      end = 0;
       const videoId = session.videoId;
       if (videoId !== undefined) {
         const probed = await probeUpload(deps, {
@@ -244,16 +243,20 @@ export async function transferVideoUpload(
           throw desyncError(detail, err);
         }
         if (probed !== undefined && probed <= total) {
+          // A matching byte count confirms the same start. The probe names
+          // no new end, so retry exactly the range the server requested.
+          if (probed === start) end = window;
           start = probed;
           // Persist the server's word at once. A progress read, a `finish`, or a
           // second `transfer` call must see the offset this loop is about to
           // resume from — not the pre-failure one it has already superseded.
           session = requireUpdate(deps.sessions, input.uploadSessionId, {
             startOffset: start,
+            // A cancellation before the next POST must leave the same retry range.
+            endOffset: clampWindow(start, end, total, session.chunkSize),
           });
         }
       }
-      end = 0; // force the chunkSize fallback window until the server declares one
       continue;
     }
 
@@ -304,30 +307,26 @@ export async function transferVideoUpload(
       const detail = stalled
         ? `server offset did not advance past ${start}`
         : `server offset rewound from ${start} to ${acked}`;
-      // The budget limits automatic retries. A later explicit transfer still
-      // needs the server's latest window, even when this call must stop.
-      if (!stalled) {
-        start = acked;
-        end = clampWindow(
-          start,
-          endOffsetFromResponse(res) ?? -1,
-          total,
-          session.chunkSize,
-        );
-        // A rewind can arrive as the caller cancels. Keep the receipt without
-        // charging a retry or replacing the cancellation with a budget error.
-        if (input.signal?.aborted === true) {
-          deps.sessions.update(input.uploadSessionId, {
-            startOffset: start,
-            endOffset: end,
-          });
-          input.signal.throwIfAborted();
-        }
+      // Even at the same offset the server can request a different end.
+      // Without a usable replacement, retry the stalled window as sent.
+      start = acked;
+      end = clampWindow(
+        start,
+        endOffsetFromResponse(res) ?? -1,
+        total,
+        stalled ? window - start : session.chunkSize,
+      );
+      const range = { startOffset: start, endOffset: end };
+      // Keep the latest request for an explicit transfer even if this call
+      // cannot retry. Cancellation must not consume a resume attempt.
+      if (input.signal?.aborted === true) {
+        deps.sessions.update(input.uploadSessionId, range);
+        input.signal.throwIfAborted();
       }
       if (resumes >= maxResumes) {
         deps.sessions.update(input.uploadSessionId, {
           phase: 'failed',
-          ...(stalled ? {} : { startOffset: start, endOffset: end }),
+          ...range,
           lastError: detail,
         });
         throw resumeExhaustedError(
@@ -339,21 +338,15 @@ export async function transferVideoUpload(
         );
       }
       resumes += 1;
-      if (stalled) {
-        session = requireUpdate(deps.sessions, input.uploadSessionId, {
-          resumes,
-          lastError: detail,
-        });
-        await backoff(deps, resumes, input.signal);
-        end = 0;
-        continue;
-      }
       session = requireUpdate(deps.sessions, input.uploadSessionId, {
-        startOffset: start,
-        endOffset: end,
+        ...range,
         resumes,
         lastError: detail,
       });
+      if (stalled) {
+        await backoff(deps, resumes, input.signal);
+        continue;
+      }
       deps.logger?.warn(
         'video chunk window rewound by the server — re-sending from its offset',
         {
