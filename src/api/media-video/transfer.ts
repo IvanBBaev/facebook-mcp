@@ -1,6 +1,11 @@
 // Phase 2 — transfer, resuming from the server offset (CC-MEDIA-2) (X10 split of `media-video.ts`).
 
-import { GraphApiError, errorMessageOf, uploadRefused } from '../../core/index.js';
+import {
+  GraphApiError,
+  errorMessageOf,
+  matchesUploadVideo,
+  uploadRefused,
+} from '../../core/index.js';
 import type { FbResponse, RuploadRequest } from '../../core/index.js';
 import { MAX_RESUME_WAIT_MS, RUPLOAD_HOST, ruploadPathForSession } from './constants.js';
 import {
@@ -136,6 +141,10 @@ export async function transferVideoUpload(
       fileOffset: plan.fileOffset,
       chunk: plan.chunk,
       headers: { file_size: String(total) },
+      // The transport can probe and resend a tail before this loop sees
+      // the result. Bind those receipts to the reservation as well.
+      ...(session.videoId !== undefined ? { expectedVideoId: session.videoId } : {}),
+      acceptCompletedProbe: true,
       pageId: session.pageId,
       // The video id rides on the session from `start`, so the status read can
       // show how far the bytes got; without one no read can (C2).
@@ -223,6 +232,12 @@ export async function transferVideoUpload(
       continue;
     }
 
+    // An injected transport can also return an unchecked receipt.
+    if (!matchesUploadVideo(res.data, session.videoId)) {
+      const detail = 'upload acknowledgement named another video';
+      deps.sessions.update(input.uploadSessionId, { phase: 'failed', lastError: detail });
+      throw desyncError(detail);
+    }
     // A refusal applies to the actual POST. The transport may already have
     // confirmed a prefix before resending just the tail of this window.
     const refused = uploadRefused(res.data);

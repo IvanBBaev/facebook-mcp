@@ -1,6 +1,6 @@
 // Video status probe and server offset read (X10 split of `media-video.ts`).
 
-import { errorMessageOf } from '../../core/index.js';
+import { errorMessageOf, matchesUploadVideo } from '../../core/index.js';
 import type { JsonRequest } from '../../core/index.js';
 import { STATUS_HOST, STATUS_NOTES, VIDEO_STATUS_FIELDS } from './constants.js';
 import { invalidInputError } from './errors.js';
@@ -19,16 +19,26 @@ const STATUS_KEYS = [
   'publishing_phase',
 ] as const;
 
+function matchesStatus(rec: Record<string, unknown>, videoId: string): boolean {
+  return (!('id' in rec) || rec['id'] === videoId) && matchesUploadVideo(rec, videoId);
+}
+
 /**
  * Locate the `status` object in a probe response. Accepts either the full node
  * body (`{id, status: {...}}`) or a bare status object, so the mapping is usable
  * on whatever shape a caller already has.
  */
-function statusRecord(raw: unknown): Record<string, unknown> | undefined {
+function statusRecord(
+  videoId: string,
+  raw: unknown,
+): Record<string, unknown> | undefined {
   const rec = asRecord(raw);
   if (rec === undefined) return undefined;
+  // A bare status is valid, but an explicit node identity must be ours.
+  // Otherwise its bytes_transferred could skip the rest of this upload.
+  if (!matchesStatus(rec, videoId)) return undefined;
   const nested = asRecord(rec['status']);
-  if (nested !== undefined) return nested;
+  if (nested !== undefined) return matchesStatus(nested, videoId) ? nested : undefined;
   return STATUS_KEYS.some((key) => key in rec) ? rec : undefined;
 }
 
@@ -54,8 +64,9 @@ function phaseStatus(phase: unknown): string | undefined {
 }
 
 /** `uploading_phase.bytes_transferred` — the server's authoritative resume offset. */
-function readBytesTransferred(raw: unknown): number | undefined {
-  const status = statusRecord(raw);
+function readBytesTransferred(
+  status: Record<string, unknown> | undefined,
+): number | undefined {
   if (status === undefined) return undefined;
   return readOffset(asRecord(status['uploading_phase'])?.['bytes_transferred']);
 }
@@ -71,7 +82,7 @@ function readBytesTransferred(raw: unknown): number | undefined {
  * "done" (CC-MEDIA-7 / CC-NET-2).
  */
 export function mapVideoStatus(videoId: string, raw: unknown): VideoStatus {
-  const status = statusRecord(raw);
+  const status = statusRecord(videoId, raw);
   if (status === undefined) {
     return { kind: 'processing', videoId, note: STATUS_NOTES.unknown };
   }
@@ -190,7 +201,8 @@ export async function readUploadOffset(
   input: VideoStatusInput,
 ): Promise<number | undefined> {
   try {
-    return readBytesTransferred(await fetchVideoStatus(deps, input));
+    const raw = await fetchVideoStatus(deps, input);
+    return readBytesTransferred(statusRecord(input.videoId, raw));
   } catch (err) {
     deps.logger?.debug('upload offset probe failed — keeping the current offset', {
       videoId: input.videoId,
