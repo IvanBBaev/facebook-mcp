@@ -334,12 +334,7 @@ function toTopPost(node: GraphRecord): TopPost | undefined {
 /** The Pacific-Time calendar date a Graph timestamp falls on. */
 function pacificDateOf(time: string): string | undefined {
   const ms = parseGraphTime(time);
-  if (ms === undefined || time.slice(11, 13) === '24') return undefined;
-  // Date.parse rolls September 31 into October. Check the written day before
-  // the offset or Pacific conversion can legitimately move it across midnight.
-  const day = time.slice(0, 10);
-  if (new Date(day).toISOString().slice(0, 10) !== day) return undefined;
-  return insightsDate(ms);
+  return ms === undefined ? undefined : insightsDate(ms);
 }
 
 // ---------------------------------------------------------------------------

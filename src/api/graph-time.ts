@@ -19,5 +19,9 @@ export function parseGraphTime(value: unknown): number | undefined {
   // Graph emits `+0000`; normalize to the `+00:00` form every engine accepts.
   const normalized = value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
   const ms = Date.parse(normalized);
-  return Number.isFinite(ms) ? ms : undefined;
+  if (!Number.isFinite(ms) || value.slice(11, 13) === '24') return undefined;
+  // Date.parse rolls September 31 into October. Check the written day before
+  // applying the offset, which can legitimately cross midnight.
+  const day = value.slice(0, 10);
+  return new Date(day).toISOString().slice(0, 10) === day ? ms : undefined;
 }

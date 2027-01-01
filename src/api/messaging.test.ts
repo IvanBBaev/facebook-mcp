@@ -286,6 +286,30 @@ test('parseGraphTime accepts the Graph +0000 offset and refuses garbage', () => 
   assert.equal(parseGraphTime('not a date'), undefined, 'never propagates NaN');
 });
 
+test('calendar rollover cannot invent a Messenger activity time', () => {
+  for (const raw of [
+    '2026-02-29T11:00:00Z',
+    '2026-09-31T23:30:00-0400',
+    '2026-07-27T24:00:00+0000',
+  ]) {
+    const message = messageRecord(PSID, raw);
+    assert.equal(findLastInboundAtMs([message], PAGE_ID), undefined);
+    assert.equal(shapeConversation({ updated_time: raw }).updatedAtMs, undefined);
+  }
+  // A malformed newer row must not hide valid evidence from the thread.
+  const valid = '2026-07-27T09:30:00Z';
+  const thread = [
+    messageRecord(PSID, '2026-07-27T24:00:00Z'),
+    messageRecord(PSID, valid),
+  ];
+  assert.equal(findLastInboundAtMs(thread, PAGE_ID), Date.parse(valid));
+  // The day is valid even when the offset puts the instant in another month.
+  assert.equal(
+    parseGraphTime('2024-02-29T22:30:00-03:00'),
+    Date.parse('2024-03-01T01:30:00Z'),
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Attachments (CC-MSG-6)
 // ---------------------------------------------------------------------------
