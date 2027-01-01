@@ -78,6 +78,35 @@ test('cancelling at progress preserves the receipt and skips the next request', 
   }
 });
 
+test('cancellation keeps the rewind window without consuming a retry', async () => {
+  for (const maxResumeAttempts of [0, 1]) {
+    const { fb, cancel, deps, input } = setup();
+    const reason = new Error('cancel during rewind');
+    const data = Uint8Array.of(0, 1, 2, 3, 4, 5, 6, 7);
+    fb.enqueue(start).enqueue(fbOk({ offset: 4 }));
+    fb.on(cancelOnDispatch(cancel, reason), fbOk({ offset: 1, end_offset: 3 }), 1);
+    await assert.rejects(
+      uploadVideo({ ...deps, maxResumeAttempts }, { ...input, data }),
+      (err) => err === reason,
+    );
+    assert.equal(fb.calls.length, 3);
+    const session = deps.sessions.get('u1');
+    assert.equal(session?.phase, 'transferring');
+    assert.equal(session?.resumes, 0);
+    assert.equal(session?.startOffset, 1);
+    assert.equal(session?.endOffset, 3);
+
+    fb.enqueue(fbOk({ offset: 3, end_offset: 8 })).enqueue(fbOk({ offset: 8 }));
+    const done = await transferVideoUpload(deps, { uploadSessionId: 'u1', data });
+    const retry = fb.calls[3];
+    assert.ok(retry?.protocol === 'rupload');
+    assert.equal(retry.fileOffset, 1);
+    assert.deepEqual(retry.chunk, data.subarray(1, 3));
+    assert.equal(done.phase, 'transferred');
+    assert.equal(done.resumes, 0);
+  }
+});
+
 test('a custom cancellation reason cannot trigger a retry or a second finish', async () => {
   for (const finishing of [false, true]) {
     const { fb, cancel, deps, input } = setup();

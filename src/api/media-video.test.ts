@@ -1010,6 +1010,35 @@ test('a server offset behind the local one is a rewind: the next chunk starts wh
   );
 });
 
+test('a later transfer honors a rewind that exhausted the retry budget', async () => {
+  const { fb, deps, sessions } = harness({ maxResumeAttempts: 0 });
+  fb.on(isStart, fbOk(startBody(4)));
+  fb.on(isChunk, fbOk(chunkBody(4, 8)), 1);
+  fb.on(isChunk, fbOk(chunkBody(8, 12)), 1);
+  fb.on(isChunk, fbOk(chunkBody(4, 8)), 1);
+  fb.on(isChunk, fbOk(chunkBody(8, 12)), 1);
+  fb.on(isChunk, fbOk(chunkBody(12, 12)), 1);
+  const input = { uploadSessionId: SESSION_ID, data: bytes(TOTAL) };
+  await startVideoUpload(deps, { pageId: PAGE_ID, totalBytes: TOTAL });
+  await assert.rejects(transferVideoUpload(deps, input), /rewound from 8 to 4 of 12/);
+  const stopped = sessions.get(SESSION_ID);
+  assert.equal(stopped?.phase, 'failed');
+  assert.equal(stopped?.resumes, 0);
+  assert.equal(stopped?.startOffset, 4);
+  assert.equal(stopped?.endOffset, 8);
+  assert.equal(chunksOf(fb).length, 3);
+
+  const done = await transferVideoUpload(deps, input);
+  const chunks = chunksOf(fb);
+  assert.deepEqual(
+    chunks.map((c) => c.fileOffset),
+    [0, 4, 8, 4, 8],
+  );
+  assert.deepEqual(chunks[3]?.chunk, input.data.subarray(4, 8));
+  assert.equal(done.phase, 'transferred');
+  assert.equal(done.resumes, 0);
+});
+
 test('a server offset past the file end is a desync, not a completed transfer (CC-MEDIA-3)', async () => {
   const { fb, deps, sessions } = harness();
   fb.on(isStart, fbOk(startBody(4)));

@@ -304,9 +304,30 @@ export async function transferVideoUpload(
       const detail = stalled
         ? `server offset did not advance past ${start}`
         : `server offset rewound from ${start} to ${acked}`;
+      // The budget limits automatic retries. A later explicit transfer still
+      // needs the server's latest window, even when this call must stop.
+      if (!stalled) {
+        start = acked;
+        end = clampWindow(
+          start,
+          endOffsetFromResponse(res) ?? -1,
+          total,
+          session.chunkSize,
+        );
+        // A rewind can arrive as the caller cancels. Keep the receipt without
+        // charging a retry or replacing the cancellation with a budget error.
+        if (input.signal?.aborted === true) {
+          deps.sessions.update(input.uploadSessionId, {
+            startOffset: start,
+            endOffset: end,
+          });
+          input.signal.throwIfAborted();
+        }
+      }
       if (resumes >= maxResumes) {
         deps.sessions.update(input.uploadSessionId, {
           phase: 'failed',
+          ...(stalled ? {} : { startOffset: start, endOffset: end }),
           lastError: detail,
         });
         throw resumeExhaustedError(
@@ -327,13 +348,6 @@ export async function transferVideoUpload(
         end = 0;
         continue;
       }
-      start = acked;
-      end = clampWindow(
-        start,
-        endOffsetFromResponse(res) ?? -1,
-        total,
-        session.chunkSize,
-      );
       session = requireUpdate(deps.sessions, input.uploadSessionId, {
         startOffset: start,
         endOffset: end,
