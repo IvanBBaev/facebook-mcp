@@ -49,6 +49,7 @@ export async function startVideoUpload(
     ...scopeOf(input),
   };
 
+  input.signal?.throwIfAborted();
   const res = await deps.fbRequest<unknown>(req);
   if (uploadRefused(res.data)) {
     throw desyncError('start refused the upload session');

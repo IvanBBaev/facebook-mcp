@@ -107,6 +107,46 @@ test('create_video_post bridges resumable upload progress to the MCP client', as
   assert.match(String(last?.message), /video bytes/);
 });
 
+test('create_video_post journals cancellations by finish dispatch', async (t) => {
+  const media = await mediaFixture(t, 'clip.mp4', 64);
+  for (const duringFinish of [false, true]) {
+    const { fb, ctx, journal } = makeCtx({
+      settings: makeSettings({ mediaDir: media.dir }),
+    });
+    const controller = new AbortController();
+    const reason = new GraphApiError('caller cancellation', {
+      code: 1,
+      httpStatus: duringFinish ? 400 : 503,
+    });
+    const abortFinish = (req: FbRequest) => {
+      if (req.protocol !== 'json' || req.body?.upload_phase !== 'finish') return false;
+      controller.abort(reason);
+      return true;
+    };
+    fb.on(abortFinish, fbErr(reason));
+    stubVideoUploadPhases(fb, { success: true });
+    const create = tool('facebook_create_video_post');
+    const args = { video: media.name };
+    await create.handler(args, ctx);
+    await assert.rejects(
+      create.handler(
+        { ...args, apply: true, plan_id: 'plan-1' },
+        {
+          ...ctx,
+          signal: controller.signal,
+          reportProgress: () => {
+            if (!duringFinish) controller.abort(reason);
+          },
+        },
+      ),
+      (err) => err === reason,
+    );
+    assert.equal(journal.entries.length, 1);
+    assert.equal(journal.entries[0]?.outcome, duringFinish ? 'attempted' : 'failed');
+    assert.equal(fb.calls.length, duringFinish ? 3 : 2);
+  }
+});
+
 test('create_video_post hands a remote URL to Meta instead of streaming it', async () => {
   const { fb, ctx } = makeCtx();
   fb.on(

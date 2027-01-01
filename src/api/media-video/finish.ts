@@ -17,7 +17,7 @@ import type {
 } from './model.js';
 import { scopeOf } from './options.js';
 import { asRecord, readId } from './parse.js';
-import { requireSession } from './registry.js';
+import { requireSession, requireUpdate } from './registry.js';
 
 // ---------------------------------------------------------------------------
 // Phase 3 — finish
@@ -63,6 +63,12 @@ export async function finishVideoUpload(
     ...scopeOf(input),
   };
 
+  // Cancellation before dispatch is a known outcome. Keep the transferred
+  // bytes available for an explicit finish, even if the transport ignores abort.
+  input.signal?.throwIfAborted();
+  // An abort listener can try to finish again before the first request
+  // settles. Block re-entry now. Only a definite refusal can reopen it.
+  requireUpdate(deps.sessions, input.uploadSessionId, { phase: 'finish_unconfirmed' });
   let res: FbResponse<unknown>;
   try {
     res = await deps.fbRequest<unknown>(req);
@@ -73,10 +79,14 @@ export async function finishVideoUpload(
     // marked `failed` and `finish` may be re-issued without re-uploading. A
     // fault that may have landed makes it a tombstone instead: a second
     // `finish` could publish the same video twice.
+    // The caller can abort with any reason, including a GraphApiError from
+    // another request. Its HTTP status says nothing about this finish.
+    const cancelled = input.signal?.aborted === true && err === input.signal.reason;
     deps.sessions.update(input.uploadSessionId, {
-      phase: finishMayHaveLanded(err) ? 'finish_unconfirmed' : 'failed',
+      phase: cancelled || finishMayHaveLanded(err) ? 'finish_unconfirmed' : 'failed',
       lastError: errorMessageOf(err),
     });
+    if (cancelled) throw err;
     throw withFinishVideoId(err, session.videoId);
   }
 

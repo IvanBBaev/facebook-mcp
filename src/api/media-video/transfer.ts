@@ -113,6 +113,10 @@ export async function transferVideoUpload(
 ): Promise<VideoUploadSession> {
   const opened = requireSession(deps.sessions, input.uploadSessionId);
   assertNotTerminal(opened);
+  // Another transfer can complete this session and issue finish while a
+  // response is in flight. Its finish must survive even a late chunk failure.
+  const assertOpen = (): void =>
+    assertNotTerminal(requireSession(deps.sessions, input.uploadSessionId));
   if (input.data.byteLength !== opened.totalBytes) {
     throw desyncError(
       `data is ${input.data.byteLength} byte(s) but the session declared ${opened.totalBytes}`,
@@ -122,6 +126,7 @@ export async function transferVideoUpload(
   const total = opened.totalBytes;
   const maxResumes = normalizeMaxResumes(deps.maxResumeAttempts);
   const scope = scopeOf(input);
+  input.signal?.throwIfAborted();
   let session = requireUpdate(deps.sessions, input.uploadSessionId, {
     phase: total > opened.startOffset ? 'transferring' : 'transferred',
   });
@@ -133,6 +138,9 @@ export async function transferVideoUpload(
   // `total`) or consumes one of the finitely many resume attempts. Neither a
   // never-advancing offset nor an endlessly failing edge can loop forever.
   while (start < total) {
+    // A progress callback may have cancelled after the previous receipt.
+    input.signal?.throwIfAborted();
+    assertOpen();
     const window = clampWindow(start, end, total, session.chunkSize);
     const plan = nextChunk(input.data, start, window - start);
     const req: RuploadRequest = {
@@ -158,11 +166,13 @@ export async function transferVideoUpload(
     try {
       res = await deps.fbRequest<unknown>(req);
     } catch (err) {
+      assertOpen();
       // Cancellation: keep the session exactly as it is so the caller can resume
       // or report progress. Whether the in-flight chunk landed is unknowable, but
       // chunks are offset-idempotent, so re-reading the offset later resolves it.
-      if (isAbortError(err)) {
+      if (isAbortError(err) || input.signal?.aborted === true) {
         deps.sessions.update(input.uploadSessionId, { lastError: errorMessageOf(err) });
+        input.signal?.throwIfAborted();
         throw err;
       }
       if (!isResumableUploadError(err)) {
@@ -208,6 +218,8 @@ export async function transferVideoUpload(
         offset: start,
       });
       await backoff(deps, resumes, input.signal, serverWaitMs);
+      input.signal?.throwIfAborted();
+      assertOpen();
 
       // Re-read the authoritative offset instead of replaying the chunk. A probe
       // fault leaves `start` alone (the same window is simply re-sent) so a broken
@@ -220,6 +232,7 @@ export async function transferVideoUpload(
           pageId: session.pageId,
           ...scope,
         });
+        assertOpen();
         if (probed !== undefined && probed <= total) {
           start = probed;
           // Persist the server's word at once. A progress read, a `finish`, or a
@@ -235,6 +248,7 @@ export async function transferVideoUpload(
     }
 
     // An injected transport can also return an unchecked receipt.
+    assertOpen();
     if (!matchesUploadVideo(res.data, session.videoId)) {
       const detail = 'upload acknowledgement named another video';
       deps.sessions.update(input.uploadSessionId, { phase: 'failed', lastError: detail });
@@ -336,6 +350,9 @@ export async function transferVideoUpload(
       phase: start >= total ? 'transferred' : 'transferring',
     });
     reportProgress(deps, input.onProgress, start, total);
+    // The final progress sink can already have issued an explicit finish.
+    // Do not overwrite that request's state with another transfer update.
+    if (start === total) return session;
   }
 
   return requireUpdate(deps.sessions, input.uploadSessionId, {

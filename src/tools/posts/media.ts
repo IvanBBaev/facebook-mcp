@@ -2,6 +2,7 @@
 // facebook_create_reel and facebook_create_story.
 
 import { z } from 'zod';
+import type { FbRequest } from '../../core/index.js';
 import {
   digestLocalMedia,
   resolveLocalMediaPath,
@@ -160,6 +161,7 @@ export function buildCreateVideoPost() {
         );
 
         const echo = plan.schedule !== undefined ? toTimeEcho(plan.schedule) : undefined;
+        let finishDispatched = false;
         return executeWrite(ctx, {
           tool: 'facebook_create_video_post',
           tier: 'reversible',
@@ -195,7 +197,18 @@ export function buildCreateVideoPost() {
           resolvedPage: base.page,
           notPerformedNotice:
             'This was a dry run — no bytes were uploaded and no video was created.',
-          classifyOutcome: classifyPublishFailure,
+          classifyOutcome: (err) => {
+            // A cancellation reason can itself be an unrelated Graph error.
+            // Only the local upload's finish request can publish the video.
+            if (
+              source.kind === 'local' &&
+              ctx.signal?.aborted === true &&
+              ctx.signal.reason === err
+            ) {
+              return finishDispatched ? 'attempted' : 'failed';
+            }
+            return classifyPublishFailure(err);
+          },
           classifyResult: createVideoVerdict,
           metadata: {
             publishState: plan.publishState,
@@ -247,7 +260,12 @@ export function buildCreateVideoPost() {
             });
             const result = await uploadVideo(
               {
-                fbRequest: ctx.fbRequest,
+                fbRequest: <T>(req: FbRequest) => {
+                  if (req.protocol === 'json' && req.body?.upload_phase === 'finish') {
+                    finishDispatched = true;
+                  }
+                  return ctx.fbRequest<T>(req);
+                },
                 clock: ctx.clock,
                 sessions: createUploadSessionRegistry({ clock: ctx.clock }),
                 settings: ctx.settings,
