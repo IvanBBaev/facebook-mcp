@@ -20,6 +20,7 @@ import { extname } from 'node:path';
 
 import { GraphApiError, matchesUploadVideo } from '../core/index.js';
 import type { Cursor, FbRequestFn, PageRequest, ParamValue } from '../core/index.js';
+import { parseGraphTime } from './graph-time.js';
 import {
   cleanupUnpublishedPhotos,
   uploadPhoto,
@@ -57,7 +58,7 @@ export function storiesFilteredNote(filteredOut: number, status: StoryStatus): s
 export interface StoryItem {
   readonly postId: string;
   readonly status?: string;
-  /** ISO 8601, converted from Graph's epoch seconds (or passed through when already ISO). */
+  /** UTC ISO 8601 from Graph's epoch seconds or a timestamp with an offset. */
   readonly createdTime?: string;
   readonly mediaType?: string;
   readonly mediaId?: string;
@@ -101,18 +102,18 @@ function stringOf(value: unknown): string | undefined {
 
 /**
  * Graph's `creation_time` as ISO 8601. The edge documents epoch seconds, sent as
- * a number or a digit string; an ISO value passes through unchanged, and
- * anything unreadable is dropped rather than guessed.
+ * a number or a digit string. An ISO timestamp must identify an instant
+ * independently of the server's local time zone.
  */
 export function storyTimeToIso(value: unknown): string | undefined {
   const raw = stringOf(value);
   if (raw === undefined) return undefined;
-  if (/^\d+$/.test(raw)) {
-    const ms = Number(raw) * 1000;
-    return Number.isSafeInteger(ms) ? new Date(ms).toISOString() : undefined;
-  }
-  const ms = Date.parse(raw);
-  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+  const ms = /^\d+$/.test(raw) ? Number(raw) * 1000 : parseGraphTime(raw);
+  if (ms === undefined) return undefined;
+  // The Date range is smaller than the safe integer range. A bad optional
+  // creation time must not throw from toISOString and discard the whole page.
+  const date = new Date(ms);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }
 
 /** Map one raw story row; `undefined` when it carries no `post_id` to act on. */

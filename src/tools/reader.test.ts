@@ -1378,6 +1378,27 @@ test('list_stories leaves out a story created exactly at the exclusive until', a
   );
 });
 
+test('list_stories keeps the page and cursor on an invalid timestamp', async () => {
+  const { fb, ctx } = makeCtx();
+  const rows = [
+    { post_id: '1_1', creation_time: '8640000000001', media_type: 'PHOTO' },
+    { post_id: '1_2', creation_time: '1768471199' },
+    { post_id: '1_3', creation_time: 1768471200 },
+  ];
+  fb.on(() => true, fbOk(pageWithNext(rows, 'S1')));
+
+  const parsed = body(
+    await tool('facebook_list_stories').handler({ until: '2026-01-15T10:00:00Z' }, ctx),
+  );
+  assert.equal(parsed.count, 2);
+  assert.deepEqual(parsed.stories, [
+    { postId: '1_1', mediaType: 'photo' },
+    { postId: '1_2', createdTime: '2026-01-15T09:59:59.000Z' },
+  ]);
+  assert.equal(parsed.nextCursor, 'S1');
+  assert.equal(fb.calls.length, 1);
+});
+
 test('list_stories omits nextCursor on the last page', async () => {
   const { fb, ctx } = makeCtx();
   fb.on(() => true, fbOk(lastPage([{ post_id: `${PAGE_ID}_1`, status: 'ARCHIVED' }])));

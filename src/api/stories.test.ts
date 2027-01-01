@@ -57,6 +57,22 @@ test('storyTimeToIso converts epoch seconds and passes ISO through', () => {
   assert.equal(storyTimeToIso(undefined), undefined);
 });
 
+test('storyTimeToIso omits out-of-range epochs and ambiguous dates', () => {
+  for (const raw of [
+    8_640_000_000_001,
+    '8640000000001',
+    '9'.repeat(320),
+    -1,
+    1.5,
+    'July 28',
+    '2026-01-15T10:00:00',
+  ]) {
+    assert.equal(storyTimeToIso(raw), undefined, String(raw));
+  }
+  assert.equal(storyTimeToIso(0), '1970-01-01T00:00:00.000Z');
+  assert.equal(storyTimeToIso('2026-01-15T00:30:00+01:00'), '2026-01-14T23:30:00.000Z');
+});
+
 test('mapStory maps the six documented fields and drops a row without post_id', () => {
   assert.deepEqual(
     mapStory({
