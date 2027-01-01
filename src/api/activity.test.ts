@@ -385,6 +385,35 @@ test('collectActivity: later pages cannot repair unreadable rows', async () => {
   }
 });
 
+test('collectActivity: overlapping pages spend one slot per activity', async () => {
+  const fb = createFakeFbRequest();
+  servePosts(fb, ['p1']);
+  const first = comment('c1', NOW);
+  const second = comment('c2', NOW - 1000);
+  fb.on(commentsOf('p1'), fbOk(withNext([first], 'NEXT')), 1);
+  fb.on(commentsOf('p1'), fbOk({ data: [first, second, second] }));
+  const thread = conversation('t1', NOW, 2);
+  const older = conversation('t2', SINCE, 1);
+  fb.on(isConversations, fbOk(withNext([thread], 'NEXT')), 1);
+  fb.on(isConversations, fbOk({ data: [thread, older, older] }));
+
+  const result = await collectActivity(fb.fn, options({ maxComments: 2 }));
+  const comments = asComments(result.comments);
+  const inbox = asConversations(result.conversations);
+  assert.deepEqual(
+    comments.items.map((row) => row.commentId),
+    ['c1', 'c2'],
+  );
+  assert.deepEqual(
+    inbox.items.map((row) => row.conversationId),
+    ['t1', 't2'],
+  );
+  assert.equal(inbox.unreadTotal, 3);
+  assert.equal(comments.truncated, false);
+  assert.equal(inbox.truncated, false);
+  assert.equal(fb.calls.length, 5);
+});
+
 test('collectActivity: empty slices with valid cursors are complete', async () => {
   const fb = createFakeFbRequest();
   servePosts(fb, ['p1']);

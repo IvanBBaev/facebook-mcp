@@ -494,6 +494,7 @@ export async function collectComments(
 
   const scanPost = async (postId: string): Promise<void> => {
     const seen = new Set<string>();
+    const commentIds = new Set<string>();
     let after: string | undefined;
     for (;;) {
       if (budgetReached) return;
@@ -526,6 +527,9 @@ export async function collectComments(
         }
         if (comment.createdAtMs > opts.horizonMs) continue;
         if (comment.createdAtMs <= opts.commentsSinceMs) return;
+        // Cursor pages can overlap. A repeated row is not another budget slot.
+        if (commentIds.has(comment.commentId)) continue;
+        commentIds.add(comment.commentId);
         if (items.length >= opts.maxComments) {
           budgetReached = true;
           return;
@@ -589,6 +593,7 @@ export async function collectConversations(
   opts: ActivityOptions,
 ): Promise<ConversationsCollected> {
   const items: ActivityConversation[] = [];
+  const conversationIds = new Set<string>();
   let after: string | undefined;
   let truncated = true;
   let incomplete = false;
@@ -614,6 +619,9 @@ export async function collectConversations(
       const isNew = conversation.updatedAtMs > opts.conversationsSinceMs;
       if (!isNew) reachedSince = true;
       if (!isNew && (conversation.unreadCount ?? 0) <= 0) continue;
+      // Keep the first eligible snapshot and count its unread messages once.
+      if (conversationIds.has(conversation.conversationId)) continue;
+      conversationIds.add(conversation.conversationId);
       if (items.length >= opts.maxComments) break walk;
       items.push(conversation);
     }

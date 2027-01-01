@@ -316,6 +316,24 @@ test('activity_since: duplicate posts cannot fill the requested window', async (
   assert.equal(store?.marks.get(PAGE_ID)?.commentsSeenAt, old);
 });
 
+test('activity_since: inbox overlap alone does not block the mark', async () => {
+  const { fb, store, ctx } = makeCtx();
+  const paging = { next: 'https://example.invalid/next?after=more' };
+  const thread = { id: 't1', updated_time: graphTime(NOW), unread_count: 2 };
+  const next = { id: 't2', updated_time: graphTime(NOW - HOUR), unread_count: 1 };
+  fb.enqueue(fbOk({ data: [thread], paging }));
+  fb.enqueue(fbOk({ data: [thread, next] }));
+
+  const parsed = body(await run(ctx, { include_comments: false, max_comments: 2 }));
+  const inbox = parsed.conversations as Section & { unreadTotal: number };
+  assert.equal(inbox.count, 2);
+  assert.equal(inbox.unreadTotal, 3);
+  assert.equal(inbox.items.content[1]?.conversationId, 't2');
+  assert.equal(parsed.markSeen, 'advanced');
+  assert.equal(store?.marks.get(PAGE_ID)?.conversationsSeenAt, iso(NOW));
+  assert.equal(fb.calls.length, 2);
+});
+
 test('activity_since: a repeated inbox cursor keeps the mark and rows', async () => {
   const { fb, store, ctx } = makeCtx();
   const paging = { next: 'https://example.invalid/next?after=repeat' };
