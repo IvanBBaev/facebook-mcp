@@ -15,6 +15,7 @@ import {
 import { GraphApiError } from '../core/index.js';
 import type { FbRequest } from '../core/index.js';
 import {
+  ACTIVITY_COMMENT_CONCURRENCY,
   ACTIVITY_DEFAULT_LOOKBACK_MS,
   ACTIVITY_MAX_COMMENT_CALLS,
   ActivitySinceError,
@@ -302,6 +303,114 @@ test('collectActivity: the comments read stops at the first older comment', asyn
   assert.equal(fb.calls.filter(commentsOf('p1')).length, 1, 'no second page requested');
 });
 
+test('collectActivity: a partial post listing leaves a comments gap', async () => {
+  for (const data of [
+    {},
+    { data: [null] },
+    { data: [{ id: 'p1' }, {}] },
+    withNext([{ id: 'p1' }], 'NEXT'),
+  ]) {
+    const fb = createFakeFbRequest();
+    fb.on(isPosts, fbOk(data));
+    fb.on(commentsOf('p1'), fbOk({ data: [] }));
+    const result = await collectActivity(fb.fn, options({ includeConversations: false }));
+    assert.equal(asComments(result.comments).truncated, true);
+  }
+});
+
+test('collectActivity: ignore duplicates beyond the post limit', async () => {
+  for (const posts of [2, 3]) {
+    const fb = createFakeFbRequest();
+    servePosts(fb, ['p1', 'p2', 'p1']);
+    fb.on(commentsOf('p1'), fbOk({ data: [comment('c1', NOW)] }));
+    fb.on(commentsOf('p2'), fbOk({ data: [comment('c2', SINCE + 1000)] }));
+    const opts = options({ posts, includeConversations: false });
+    const result = await collectActivity(fb.fn, opts);
+    const comments = asComments(result.comments);
+    assert.equal(comments.truncated, posts === 3);
+    assert.equal(comments.postsScanned, 2);
+    assert.equal(fb.calls.filter(commentsOf('p1')).length, 1);
+    assert.equal(fb.calls.filter(commentsOf('p2')).length, 1);
+    const ids = comments.items.map((item) => item.commentId);
+    assert.deepEqual(ids, ['c1', 'c2']);
+  }
+});
+
+test('collectActivity: cursors beyond the requested bounds can be absent', async () => {
+  const fb = createFakeFbRequest();
+  const paging = { next: 'https://example.invalid/next' };
+  fb.on(isPosts, fbOk({ data: [{ id: 'p1' }], paging }));
+  fb.on(commentsOf('p1'), fbOk({ data: [comment('edge', SINCE)], paging }));
+  fb.on(isConversations, fbOk({ data: [conversation('edge', SINCE)], paging }));
+
+  const result = await collectActivity(fb.fn, options({ posts: 1 }));
+  assert.equal(asComments(result.comments).truncated, false);
+  assert.equal(asConversations(result.conversations).truncated, false);
+});
+
+test('collectActivity: a broken comments edge does not stop other posts', async () => {
+  const fb = createFakeFbRequest();
+  servePosts(fb, ['p1', 'p2', 'p3', 'p4']);
+  const paging = { next: 'https://example.invalid/next' };
+  fb.on(commentsOf('p1'), fbOk({ data: [], paging }));
+  fb.on(commentsOf('p2'), fbOk({ data: [] }));
+  fb.on(commentsOf('p3'), fbOk({ data: [] }));
+  fb.on(commentsOf('p4'), fbOk({ data: [comment('c4', NOW)] }));
+
+  const result = await collectActivity(fb.fn, options({ includeConversations: false }));
+  const comments = asComments(result.comments);
+  assert.equal(comments.truncated, true);
+  assert.equal(comments.postsScanned, 4);
+  assert.equal(comments.items[0]?.commentId, 'c4');
+});
+
+test('collectActivity: later pages cannot repair unreadable rows', async () => {
+  for (const bad of [null, {}, { id: 'bad' }]) {
+    const fb = createFakeFbRequest();
+    servePosts(fb, ['p1']);
+    fb.on(commentsOf('p1'), fbOk(withNext([bad, comment('kept', NOW)], 'NEXT')), 1);
+    fb.on(commentsOf('p1'), fbOk({ data: [comment('old', SINCE)] }));
+    fb.on(isConversations, fbOk(withNext([bad, conversation('kept', NOW)], 'NEXT')), 1);
+    fb.on(isConversations, fbOk({ data: [] }));
+
+    const result = await collectActivity(fb.fn, options());
+    const comments = asComments(result.comments);
+    const conversations = asConversations(result.conversations);
+    assert.equal(comments.truncated, true);
+    assert.equal(conversations.truncated, true);
+    assert.equal(comments.items[0]?.commentId, 'kept');
+    assert.equal(conversations.items[0]?.conversationId, 'kept');
+    assert.equal(fb.calls.filter(commentsOf('p1')).length, 2);
+    assert.equal(fb.calls.filter(isConversations).length, 2);
+  }
+});
+
+test('collectActivity: empty slices with valid cursors are complete', async () => {
+  const fb = createFakeFbRequest();
+  servePosts(fb, ['p1']);
+  fb.on(commentsOf('p1'), fbOk(withNext([], 'NEXT')), 1);
+  fb.on(commentsOf('p1'), fbOk({ data: [] }));
+  const result = await collectActivity(fb.fn, options({ includeConversations: false }));
+  assert.equal(asComments(result.comments).truncated, false);
+  assert.equal(fb.calls.filter(commentsOf('p1')).length, 2);
+});
+
+test('collectActivity: a cursor cycle is isolated to one post', async () => {
+  const fb = createFakeFbRequest();
+  servePosts(fb, ['p1', 'p2']);
+  fb.on(commentsOf('p1'), fbOk(withNext([], 'A')), 1);
+  fb.on(commentsOf('p1'), fbOk(withNext([], 'B')), 1);
+  fb.on(commentsOf('p1'), fbOk(withNext([], 'A')));
+  fb.on(commentsOf('p2'), fbOk(withNext([], 'A')), 1);
+  fb.on(commentsOf('p2'), fbOk({ data: [comment('c2', NOW)] }));
+  const result = await collectActivity(fb.fn, options({ includeConversations: false }));
+  const comments = asComments(result.comments);
+  assert.equal(comments.truncated, true);
+  assert.equal(comments.items[0]?.commentId, 'c2');
+  assert.equal(fb.calls.filter(commentsOf('p1')).length, 3);
+  assert.equal(fb.calls.filter(commentsOf('p2')).length, 2);
+});
+
 test('collectActivity: max_comments truncates the comments section', async () => {
   const fb = createFakeFbRequest();
   servePosts(fb, ['p1']);
@@ -318,6 +427,25 @@ test('collectActivity: max_comments truncates the comments section', async () =>
   assert.equal(comments.truncated, true);
 });
 
+test('collectActivity: the item cap leaves queued posts unscanned', async () => {
+  const fb = createFakeFbRequest();
+  const count = ACTIVITY_COMMENT_CONCURRENCY + 1;
+  const posts = Array.from({ length: count }, (_, index) => String(index));
+  servePosts(fb, posts);
+  for (const id of posts) {
+    const data = [comment(id, NOW), comment(id + '_older', NOW - 1000)];
+    fb.on(commentsOf(id), fbOk({ data }));
+  }
+  const opts = options({ includeConversations: false, maxComments: 1 });
+  const result = await collectActivity(fb.fn, opts);
+  const comments = asComments(result.comments);
+  const reads = fb.calls.filter((req) => req.path.endsWith('/comments'));
+  assert.equal(reads.length, ACTIVITY_COMMENT_CONCURRENCY);
+  assert.equal(comments.postsScanned, reads.length);
+  assert.equal(comments.items.length, 1);
+  assert.equal(comments.truncated, true);
+});
+
 test('collectActivity: the comment-call cap truncates and bounds the requests', async () => {
   const fb = createFakeFbRequest();
   fb.enqueue(fbOk({ data: [{ id: 'p1' }] }));
@@ -330,6 +458,7 @@ test('collectActivity: the comment-call cap truncates and bounds the requests', 
     options({ includeConversations: false, maxComments: 100 }),
   );
   assert.equal(asComments(result.comments).truncated, true);
+  assert.equal(asComments(result.comments).postsScanned, 1);
   assert.equal(fb.calls.filter(commentsOf('p1')).length, ACTIVITY_MAX_COMMENT_CALLS);
 });
 
@@ -343,6 +472,8 @@ test('collectActivity: one failing post is counted, the others still read', asyn
   assert.deepEqual(comments.postErrors, [
     { postId: 'p1', code: 'graph_error', graphCode: 10 },
   ]);
+  assert.equal(comments.postsScanned, 2);
+  assert.equal(comments.truncated, true);
   assert.equal(comments.items.length, 1);
 });
 

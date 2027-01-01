@@ -16,13 +16,19 @@
 
 import { GraphApiError } from '../core/index.js';
 import type { ActivityMarks, FbRequestFn } from '../core/index.js';
-import { listComments, type CommentNode } from './comments.js';
+import {
+  EMPTY_CONTINUATION_NOTE,
+  EMPTY_PAGE_MORE_FOLLOWS_NOTE,
+  EMPTY_PAGE_TOKEN_HINT,
+  listComments,
+  type CommentNode,
+} from './comments.js';
 import {
   listConversations,
   parseGraphTime,
   type ConversationRecord,
 } from './messaging.js';
-import { fetchPage } from './shared.js';
+import { fetchPage, LOOP_GUARD_NOTE, MISSING_CURSOR_NOTE } from './shared.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -49,6 +55,21 @@ export const ACTIVITY_CONVERSATION_PAGE_LIMIT = 25;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const POST_FIELDS = 'id,created_time,updated_time,permalink_url';
+
+// The mapped edges expose dropped rows through the page note. Empty slices
+// are ordinary results. Cursor trouble affects only the next slice, so the
+// caller checks it separately when the current slice did not reach the bound.
+const INTACT_SLICE_NOTES = new Set<string>([
+  EMPTY_PAGE_TOKEN_HINT,
+  EMPTY_CONTINUATION_NOTE,
+  EMPTY_PAGE_MORE_FOLLOWS_NOTE,
+  MISSING_CURSOR_NOTE,
+  LOOP_GUARD_NOTE,
+]);
+
+function hasUnreadRows(note: string | undefined): boolean {
+  return note !== undefined && !INTACT_SLICE_NOTES.has(note);
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -93,8 +114,9 @@ export interface ActivityComment {
 
 export interface CommentsCollected {
   readonly items: readonly ActivityComment[];
+  /** Distinct posts whose comments were requested, including failed attempts. */
   readonly postsScanned: number;
-  /** A budget (max_comments or the call cap) stopped the scan early. */
+  /** A budget, an incomplete listing or a failed post left a gap in the scan. */
   readonly truncated: boolean;
   /** Posts whose comments could not be read (the others were). */
   readonly postErrors?: readonly PostError[];
@@ -115,7 +137,7 @@ export interface ActivityConversation {
 export interface ConversationsCollected {
   readonly items: readonly ActivityConversation[];
   readonly unreadTotal: number;
-  /** The page or item cap stopped the walk before it reached `since`. */
+  /** A budget or incomplete listing stopped the walk before it reached `since`. */
   readonly truncated: boolean;
 }
 
@@ -379,8 +401,8 @@ export function planMarkAdvance(input: {
     if (!outcome.complete) {
       if (outcome.truncated) {
         notes.push(
-          `The ${section} section hit its budget, so its mark was not advanced; the ` +
-            'next call reads the same window again.',
+          `The ${section} scan was incomplete, so its mark was not advanced. ` +
+            'Retry the same window to check for missing activity.',
         );
       }
       continue;
@@ -417,7 +439,7 @@ export function planMarkAdvance(input: {
 async function recentPostIds(
   fbRequest: FbRequestFn,
   opts: ActivityOptions,
-): Promise<string[]> {
+): Promise<{ postIds: string[]; incomplete: boolean }> {
   const page = await fetchPage<unknown>(
     fbRequest,
     {
@@ -430,10 +452,23 @@ async function recentPostIds(
     },
     { limit: opts.posts },
   );
-  return page.data.flatMap((raw) => {
+  const requested = page.data.slice(0, opts.posts);
+  // A repeated post takes up a slot without covering another post. Read it
+  // once and let the shortfall below keep the comments mark in place.
+  const distinct = new Set<string>();
+  for (const raw of requested) {
     const id = (raw as { id?: unknown } | null)?.id;
-    return typeof id === 'string' && id.length > 0 ? [id] : [];
-  });
+    if (typeof id === 'string' && id.length > 0) distinct.add(id);
+  }
+  const postIds = [...distinct];
+  // The posts read is deliberately one page. A continuation beyond the
+  // requested number of posts is irrelevant to coverage of this window.
+  const partialPage = page.truncated || page.nextCursor !== undefined;
+  const incomplete =
+    hasUnreadRows(page.note) ||
+    postIds.length < requested.length ||
+    (partialPage && postIds.length < opts.posts);
+  return { postIds, incomplete };
 }
 
 /**
@@ -445,23 +480,29 @@ export async function collectComments(
   fbRequest: FbRequestFn,
   opts: ActivityOptions,
 ): Promise<CommentsCollected> {
-  const postIds = await recentPostIds(fbRequest, opts);
+  const posts = await recentPostIds(fbRequest, opts);
+  const { postIds } = posts;
   const items: ActivityComment[] = [];
   const postErrors: PostError[] = [];
   let firstError: unknown;
   let calls = 0;
-  let truncated = false;
+  let postsScanned = 0;
+  // An incomplete edge must keep the mark without stopping other workers.
+  let incomplete = posts.incomplete;
+  let budgetReached = false;
   let next = 0;
 
   const scanPost = async (postId: string): Promise<void> => {
+    const seen = new Set<string>();
     let after: string | undefined;
     for (;;) {
-      if (truncated) return;
+      if (budgetReached) return;
       if (calls >= ACTIVITY_MAX_COMMENT_CALLS) {
-        truncated = true;
+        budgetReached = true;
         return;
       }
       calls += 1;
+      if (after === undefined) postsScanned += 1;
       const page = await listComments(
         fbRequest,
         {
@@ -476,24 +517,36 @@ export async function collectComments(
           ...(after !== undefined ? { after } : {}),
         },
       );
+      if (hasUnreadRows(page.note)) incomplete = true;
       for (const node of page.data) {
         const comment = toActivityComment(node, postId);
-        if (comment === undefined) continue;
+        if (comment === undefined) {
+          incomplete = true;
+          continue;
+        }
         if (comment.createdAtMs > opts.horizonMs) continue;
         if (comment.createdAtMs <= opts.commentsSinceMs) return;
         if (items.length >= opts.maxComments) {
-          truncated = true;
+          budgetReached = true;
           return;
         }
         items.push(comment);
       }
+      if (page.truncated) incomplete = true;
       if (page.nextCursor === undefined) return;
+      // fetchPage catches an immediate repeat. A longer cycle must not
+      // consume the budget for every other post.
+      if (seen.has(page.nextCursor)) {
+        incomplete = true;
+        return;
+      }
+      seen.add(page.nextCursor);
       after = page.nextCursor;
     }
   };
 
   const worker = async (): Promise<void> => {
-    while (next < postIds.length && !truncated) {
+    while (next < postIds.length && !budgetReached) {
       const postId = postIds[next] as string;
       next += 1;
       try {
@@ -516,8 +569,8 @@ export async function collectComments(
   items.sort((a, b) => b.createdAtMs - a.createdAtMs);
   return {
     items,
-    postsScanned: postIds.length,
-    truncated,
+    postsScanned,
+    truncated: budgetReached || incomplete || postErrors.length > 0,
     ...(postErrors.length > 0 ? { postErrors } : {}),
   };
 }
@@ -538,6 +591,7 @@ export async function collectConversations(
   const items: ActivityConversation[] = [];
   let after: string | undefined;
   let truncated = true;
+  let incomplete = false;
   walk: for (let pageNo = 0; pageNo < ACTIVITY_MAX_CONVERSATION_PAGES; pageNo += 1) {
     const page = await listConversations(fbRequest, {
       pageId: opts.pageId,
@@ -548,10 +602,14 @@ export async function collectConversations(
         ...(after !== undefined ? { after } : {}),
       },
     });
+    if (hasUnreadRows(page.note)) incomplete = true;
     let reachedSince = false;
     for (const record of page.data) {
       const conversation = toActivityConversation(record);
-      if (conversation === undefined) continue;
+      if (conversation === undefined) {
+        incomplete = true;
+        continue;
+      }
       if (conversation.updatedAtMs > opts.horizonMs) continue;
       const isNew = conversation.updatedAtMs > opts.conversationsSinceMs;
       if (!isNew) reachedSince = true;
@@ -560,7 +618,7 @@ export async function collectConversations(
       items.push(conversation);
     }
     if (reachedSince || page.nextCursor === undefined) {
-      truncated = false;
+      truncated = incomplete || (!reachedSince && page.truncated);
       break;
     }
     after = page.nextCursor;

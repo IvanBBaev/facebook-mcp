@@ -277,6 +277,59 @@ test('activity_since: a failed section keeps its mark, the healthy one advances'
   });
 });
 
+test('activity_since: one failed post keeps the old comments mark', async () => {
+  const old = iso(NOW - 3 * HOUR);
+  const seeded = createMemoryActivityState({ [PAGE_ID]: { commentsSeenAt: old } });
+  const { fb, store, ctx } = makeCtx(seeded);
+  fb.on(isPosts, fbOk({ data: [{ id: 'p1' }, { id: 'p2' }] }));
+  fb.on((req) => req.path === '/p1/comments', fbErr(new Error('offline')));
+  fb.on((req) => req.path === '/p2/comments', fbOk({ data: [] }));
+  fb.on(isConversations, fbOk({ data: [] }));
+
+  const parsed = body(await run(ctx));
+  assert.equal(parsed.markSeen, 'advanced');
+  assert.match(JSON.stringify(parsed.notes), /comments scan was incomplete/);
+  assert.deepEqual(store?.marks.get(PAGE_ID), {
+    commentsSeenAt: old,
+    conversationsSeenAt: iso(NOW),
+    updatedAt: iso(NOW),
+  });
+});
+
+test('activity_since: duplicate posts cannot fill the requested window', async () => {
+  const old = iso(NOW - 3 * HOUR);
+  const seeded = createMemoryActivityState({ [PAGE_ID]: { commentsSeenAt: old } });
+  const { fb, store, ctx } = makeCtx(seeded);
+  const paging = { next: 'https://example.invalid/next?after=more' };
+  fb.on(isPosts, fbOk({ data: [{ id: 'p1' }, { id: 'p1' }], paging }));
+  fb.on(
+    (req) => req.path === '/p1/comments',
+    fbOk({ data: [{ id: 'c1', created_time: graphTime(NOW) }] }),
+  );
+
+  const parsed = body(await run(ctx, { posts: 2, include_conversations: false }));
+  assert.equal(parsed.markSeen, 'skipped');
+  assert.equal((parsed.comments as Section).count, 1);
+  assert.match(JSON.stringify(parsed.notes), /comments scan was incomplete/);
+  assert.equal(fb.calls.length, 2);
+  assert.equal(store?.sets.length, 0);
+  assert.equal(store?.marks.get(PAGE_ID)?.commentsSeenAt, old);
+});
+
+test('activity_since: a repeated inbox cursor keeps the mark and rows', async () => {
+  const { fb, store, ctx } = makeCtx();
+  const paging = { next: 'https://example.invalid/next?after=repeat' };
+  fb.enqueue(fbOk({ data: [{ id: 't1', updated_time: graphTime(NOW) }], paging }));
+  fb.enqueue(fbOk({ data: [{ id: 't2', updated_time: graphTime(NOW - HOUR) }], paging }));
+
+  const parsed = body(await run(ctx, { include_comments: false }));
+  assert.equal(parsed.markSeen, 'skipped');
+  assert.equal((parsed.conversations as Section).count, 2);
+  assert.match(JSON.stringify(parsed.notes), /conversations scan was incomplete/);
+  assert.equal(fb.calls.length, 2);
+  assert.equal(store?.sets.length, 0);
+});
+
 test('activity_since: both sections failing throws and stores nothing', async () => {
   const { fb, store, ctx } = makeCtx();
   fb.on(isPosts, fbErr(new GraphApiError('(#10) denied', { code: 10, httpStatus: 403 })));
