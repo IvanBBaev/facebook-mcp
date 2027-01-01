@@ -1311,11 +1311,30 @@ test('privateReplyWindow is open inside the window and closed one ms past it', (
 });
 
 test('privateReplyWindow fails closed when the created time is missing or unparseable', () => {
-  for (const created of [undefined, 'not-a-date']) {
+  for (const created of [undefined, 'not-a-date', '2026-07-01', '2026-07-01T00:00:00']) {
     const window = privateReplyWindow(created, CREATED_MS);
     assert.equal(window.open, false);
     assert.equal(window.open ? '' : window.reason, 'unknown_age');
   }
+});
+
+test('privateReplyWindow requires a known nonnegative age', () => {
+  for (const now of [CREATED_MS - 1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.deepEqual(privateReplyWindow(CREATED, now), {
+      open: false,
+      reason: 'unknown_age',
+    });
+  }
+  // June 31 must not roll into July and authorize a reply with age zero.
+  assert.deepEqual(privateReplyWindow('2026-06-31T00:00:00+0000', CREATED_MS), {
+    open: false,
+    reason: 'unknown_age',
+  });
+  assert.deepEqual(privateReplyWindow('2026-07-01T03:00:00+03:00', CREATED_MS), {
+    open: true,
+    ageMs: 0,
+    closesAtMs: CREATED_MS + PRIVATE_REPLY_WINDOW_MS,
+  });
 });
 
 test('classifyPrivateReplyFailure recognizes exhaustion and an expired window', () => {

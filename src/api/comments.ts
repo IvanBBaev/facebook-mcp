@@ -39,6 +39,7 @@ import type {
   PageRequest,
   ParamValue,
 } from '../core/index.js';
+import { parseGraphTime } from './graph-time.js';
 import {
   attachmentSourceOf,
   explainAttachmentFailure,
@@ -1120,17 +1121,15 @@ export type PrivateReplyWindow =
       readonly closesAtMs?: number;
     };
 
-/**
- * Evaluate the 7-day window from the comment's or visitor post's `created_time`
- * against the injected clock. An absent or unparseable timestamp fails CLOSED: refusing is
- * recoverable, gambling the single irreversible attempt is not.
- */
+/** Preserve the one reply attempt unless the comment or post has a known age. */
 export function privateReplyWindow(
   createdTime: string | undefined,
   nowMs: number,
 ): PrivateReplyWindow {
-  const createdMs = createdTime !== undefined ? Date.parse(createdTime) : Number.NaN;
-  if (Number.isNaN(createdMs)) return { open: false, reason: 'unknown_age' };
+  const createdMs = parseGraphTime(createdTime);
+  if (createdMs === undefined || !Number.isFinite(nowMs) || createdMs > nowMs) {
+    return { open: false, reason: 'unknown_age' };
+  }
   const ageMs = nowMs - createdMs;
   const closesAtMs = createdMs + PRIVATE_REPLY_WINDOW_MS;
   return ageMs <= PRIVATE_REPLY_WINDOW_MS

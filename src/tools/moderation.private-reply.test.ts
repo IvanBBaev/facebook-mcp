@@ -256,6 +256,18 @@ function rawVisitorPost(
   };
 }
 
+test('a future visitor post cannot authorize a private reply', async () => {
+  const { fb, ctx, journal } = makeHarness({ nowMs: CREATED_MS - 1 });
+  fb.on((r) => r.method === 'GET' && r.path === '/123_456', fbOk(rawVisitorPost()));
+
+  await assert.rejects(
+    () => tool('facebook_send_private_reply').handler(POST_REPLY_ARGS, ctx),
+    /window cannot be verified/,
+  );
+  assert.ok(!anyCall(fb, 'POST'));
+  assert.equal(journal.entries.length, 0);
+});
+
 test('a private reply to a visitor post sends recipient.post_id and journals the post', async () => {
   const { fb, ctx, journal } = makeHarness();
   fb.on((r) => r.method === 'GET' && r.path === '/123_456', fbOk(rawVisitorPost()));
