@@ -1,5 +1,6 @@
 // Phase 1 — start (X10 split of `media-video.ts`).
 
+import { uploadRefused } from '../../core/index.js';
 import type { JsonRequest } from '../../core/index.js';
 import { VIDEO_EDGE_HOST } from './constants.js';
 import { desyncError, invalidInputError } from './errors.js';
@@ -49,6 +50,9 @@ export async function startVideoUpload(
   };
 
   const res = await deps.fbRequest<unknown>(req);
+  if (uploadRefused(res.data)) {
+    throw desyncError('start refused the upload session');
+  }
   const rec = asRecord(res.data);
   const uploadSessionId = readId(rec?.['upload_session_id']);
   if (uploadSessionId === undefined) {

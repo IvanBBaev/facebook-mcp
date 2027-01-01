@@ -1,6 +1,6 @@
 // Phase 2 — transfer, resuming from the server offset (CC-MEDIA-2) (X10 split of `media-video.ts`).
 
-import { GraphApiError, errorMessageOf } from '../../core/index.js';
+import { GraphApiError, errorMessageOf, uploadRefused } from '../../core/index.js';
 import type { FbResponse, RuploadRequest } from '../../core/index.js';
 import { MAX_RESUME_WAIT_MS, RUPLOAD_HOST, ruploadPathForSession } from './constants.js';
 import {
@@ -26,7 +26,7 @@ import {
   reportProgress,
   scopeOf,
 } from './options.js';
-import { chunkRefused, endOffsetFromResponse, offsetFromResponse } from './parse.js';
+import { endOffsetFromResponse, offsetFromResponse } from './parse.js';
 import { requireSession, requireUpdate } from './registry.js';
 import { readUploadOffset } from './status.js';
 
@@ -223,11 +223,17 @@ export async function transferVideoUpload(
       continue;
     }
 
-    // A silent 2xx is taken as "the sent window landed", but a body that says
-    // `success` is anything other than `true` refused the chunk: counting it as
-    // landed would skip bytes and report a transfer Graph never received. With
-    // no offset to follow, it is a stall at `start` (bounded by the budget).
-    const acked = offsetFromResponse(res) ?? (chunkRefused(res) ? start : window);
+    // A refusal applies to the actual POST. The transport may already have
+    // confirmed a prefix before resending just the tail of this window.
+    const refused = uploadRefused(res.data);
+    const reported = offsetFromResponse(res);
+    const postedFrom = res.ruploadOffset ?? start;
+    if (refused && reported !== undefined && reported > postedFrom) {
+      const detail = `server refused the chunk but reported progress to ${reported}`;
+      deps.sessions.update(input.uploadSessionId, { phase: 'failed', lastError: detail });
+      throw desyncError(detail);
+    }
+    const acked = reported ?? (refused ? postedFrom : window);
     if (acked > total) {
       // A session that declared `total` bytes cannot have received more: the
       // server is describing some other file or some other session. Clamping

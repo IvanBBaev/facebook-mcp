@@ -67,18 +67,6 @@ export function offsetFromResponse(res: FbResponse<unknown>): number | undefined
   return text === undefined ? undefined : parseFileOffset(res.headers, text);
 }
 
-/**
- * Did a 2xx chunk response explicitly decline the bytes? `fbRequest` casts the
- * body unvalidated, so only a `success` flag that is present and not `true`
- * (`false`, `"false"`, `0`, `null`) counts as a refusal — the same rule the
- * finish phase applies.
- */
-export function chunkRefused(res: FbResponse<unknown>): boolean {
-  const rec = asRecord(res.data);
-  if (rec === undefined || !('success' in rec)) return false;
-  return rec['success'] !== true;
-}
-
 export function endOffsetFromResponse(res: FbResponse<unknown>): number | undefined {
   return readOffset(asRecord(res.data)?.['end_offset']);
 }

@@ -1,6 +1,6 @@
 // Phase 3 — finish (X10 split of `media-video.ts`).
 
-import { errorMessageOf } from '../../core/index.js';
+import { errorMessageOf, uploadRefused } from '../../core/index.js';
 import type { FbResponse, JsonRequest } from '../../core/index.js';
 import { CREATED_NOT_READY_NOTE, VIDEO_EDGE_HOST } from './constants.js';
 import {
@@ -81,7 +81,12 @@ export async function finishVideoUpload(
   }
 
   const rec = asRecord(res.data);
-  const videoId = readId(rec?.['video_id']) ?? readId(rec?.['id']) ?? session.videoId;
+  const success = !uploadRefused(res.data);
+  const returnedId = readId(rec?.['video_id']) ?? readId(rec?.['id']);
+  // A refusal cannot redirect verification away from the reserved video.
+  const videoId = success
+    ? (returnedId ?? session.videoId)
+    : (session.videoId ?? returnedId);
   if (videoId === undefined) {
     // The edge ANSWERED 2xx: the finish landed and may have created a video we
     // cannot name. Re-finishing could create a second one — tombstone it.
@@ -92,15 +97,7 @@ export async function finishVideoUpload(
     throw desyncError('finish returned no video id');
   }
 
-  // `fbRequest` casts the body without validating it, so `success` is whatever
-  // the wire sent. A refusal reaches us as `false`, but just as plausibly as the
-  // string `"false"`, as `0` or as `null`; coercing those to `true` reports
-  // `accepted: true` for a video the edge declined. Only an explicit `true`
-  // confirms — absence still confirms, because a bodiless 2xx carries no verdict
-  // and the transport has already turned an error payload into a throw.
-  const rawSuccess = rec?.['success'];
-  const success = rawSuccess === undefined || rawSuccess === true;
-  // The video EXISTS from here on; the session record is only bookkeeping. If
+  // The video may exist from here on. The record is only bookkeeping. If
   // the record has gone — the TTL is measured from `updatedAt`, so a `finish`
   // issued near the end of an idle window can straddle the boundary and be
   // evicted between the entry check and this update — the caller must still be

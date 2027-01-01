@@ -458,6 +458,19 @@ test('startVideoUpload refuses a numeric upload_session_id rather than rounding 
   assert.equal(sessions.size(), 0, 'no session is opened around an id we cannot trust');
 });
 
+test('a refused video reservation sends no bytes even with both ids', async () => {
+  for (const success of [false, 'false', 0, null]) {
+    const { fb, deps, sessions } = harness();
+    fb.on(isStart, fbOk(startBody(TOTAL, { success })));
+    await assert.rejects(
+      uploadVideo(deps, { pageId: PAGE_ID, data: bytes(TOTAL) }),
+      /start refused the upload/,
+    );
+    assert.equal(sessions.size(), 0);
+    assert.equal(fb.calls.length, 1);
+  }
+});
+
 test('startVideoUpload falls back to one chunk step when end_offset is nonsense', async () => {
   const { fb, deps } = harness();
   fb.on(isStart, fbOk(startBody(0, { end_offset: 'not-a-number' })));
@@ -1125,6 +1138,58 @@ test('a chunk answered 2xx with success:false and no offset is not counted as la
   assert.equal(sessions.get(SESSION_ID)?.phase, 'failed');
 });
 
+test('a bare false retries the refused video bytes before the only finish', async () => {
+  const { fb, deps } = harness({ maxResumeAttempts: 1 });
+  fb.on(isStart, fbOk(startBody(TOTAL, { success: true })));
+  fb.on(isChunk, fbOk(false), 1);
+  fb.on(isChunk, fbOk(chunkBody(TOTAL)), 1);
+  fb.on(isFinish, fbOk({ success: true }));
+  const result = await uploadVideo(deps, { pageId: PAGE_ID, data: bytes(TOTAL) });
+  assert.deepEqual(
+    chunksOf(fb).map((chunk) => chunk.fileOffset),
+    [0, 0],
+  );
+  assert.equal(result.resumes, 1);
+  assert.equal(fb.calls.filter(isStart).length, 1);
+  assert.equal(fb.calls.filter(isFinish).length, 1);
+});
+
+test('a refused tail keeps the prefix confirmed by the transport', async () => {
+  for (const reply of [false, { success: false, file_offset: 4 }]) {
+    const { fb, deps } = harness();
+    fb.enqueue(fbOk(startBody(TOTAL)));
+    fb.enqueue(fbOk(reply));
+    fb.enqueue(fbOk(chunkBody(TOTAL)));
+    fb.enqueue(fbOk({ success: true }));
+    const fbRequest = async <T>(req: FbRequest): Promise<FbResponse<T>> => {
+      const response = await fb.fn<T>(req);
+      return req.protocol === 'rupload' && req.fileOffset === 0
+        ? { ...response, ruploadOffset: 4 }
+        : response;
+    };
+    await uploadVideo({ ...deps, fbRequest }, { pageId: PAGE_ID, data: bytes(TOTAL) });
+    assert.deepEqual(
+      chunksOf(fb).map((chunk) => chunk.fileOffset),
+      [0, 4],
+    );
+    assert.equal(fb.calls.filter(isFinish).length, 1);
+  }
+});
+
+test('a refused video chunk cannot also claim progress', async () => {
+  const { fb, deps, sessions } = harness();
+  fb.on(isStart, fbOk(startBody(4)));
+  fb.on(isChunk, fbOk(chunkBody(4, TOTAL)), 1);
+  fb.on(isChunk, fbOk({ success: false, start_offset: TOTAL }));
+  await assert.rejects(
+    uploadVideo(deps, { pageId: PAGE_ID, data: bytes(TOTAL) }),
+    /refused the chunk/,
+  );
+  assert.equal(sessions.get(SESSION_ID)?.phase, 'failed');
+  assert.equal(sessions.get(SESSION_ID)?.startOffset, 4);
+  assert.equal(fb.calls.filter(isFinish).length, 0);
+});
+
 test('a chunk refused mid-file keeps the cursor on the refused window (guard M16)', async () => {
   // The second kill for M16, past the first window: the bytes already landed stay
   // landed, and the refused window is neither skipped nor counted.
@@ -1497,6 +1562,48 @@ test('finishVideoUpload ignores a numeric video_id and keeps the id start assign
     'the string id from start outranks a rounded one',
   );
   assert.equal(sessions.get(SESSION_ID)?.videoId, VIDEO_ID);
+});
+
+test('a bare false at finish declines the video and blocks a second finish', async () => {
+  const { fb, deps, sessions } = harness();
+  seedCompleted(sessions);
+  fb.on(isFinish, fbOk(false));
+  const input = { uploadSessionId: SESSION_ID };
+  const result = await finishVideoUpload(deps, input);
+  assert.equal(result.success, false);
+  assert.equal(result.videoId, VIDEO_ID);
+  await assert.rejects(finishVideoUpload(deps, input), /already finished/);
+  assert.equal(fb.calls.length, 1);
+});
+
+test('a refused finish keeps the reservation as the verification target', async () => {
+  for (const identity of [{ video_id: 'other' }, { id: 'other' }]) {
+    const { fb, deps, sessions } = harness();
+    seedCompleted(sessions);
+    fb.on(isFinish, fbOk({ success: false, ...identity }));
+    const input = { uploadSessionId: SESSION_ID };
+    const result = await finishVideoUpload(deps, input);
+    assert.equal(result.success, false);
+    assert.equal(result.videoId, VIDEO_ID);
+    assert.equal(sessions.get(SESSION_ID)?.videoId, VIDEO_ID);
+    await assert.rejects(finishVideoUpload(deps, input), /already finished/);
+    assert.equal(fb.calls.length, 1);
+  }
+});
+
+test('a refused finish can supply the only available verification id', async () => {
+  const { fb, deps, sessions } = harness();
+  sessions.create({
+    uploadSessionId: SESSION_ID,
+    pageId: PAGE_ID,
+    totalBytes: TOTAL,
+    chunkSize: MIN_CHUNK_SIZE,
+    startOffset: TOTAL,
+  });
+  fb.on(isFinish, fbOk({ success: false, video_id: VIDEO_ID }));
+  const result = await finishVideoUpload(deps, { uploadSessionId: SESSION_ID });
+  assert.equal(result.success, false);
+  assert.equal(result.videoId, VIDEO_ID);
 });
 
 test('finishVideoUpload surfaces a false success flag instead of assuming success', async () => {
